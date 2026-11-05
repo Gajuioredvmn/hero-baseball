@@ -2689,7 +2689,8 @@ function meshProp(id) {
 // bow frame in sprite space: grip in the bow hand, long axis up, belly toward the target
 function bowFrame(J, bow) {
   const grip = J['ha' + bow.hand], T = vnorm(bow.dir);
-  let U = vnorm(vsub([0, 1, 0], vscale(T, T[1]))); const X = vnorm(vcross(U, T)); U = vcross(T, X);
+  let U = vnorm(vsub([0, 1, 0], vscale(T, T[1]))); let X = vnorm(vcross(U, T)); U = vcross(T, X);
+  if (bow.cant) { const c = Math.cos(bow.cant), sn = Math.sin(bow.cant), U2 = vadd(vscale(U, c), vscale(X, sn)); X = vsub(vscale(X, c), vscale(U, sn)); U = U2; } // a canted bow reads from behind
   return { grip, X, U, T, at: q => vadd(grip, vadd(vadd(vscale(X, q[0]), vscale(U, q[1])), vscale(T, q[2]))) };
 }
 function propPlace(m, F) {
@@ -2710,7 +2711,7 @@ function bowParts(J, bow, look, prop) {
   out.push({ k: 'c', a, b: nock, r1: 0.007, r2: 0.007, m: M.ball, g: 'bat' }, { k: 'c', a: nock, b: c, r1: 0.007, r2: 0.007, m: M.ball, g: 'bat' });
   if (bow.arrow && bow.draw > 0.03) {
     const tip = vadd(F.grip, vscale(F.T, 0.2));
-    out.push({ k: 'c', a: nock, b: tip, r1: 0.011, r2: 0.011, m: M.wpn2, g: 'bat' }, { k: 's', c: tip, r: 0.022, m: M.gold, g: 'bat' });
+    out.push({ k: 'c', a: nock, b: tip, r1: 0.011, r2: 0.011, m: M.wpn2, g: 'bat' }, bow.ball ? { k: 's', c: tip, r: 0.05, m: M.fire, g: 'bat' } : { k: 's', c: tip, r: 0.022, m: M.gold, g: 'bat' });
   }
   return { F, parts: out };
 }
@@ -2874,10 +2875,10 @@ function batStance(st, t) {
 // swing: t in [0,1]; contact at t=0.5. variant: upward (-1..1) swing plane
 // 后羿 bats with his bow: side-on, bow arm out at the pitcher, string drawn back toward the cheek (draw 0..1)
 const BOW_AIM = vnorm([-0.5, 0.05, 0.86]), BOW_YAW = -0.9; // shoot at the ball as it crosses in front of the plate
-function bowStance(t, draw = 0.5) {
-  const b = Math.sin(t * 2) * 0.004, d = BOW_AIM, pull = 0.2 + 0.32 * draw;
+function bowStance(t, draw = 0.5, d = BOW_AIM, yaw = BOW_YAW) {
+  const b = Math.sin(t * 2) * 0.004, pull = 0.2 + 0.32 * draw;
   const hL = [-0.06 + d[0] * 0.42, 0.75, 0.04 + d[2] * 0.42];
-  return { root: [0, 0.42 + b, 0], pitch: 0.04, yaw: BOW_YAW, cYaw: 0, hPitch: 0, hL, hR: [hL[0] - d[0] * pull, 0.77, hL[2] - d[2] * pull], eR: [0.35, 0.8, -0.3],
+  return { root: [0, 0.42 + b, 0], pitch: 0.04, yaw, cYaw: 0, hPitch: 0, hL, hR: [hL[0] - d[0] * pull, 0.77, hL[2] - d[2] * pull], eR: [0.35, 0.8, -0.3],
     fR: [0.17, 0.05, -0.03], fL: [-0.21, 0.05, 0.04], kR: [0.5, 0.3, 0.6], kL: [-0.5, 0.3, 0.6], bow: { hand: 'L', dir: d, draw, arrow: true }, expr: draw > 0.8 ? 'shout' : 'normal' };
 }
 // the shot: string hand snaps back past the cheek, bow arm holds on the line (up: aiming a little higher or lower)
@@ -2997,6 +2998,16 @@ function pitchDelivery(d, t) {
   return keyPose(keys, t);
 }
 const PITCH_REL_T = 0.78;
+// 后羿's 射日神箭 on the mound: he takes up the bow only for the special — raise, nock the ball, full draw, loose at the release point
+const BOW_PITCH_AIM = vnorm([0, 0.03, 1]);
+function bowPitch(t) {
+  const draw = t < 0.3 ? 0.15 * t / 0.3 : t < PITCH_REL_T - 0.04 ? 0.15 + 0.85 * (t - 0.3) / (PITCH_REL_T - 0.34) : 1;
+  if (t < PITCH_REL_T) { const P = bowStance(0, Math.min(draw, 1), BOW_PITCH_AIM, -1.5); P.expr = t > 0.5 ? 'shout' : 'normal'; P.bow.ball = true; P.bow.cant = 0.5; return P; } // the ball rides the string as the arrowhead
+  const P = bowStance(0, 1, BOW_PITCH_AIM, -1.5), rel = clamp((t - PITCH_REL_T) / 0.08, 0, 1), d = BOW_PITCH_AIM;
+  P.hR = [P.hR[0] - d[0] * 0.12 * rel, P.hR[1] + 0.04 * rel, P.hR[2] - d[2] * 0.12 * rel];
+  P.bow = { hand: 'L', dir: d, draw: 0, arrow: false, cant: 0.5 }; P.expr = 'shout';
+  return P;
+}
 
 // ---- heroes.js ----
 // ===== heroes.js : two teams, 12 heroes each =====
@@ -5872,6 +5883,7 @@ const GAME_API = {
     this.pendingPitch = prm;
     const P = this.fld.pos.P;
     P.setAnim('pitch'); P.anim.dur = (P.hero.delivery && P.hero.delivery.type === 'tornado') ? 1.25 : 1.05;
+    P.anim.bowShot = !!(P.hero.archer && this.fld.armed && this.fld.armed.kind === 'pitch'); // the bow comes out only for 射日神箭
     if (this.ump) this.ump.setAnim('umpSet');
     this.pathPreview = null;
     if (prm.shape) {
@@ -6451,7 +6463,8 @@ function playerPose(pl, t) {
   switch (a.k) {
     case 'bat': if (h.archer) { pose = bowStance(t, 0.35 + 0.65 * batterLoadAmt(pl)); if (L) pose = mirrorPose(pose); break; } { pose = batStance(h.stance || {}, t); const ld = batterLoadAmt(pl); if (ld > 0) pose = lerpPose(pose, batLoad(h.stance || {}, batStance(h.stance || {}, 0)), ld); if (L) pose = mirrorPose(pose); break; }
     case 'swing': if (h.archer) { pose = bowShoot(clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0); if (L) pose = mirrorPose(pose); break; } pose = batSwing(h.stance || {}, clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0, a.pre || 0); if (L) pose = mirrorPose(pose); break;
-    case 'pitch': { const d = h.delivery || { type: 'over', kick: 0.3 }; pose = pitchDelivery(d, clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; }
+    case 'pitch': if (a.bowShot) { pose = bowPitch(clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; } { const d = h.delivery || { type: 'over', kick: 0.3 }; pose = pitchDelivery(d, clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; }
+    case 'pstand': if (h.archer && G.fld && G.fld.armed && G.fld.armed.kind === 'pitch' && G.fld.pos.P === pl) { pose = bowPitch(0.2 + 0.08 * Math.sin(t * 3)); if (TL) pose = mirrorPose(pose); break; } // 射日神箭 armed: bow up, ball nocked
     case 'pstand': { pose = POSE.stand(t); pose.glove = 'L'; pose.yaw = 0; pose.hR = [0.05, 0.55, 0.15]; pose.hL = [-0.05, 0.56, 0.16]; if (TL) pose = mirrorPose(pose); break; }
     case 'run': pose = POSE.run(t * (pl.runSpeed * 1.25), a.runner ? null : pl.gloveHand, 1); break;
     case 'ready': pose = POSE.ready(t, pl.gloveHand); break;

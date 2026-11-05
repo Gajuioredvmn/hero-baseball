@@ -203,7 +203,8 @@ function meshProp(id) {
 // bow frame in sprite space: grip in the bow hand, long axis up, belly toward the target
 function bowFrame(J, bow) {
   const grip = J['ha' + bow.hand], T = vnorm(bow.dir);
-  let U = vnorm(vsub([0, 1, 0], vscale(T, T[1]))); const X = vnorm(vcross(U, T)); U = vcross(T, X);
+  let U = vnorm(vsub([0, 1, 0], vscale(T, T[1]))); let X = vnorm(vcross(U, T)); U = vcross(T, X);
+  if (bow.cant) { const c = Math.cos(bow.cant), sn = Math.sin(bow.cant), U2 = vadd(vscale(U, c), vscale(X, sn)); X = vsub(vscale(X, c), vscale(U, sn)); U = U2; } // a canted bow reads from behind
   return { grip, X, U, T, at: q => vadd(grip, vadd(vadd(vscale(X, q[0]), vscale(U, q[1])), vscale(T, q[2]))) };
 }
 function propPlace(m, F) {
@@ -224,7 +225,7 @@ function bowParts(J, bow, look, prop) {
   out.push({ k: 'c', a, b: nock, r1: 0.007, r2: 0.007, m: M.ball, g: 'bat' }, { k: 'c', a: nock, b: c, r1: 0.007, r2: 0.007, m: M.ball, g: 'bat' });
   if (bow.arrow && bow.draw > 0.03) {
     const tip = vadd(F.grip, vscale(F.T, 0.2));
-    out.push({ k: 'c', a: nock, b: tip, r1: 0.011, r2: 0.011, m: M.wpn2, g: 'bat' }, { k: 's', c: tip, r: 0.022, m: M.gold, g: 'bat' });
+    out.push({ k: 'c', a: nock, b: tip, r1: 0.011, r2: 0.011, m: M.wpn2, g: 'bat' }, bow.ball ? { k: 's', c: tip, r: 0.05, m: M.fire, g: 'bat' } : { k: 's', c: tip, r: 0.022, m: M.gold, g: 'bat' });
   }
   return { F, parts: out };
 }

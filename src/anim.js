@@ -156,10 +156,10 @@ function batStance(st, t) {
 // swing: t in [0,1]; contact at t=0.5. variant: upward (-1..1) swing plane
 // 后羿 bats with his bow: side-on, bow arm out at the pitcher, string drawn back toward the cheek (draw 0..1)
 const BOW_AIM = vnorm([-0.5, 0.05, 0.86]), BOW_YAW = -0.9; // shoot at the ball as it crosses in front of the plate
-function bowStance(t, draw = 0.5) {
-  const b = Math.sin(t * 2) * 0.004, d = BOW_AIM, pull = 0.2 + 0.32 * draw;
+function bowStance(t, draw = 0.5, d = BOW_AIM, yaw = BOW_YAW) {
+  const b = Math.sin(t * 2) * 0.004, pull = 0.2 + 0.32 * draw;
   const hL = [-0.06 + d[0] * 0.42, 0.75, 0.04 + d[2] * 0.42];
-  return { root: [0, 0.42 + b, 0], pitch: 0.04, yaw: BOW_YAW, cYaw: 0, hPitch: 0, hL, hR: [hL[0] - d[0] * pull, 0.77, hL[2] - d[2] * pull], eR: [0.35, 0.8, -0.3],
+  return { root: [0, 0.42 + b, 0], pitch: 0.04, yaw, cYaw: 0, hPitch: 0, hL, hR: [hL[0] - d[0] * pull, 0.77, hL[2] - d[2] * pull], eR: [0.35, 0.8, -0.3],
     fR: [0.17, 0.05, -0.03], fL: [-0.21, 0.05, 0.04], kR: [0.5, 0.3, 0.6], kL: [-0.5, 0.3, 0.6], bow: { hand: 'L', dir: d, draw, arrow: true }, expr: draw > 0.8 ? 'shout' : 'normal' };
 }
 // the shot: string hand snaps back past the cheek, bow arm holds on the line (up: aiming a little higher or lower)
@@ -279,3 +279,13 @@ function pitchDelivery(d, t) {
   return keyPose(keys, t);
 }
 const PITCH_REL_T = 0.78;
+// 后羿's 射日神箭 on the mound: he takes up the bow only for the special — raise, nock the ball, full draw, loose at the release point
+const BOW_PITCH_AIM = vnorm([0, 0.03, 1]);
+function bowPitch(t) {
+  const draw = t < 0.3 ? 0.15 * t / 0.3 : t < PITCH_REL_T - 0.04 ? 0.15 + 0.85 * (t - 0.3) / (PITCH_REL_T - 0.34) : 1;
+  if (t < PITCH_REL_T) { const P = bowStance(0, Math.min(draw, 1), BOW_PITCH_AIM, -1.5); P.expr = t > 0.5 ? 'shout' : 'normal'; P.bow.ball = true; P.bow.cant = 0.5; return P; } // the ball rides the string as the arrowhead
+  const P = bowStance(0, 1, BOW_PITCH_AIM, -1.5), rel = clamp((t - PITCH_REL_T) / 0.08, 0, 1), d = BOW_PITCH_AIM;
+  P.hR = [P.hR[0] - d[0] * 0.12 * rel, P.hR[1] + 0.04 * rel, P.hR[2] - d[2] * 0.12 * rel];
+  P.bow = { hand: 'L', dir: d, draw: 0, arrow: false, cant: 0.5 }; P.expr = 'shout';
+  return P;
+}

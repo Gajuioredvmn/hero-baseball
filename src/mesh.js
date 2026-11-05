@@ -149,9 +149,12 @@ function meshRaster(m, V, ppm, ox, oy) {
 // draw a mesh hero into the current RAS buffers: props from the procedural kit (bat, glove, ball) + the model
 function meshDraw(m, pose, look, V, ppm, ox, oy) {
   const J = solveSkeleton(pose, look);
-  const parts = buildParts(J, pose, look).filter(p => p.g === 'bat' || p.g === 'ball' || p.m === look._mat.glove);
+  let parts = buildParts(J, pose, look).filter(p => p.g === 'bat' || p.g === 'ball' || p.m === look._mat.glove);
+  let bowF = null; const prop = pose.bow && look.bowProp ? meshProp(look.bowProp) : null;
+  if (pose.bow) { const B = bowParts(J, pose.bow, look, prop); parts = parts.concat(B.parts); bowF = B.F; }
   rasterParts(parts, V, ppm, ox, oy);
   composite(parts, look);
+  if (prop && prop.ready) { propPlace(prop, bowF); meshRaster(prop, V, ppm, ox, oy); }
   meshSkin(m, meshPose(m, pose, J));
   meshRaster(m, V, ppm, ox, oy);
   return J;
@@ -182,4 +185,46 @@ class MeshSprite extends PixelSprite {
     return true;
   }
 }
-function makeHeroSprite(hero) { const m = meshModel(hero.id); return m ? new MeshSprite(heroLook(hero), m) : new PixelSprite(heroLook(hero)); }
+function makeHeroSprite(hero) { const m = meshModel(hero.id); if (hero.look && hero.look.bowProp) meshProp(hero.look.bowProp); return m ? new MeshSprite(heroLook(hero), m) : new PixelSprite(heroLook(hero)); }
+// rigid props (e.g. 后羿's bow): same rasteriser, transformed by a hand frame instead of a skin
+function meshProp(id) {
+  const key = 'prop:' + id;
+  if (MESH[key] !== undefined) return MESH[key];
+  const D = typeof MESH_DATA !== 'undefined' && MESH_DATA[key];
+  if (!D) return (MESH[key] = null);
+  const dec = (b64, T) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
+  const m = { id: key, nV: D.nV, nT: D.nT, pos: dec(D.pos, Float32Array), nrm: dec(D.nrm, Int8Array), uv: dec(D.uv, Uint16Array), idx: dec(D.idx, Uint16Array), tips: D.tips, ready: false };
+  m.sp = new Float32Array(m.nV * 3); m.sn = new Float32Array(m.nV * 3);
+  const img = new Image();
+  img.onload = () => { const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0); m.tex = g.getImageData(0, 0, img.width, img.height).data; m.tw = img.width; m.th = img.height; m.ready = true; };
+  img.src = 'data:image/png;base64,' + D.tex;
+  return (MESH[key] = m);
+}
+// bow frame in sprite space: grip in the bow hand, long axis up, belly toward the target
+function bowFrame(J, bow) {
+  const grip = J['ha' + bow.hand], T = vnorm(bow.dir);
+  let U = vnorm(vsub([0, 1, 0], vscale(T, T[1]))); const X = vnorm(vcross(U, T)); U = vcross(T, X);
+  return { grip, X, U, T, at: q => vadd(grip, vadd(vadd(vscale(X, q[0]), vscale(U, q[1])), vscale(T, q[2]))) };
+}
+function propPlace(m, F) {
+  for (let i = 0; i < m.nV; i++) {
+    const p = F.at([m.pos[i * 3], m.pos[i * 3 + 1], m.pos[i * 3 + 2]]);
+    m.sp[i * 3] = p[0]; m.sp[i * 3 + 1] = p[1]; m.sp[i * 3 + 2] = p[2];
+    const nx = m.nrm[i * 3] / 127, ny = m.nrm[i * 3 + 1] / 127, nz = m.nrm[i * 3 + 2] / 127;
+    m.sn[i * 3] = F.X[0] * nx + F.U[0] * ny + F.T[0] * nz; m.sn[i * 3 + 1] = F.X[1] * nx + F.U[1] * ny + F.T[1] * nz; m.sn[i * 3 + 2] = F.X[2] * nx + F.U[2] * ny + F.T[2] * nz;
+  }
+}
+// string (and the nocked arrow) as thin procedural parts
+function bowParts(J, bow, look, prop) {
+  const F = bowFrame(J, bow), M = look._mat, out = [];
+  const tips = prop ? prop.tips : [[0, 0.52, -0.08], [0, -0.53, -0.08]];
+  const a = F.at(tips[0]), c = F.at(tips[1]);
+  const other = bow.hand === 'L' ? 'R' : 'L';
+  const nock = bow.draw > 0.03 ? J['ha' + other] : vlerp(a, c, 0.5);
+  out.push({ k: 'c', a, b: nock, r1: 0.007, r2: 0.007, m: M.ball, g: 'bat' }, { k: 'c', a: nock, b: c, r1: 0.007, r2: 0.007, m: M.ball, g: 'bat' });
+  if (bow.arrow && bow.draw > 0.03) {
+    const tip = vadd(F.grip, vscale(F.T, 0.2));
+    out.push({ k: 'c', a: nock, b: tip, r1: 0.011, r2: 0.011, m: M.wpn2, g: 'bat' }, { k: 's', c: tip, r: 0.022, m: M.gold, g: 'bat' });
+  }
+  return { F, parts: out };
+}

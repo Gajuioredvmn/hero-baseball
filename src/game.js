@@ -16,7 +16,7 @@ function makeTeam(meta, side) {
   T.rp = T.players[L.rp];
   T.bench = L.bench.map(id => T.players[id]);
   T.pos.P = T.pitcher;
-  for (const p of T.order) { const pos = p.hero.pos; if (pos !== 'DH') { T.pos[pos] = p; p.fpos = pos; } }
+  for (const p of T.order) { const pos = p.hero.pos; if (pos !== 'DH' && pos !== 'SP' && pos !== 'RP') { T.pos[pos] = p; p.fpos = pos; } }
   T.pitcher.fpos = 'P';
   return T;
 }
@@ -358,6 +358,7 @@ const GAME_API = {
     this.swing = { commitT: t0, contactT: t0 + (sw.user ? 0 : SWING_LAG * (sw.lagMul || 1)), angle: sw.angle, power: sw.power, user: !!sw.user };
     const B = this.batter;
     B.setAnim('swing', { dur: 0.36, up: clamp(sw.angle / 45, -1, 1), pre: batterLoadAmt(B) });
+    if (B.hero.archer && p) FX.arrowShot(B, pitchPos(p, Math.max(this.swing.contactT, 0.05)));
     SFX.swing();
   },
   resolveContact() {
@@ -368,6 +369,7 @@ const GAME_API = {
     const ctx = { W, dt: dtT, plate, power: this.swing.power, angle: this.swing.angle, B, P, pitch: p, auto: false, reach: true };
     ABIL.modifyContact(ctx, this);
     if (B.awake) ctx.W *= 1.12; // awakened batter: a wider timing window
+    if (B.hero.archer) ctx.W *= 1.15; // 百步穿楊: an arrow is easier to put on the ball than a bat
     W = ctx.W;
     let dtE = ctx.dt;
     // reach check
@@ -451,6 +453,7 @@ const GAME_API = {
       spray = (TUNE.spraySign || 1) * (dtE / lim) * 78 * hs + gauss() * 8; // early = pull side, late = opposite field
     }
     if (B.hero.passive.id === 'strengthBelt') ev *= 1.05;
+    if (B.hero.archer && !ctx.ability) la = Math.min(la, 24); // the arrow drives the ball on a line
     if (B.awake) ev *= 1.12;
     ev *= ctx.evMul || 1;
     if (ctx.la !== undefined) la = ctx.la;
@@ -481,6 +484,7 @@ const GAME_API = {
     this.contact.sweet = sweetHit;
     if (sweetHit && !foulBack && !b.special && la < 22 && ev > 30) { b.killer = { hits: 0, dmg: Math.round(14 + ev * 0.45) }; b.glow = [1, 0.3, 0.15]; }
     if (sweetHit && !foulBack && la >= 22) b.glow = [1, 0.85, 0.3];
+    if (B.hero.archer && !foulBack) b.arrow = ctx.ability === 'sunArrow' ? 'fire' : 'gold'; // the arrow rides in the ball
     // ---- impact feel: tiered hitstop / flash / speed lines / sound / haptics ----
     const hrBound = !b.special && !b.phantom && !(b.skyT > 0) && predictHR(b, FLD.envMul);
     const strong = U ? (U.sweet || U.power >= 0.75) : true;
@@ -813,6 +817,7 @@ const GAME_API = {
       }
     }
     np.fpos = 'P'; T.pitcher = np; T.pos.P = np; np.stamina = 1;
+    { const i = old ? T.order.indexOf(old) : -1; if (i >= 0 && !T.order.includes(np)) { T.order[i] = np; np.inGame = true; } } // a two-way pitcher's spot goes to the reliever
     if (old) old.sprite.visible = false;
     np.pos = vcopy(DEF_POS.P); np.yaw = 0; np.sprite.visible = true;
     UI.toast(`${tired ? '換投' : '投手退場'}：${np.hero.name} 登板`);
@@ -849,8 +854,8 @@ function playerPose(pl, t) {
   const TL = (h.throws === 'L');
   let pose;
   switch (a.k) {
-    case 'bat': { pose = batStance(h.stance || {}, t); const ld = batterLoadAmt(pl); if (ld > 0) pose = lerpPose(pose, batLoad(h.stance || {}, batStance(h.stance || {}, 0)), ld); if (L) pose = mirrorPose(pose); break; }
-    case 'swing': pose = batSwing(h.stance || {}, clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0, a.pre || 0); if (L) pose = mirrorPose(pose); break;
+    case 'bat': if (h.archer) { pose = bowStance(t, 0.35 + 0.65 * batterLoadAmt(pl)); if (L) pose = mirrorPose(pose); break; } { pose = batStance(h.stance || {}, t); const ld = batterLoadAmt(pl); if (ld > 0) pose = lerpPose(pose, batLoad(h.stance || {}, batStance(h.stance || {}, 0)), ld); if (L) pose = mirrorPose(pose); break; }
+    case 'swing': if (h.archer) { pose = bowShoot(clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0); if (L) pose = mirrorPose(pose); break; } pose = batSwing(h.stance || {}, clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0, a.pre || 0); if (L) pose = mirrorPose(pose); break;
     case 'pitch': { const d = h.delivery || { type: 'over', kick: 0.3 }; pose = pitchDelivery(d, clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; }
     case 'pstand': { pose = POSE.stand(t); pose.glove = 'L'; pose.yaw = 0; pose.hR = [0.05, 0.55, 0.15]; pose.hL = [-0.05, 0.56, 0.16]; if (TL) pose = mirrorPose(pose); break; }
     case 'run': pose = POSE.run(t * (pl.runSpeed * 1.25), a.runner ? null : pl.gloveHand, 1); break;

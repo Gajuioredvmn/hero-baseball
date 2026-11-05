@@ -344,6 +344,15 @@ const FX = {
     if (id === 'chainLightning') SFX.thunder();
     if (id === 'giantMallet') SFX.boom();
   },
+  // 后羿's arrow: a bright streak from the bow through the ball (and on past it on a miss)
+  arrowShot(B, tgt) {
+    const sc = B.sprite.scale || 1, from = [B.pos[0], 0.98 * sc, B.pos[2]];
+    const d = vsub(tgt, from), L = vlen(d), u = vscale(d, 1 / Math.max(L, 0.01));
+    from[0] += u[0] * 0.4; from[2] += u[2] * 0.4;
+    for (let i = 0; i <= 18; i++) { const q = vmad(from, u, (L - 0.4) * i / 18); this.emit({ x: q[0], y: q[1], z: q[2], life: 0.08 + 0.1 * i / 18, size: 0.07, r: 1, g: 0.92, b: 0.6, soft: true }); }
+    this.burst(from, [1, 0.9, 0.55], 6, 2, 0.05);
+    SFX.slash && SFX.slash();
+  },
   fireTrail(p) { if (rand() < 0.6) this.emit({ x: p[0] + gauss() * 0.2, y: 0.1, z: p[2] + gauss() * 0.2, vy: 1.5, life: 0.6, size: 0.35, r: 1, g: 0.45, b: 0.1, a: 0.9, soft: true }); },
   aura(pl, id) {
     const col = SPECIAL_COLORS[id] || [1, 0.9, 0.5];
@@ -482,6 +491,7 @@ const FX = {
       } else for (let i = 0; i < 3; i++) this.emit({ x: p[0] + gauss() * 0.06, y: p[1] + gauss() * 0.06, z: p[2] + gauss() * 0.06, vx: gauss() * 0.4, vy: gauss() * 0.4 + 0.3, vz: gauss() * 0.4, life: 0.35, size: sp === 'sunArrow' ? 0.5 : 0.3, r: c[0], g: c[1], b: c[2], soft: true });
       if (sp === 'thunderZig' && rand() < 0.3) this.bolt(vadd(p, [gauss() * 0.4, 0.4, 0]), vadd(p, [gauss() * 0.4, -0.4, 0]), [0.7, 0.85, 1], 0.08, 0.06);
     }
+    if (b.arrow && b.state === 'fly' && b.visible !== false) { const v = vlen(b.vel) || 1, f = b.arrow === 'fire'; for (let i = 0; i < (f ? 3 : 1); i++) { const q = vmad(b.pos, b.vel, -rand() * 0.6 / v); this.emit({ x: q[0], y: q[1], z: q[2], life: f ? 0.35 : 0.25, size: f ? 0.45 : 0.12, r: 1, g: f ? 0.45 : 0.85, b: f ? 0.1 : 0.4, soft: true }); } }
     if (b.hot && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], vy: 1, life: 0.4, size: 0.5, r: 1, g: 0.5, b: 0.15, soft: true });
     if (b.glow && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], life: 0.2, size: 1.2, r: b.glow[0], g: b.glow[1], b: b.glow[2], soft: true });
     if (b.tornado && b.state === 'fly') for (let i = 0; i < 2; i++) { const a = rand() * TAU; this.emit({ x: b.pos[0] + Math.cos(a) * 0.8, y: b.pos[1] + gauss() * 0.4, z: b.pos[2] + Math.sin(a) * 0.8, vx: -Math.sin(a) * 3, vz: Math.cos(a) * 3, life: 0.4, size: 0.1, r: 0.85, g: 1, b: 0.9 }); }

@@ -30,6 +30,7 @@ function mirrorPose(p) {
   o.fR = mirrorV(p.fL); o.fL = mirrorV(p.fR); o.kR = mirrorV(p.kL); o.kL = mirrorV(p.kR); o.fdR = mirrorV(p.fdL); o.fdL = mirrorV(p.fdR);
   if (p.bat) o.bat = { hand: p.bat.hand === 'R' ? 'L' : p.bat.hand === 'L' ? 'R' : 'both', dir: mirrorV(p.bat.dir) };
   if (p.glove) o.glove = p.glove === 'R' ? 'L' : 'R';
+  if (p.bow) o.bow = Object.assign({}, p.bow, { hand: p.bow.hand === 'R' ? 'L' : 'R', dir: mirrorV(p.bow.dir) });
   o.ball = mirrorV(p.ball);
   return o;
 }
@@ -153,6 +154,21 @@ function batStance(st, t) {
   return p;
 }
 // swing: t in [0,1]; contact at t=0.5. variant: upward (-1..1) swing plane
+// 后羿 bats with his bow: side-on, bow arm out at the pitcher, string drawn back toward the cheek (draw 0..1)
+const BOW_AIM = vnorm([-0.5, 0.05, 0.86]), BOW_YAW = -0.9; // shoot at the ball as it crosses in front of the plate
+function bowStance(t, draw = 0.5) {
+  const b = Math.sin(t * 2) * 0.004, d = BOW_AIM, pull = 0.2 + 0.32 * draw;
+  const hL = [-0.06 + d[0] * 0.42, 0.75, 0.04 + d[2] * 0.42];
+  return { root: [0, 0.42 + b, 0], pitch: 0.04, yaw: BOW_YAW, cYaw: 0, hPitch: 0, hL, hR: [hL[0] - d[0] * pull, 0.77, hL[2] - d[2] * pull], eR: [0.35, 0.8, -0.3],
+    fR: [0.17, 0.05, -0.03], fL: [-0.21, 0.05, 0.04], kR: [0.5, 0.3, 0.6], kL: [-0.5, 0.3, 0.6], bow: { hand: 'L', dir: d, draw, arrow: true }, expr: draw > 0.8 ? 'shout' : 'normal' };
+}
+// the shot: string hand snaps back past the cheek, bow arm holds on the line (up: aiming a little higher or lower)
+function bowShoot(t, up = 0) {
+  const rel = clamp(t / 0.25, 0, 1), P = bowStance(0, 1), d = BOW_AIM;
+  P.hR = [P.hR[0] - d[0] * 0.12 * rel, P.hR[1] + 0.04 * rel, P.hR[2] - d[2] * 0.12 * rel];
+  P.bow = { hand: 'L', dir: vnorm([d[0], d[1] + up * 0.12, d[2]]), draw: 0, arrow: false }; P.expr = 'shout';
+  return P;
+}
 // the load a hitter sinks into while the pitch is on its way (pre = 0..1)
 // coil: weight rocks onto the back leg, front knee tucks in, shoulders turn further than the hips, hands go back and up
 function batLoad(st, base) {

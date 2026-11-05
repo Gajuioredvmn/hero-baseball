@@ -9,9 +9,10 @@ const HEROES = [
   // ---------------- EAST ----------------
   { id: 'houyi', team: 'E', name: '后羿', myth: '中國神話', pos: 'SP', bats: 'R', throws: 'R', num: 99,
     stats: { pow: 4, con: 4, spd: 6, fld: 6, arm: 9, velo: 158, ctrl: 9, brk: 4, sta: 100 },
-    look: { colors: { skin: '#e9b98a', hair: '#1e1a1e', acc: '#c8302c', acc2: '#6a3a1e', gold: '#f0c040', bat: '#a87a40' }, hairStyle: 'topknot', acc: [{ t: 'quiver' }, { t: 'cape', m: 'acc' }] },
-    delivery: { type: 'bow', kick: 0.3, stride: 1.1 },
+    look: { colors: { skin: '#e9b98a', hair: '#1e1a1e', acc: '#c8302c', acc2: '#6a3a1e', gold: '#f0c040', bat: '#a87a40' }, hairStyle: 'topknot', acc: [{ t: 'quiver' }, { t: 'cape', m: 'acc' }], bowProp: 'houyi_bow' },
+    delivery: { type: 'bow', kick: 0.3, stride: 1.1 }, archer: true,
     active: { id: 'sunArrow', name: '射日神箭', sym: 'arrow', desc: '把球當箭射出，球速破兩百、拖著火焰直線飛行。打者被打中會重傷。' },
+    activeBat: { id: 'sunArrow', name: '射日神箭', sym: 'arrow', desc: '一箭射穿來球，球化成一團火直線飛出，沿路的野手全被貫穿受傷。' },
     passive: { id: 'perfectAim', name: '百步穿楊', desc: '投球完全沒有控球誤差。' },
     bio: '射下九個太陽的神射手，一出手就是火箭直球。' },
   { id: 'fujin', team: 'E', name: '風神', myth: '日本神話', pos: 'RP', bats: 'L', throws: 'L', num: 2,
@@ -179,7 +180,7 @@ const HEROES = [
 ];
 const HERO = {}; HEROES.forEach(h => HERO[h.id] = h);
 const LINEUP = {
-  E: { order: ['nezha', 'kitsune', 'wukong', 'susanoo', 'bajie', 'kintaro', 'wujing', 'tengu', 'issun'], sp: 'houyi', rp: 'fujin', bench: ['urashima'] },
+  E: { order: ['nezha', 'kitsune', 'wukong', 'susanoo', 'bajie', 'kintaro', 'wujing', 'tengu', 'houyi'], sp: 'houyi', rp: 'fujin', bench: ['urashima', 'issun'] },
   W: { order: ['hermes', 'apollo', 'athena', 'heracles', 'thor', 'achilles', 'odin', 'hades', 'medusa'], sp: 'zeus', rp: 'loki', bench: ['chronos'] },
 };
 const POS_NAME = { SP: '先發投手', RP: '救援投手', P: '投手', C: '捕手', '1B': '一壘手', '2B': '二壘手', '3B': '三壘手', SS: '游擊手', LF: '左外野手', CF: '中外野手', RF: '右外野手', DH: '指定打擊', UT: '工具人' };
@@ -260,3 +261,6 @@ function heroLook(h) {
   if (!look.colors.trim) look.colors.trim = T.uni.trim;
   return look;
 }
+
+// the move a player uses right now: 后羿 has a batting version of 射日神箭
+function heroActive(pl, batting) { return (batting && pl.hero.activeBat) || pl.hero.active; }

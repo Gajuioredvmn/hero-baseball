@@ -6,7 +6,7 @@ const ABIL = {
     const T = G.teams[side];
     if (T.gauge < 100 || T.armed) return false;
     const off = G.half === side;
-    if (off) { if (!(G.phase === 'pre' || G.phase === 'batterUp')) return false; return !!G.batter && !G.batter.hero.delivery; }
+    if (off) { if (!(G.phase === 'pre' || G.phase === 'batterUp')) return false; return !!G.batter && (!G.batter.hero.delivery || !!G.batter.hero.activeBat); }
     if (G.phase !== 'pre' && G.phase !== 'batterUp') return false;
     const P = T.pos.P; return !!(P && P.hero.delivery && P.hero.active && !P.ko && P === T.pitcher && T.players[P.id] && ['sunArrow', 'gustBag', 'thunderZig', 'shadowTrick'].includes(P.hero.active.id));
   },
@@ -15,7 +15,7 @@ const ABIL = {
     const T = G.teams[side], O = G.teams[1 - side];
     const hero = this.activeHero(G, side);
     if (!hero) return false;
-    const a = hero.hero.active;
+    const a = heroActive(hero, G.half === side);
     T.gauge = 0; UI.updateGauges();
     T.armed = { id: a.id, kind: G.half === side ? 'bat' : 'pitch', q: quality, by: hero };
     if (MAIN.gaugeCheat) console.log('LOG special', hero.hero.name, a.id);
@@ -95,6 +95,7 @@ const ABIL = {
       case 'gungnir': ctx.W *= 1.6; ctx.qMin = 0.75; ctx.la = 14; ctx.spray = fanSpray(); ctx.evMul = 1.08; ctx.noFoul = true; break;
       case 'rakeGrounder': ctx.W *= 1.7; ctx.la = -5; ctx.evMul = 1.3; ctx.qMin = 0.75; ctx.noFoul = true; ctx.spray = gauss() * 12; break;
       case 'chainLightning': ctx.W *= 1.6; ctx.la = 7; ctx.evMul = 1.38; ctx.qMin = 0.8; ctx.noFoul = true; ctx.spray = gauss() * 18; break;
+      case 'sunArrow': ctx.W *= 1.7; ctx.la = 6; ctx.evMul = 1.45; ctx.qMin = 0.85; ctx.noFoul = true; ctx.spray = gauss() * 14; break;
       case 'rageLiner': ctx.W *= 1.7; ctx.la = 3; ctx.evMul = 1.4; ctx.qMin = 0.85; ctx.spray = 0; ctx.noFoul = true; break;
       case 'skyHigh': ctx.W *= 1.7; ctx.la = 84; ctx.evMul = 1.2; ctx.qMin = 0.8; ctx.noFoul = true; ctx.spray = gauss() * 10; break;
       case 'tornadoFan': ctx.W *= 1.6; ctx.la = 36; ctx.evMul = 1.18; ctx.qMin = 0.75; ctx.noFoul = true; break;
@@ -131,6 +132,7 @@ const ABIL = {
       case 'skyHigh': b.skyT = 4.2; break;
       case 'strategy': G.strategyDelay = 0.8; setTimeout(() => { for (const r of FLD.runners) if (!r.isBatter && r.state !== 'out') { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.wait = null; r.extra = true; } }, 0); break;
       case 'rageLiner': b.rage = P; break;
+      case 'sunArrow': b.pierce = 5; b.pierceDmg = 30; b.hot = true; b.glow = [1, 0.5, 0.15]; break;
       case 'sunBlind': b.sunBlind = true; b.glow = [1, 0.9, 0.5]; break;
       case 'chainLightning': b.pierce = 3; b.pierceDmg = 18; b.chain = true; b.glow = [0.6, 0.8, 1]; break;
       case 'giantMallet': break;

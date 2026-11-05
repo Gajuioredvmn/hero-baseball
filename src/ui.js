@@ -137,7 +137,7 @@ const UI = {
     const bt = G.teams[B.side].meta, pt = G.teams[P.side].meta;
     bc.querySelector('.nm').innerHTML = `<span style="color:${bt.color}">■</span>${B.hero.name}<small>#${B.hero.num}</small>`;
     bc.querySelector('.sub').textContent = `${POS_NAME[B.hero.pos] || ''} · ${B.hero.bats === 'L' ? '左打' : '右打'}`;
-    bc.querySelector('.abl').textContent = `必殺：${B.hero.active.name}`;
+    bc.querySelector('.abl').textContent = `必殺：${heroActive(B, true).name}`;
     pc.querySelector('.nm').innerHTML = `${P.hero.name}<small>#${P.hero.num}</small><span style="color:${pt.color}">■</span>`;
     pc.querySelector('.sub').textContent = P.hero.delivery ? `魔球：${P.hero.active.name}` : '代打投手';
     this.cardB = B; this.cardP = P;
@@ -208,7 +208,7 @@ const UI = {
       for (const el of vs.querySelectorAll('.vsHalf, .vsTag, .vsV, .vsTheme')) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
     }
     if (s.kind === 'cutin') {
-      const pl = s.who, t = G.teams[pl.side].meta, a = pl.hero.active;
+      const pl = s.who, t = G.teams[pl.side].meta, a = heroActive(pl, G.half === pl.side);
       ci.style.setProperty('--c', t.color); ci.style.setProperty('--cd', t.dark); ci.style.setProperty('--dur', (s.dur || 2) + 's');
       ci.querySelector('.ciWho').textContent = `${pl.hero.name}的${pl.hero.delivery && pl === G.fld.pos.P ? '魔球' : '必殺技'}`;
       ci.querySelector('.ciMove').textContent = a.name;

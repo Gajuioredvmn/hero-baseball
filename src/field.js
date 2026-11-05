@@ -9,7 +9,7 @@ const BASE_NAMES = ['本壘', '一壘', '二壘', '三壘'];
 class Player {
   constructor(hero, side) {
     this.hero = hero; this.side = side; this.id = hero.id;
-    this.sprite = new PixelSprite(heroLook(hero));
+    this.sprite = makeHeroSprite(hero);
     this.maxHp = 100 * (hero.passive.id === 'bigHP' ? 1.6 : 1);
     this.hp = this.maxHp; this.ko = false; this.out = false;
     this.pos = [0, 0, 0]; this.yaw = 0; this.vel = [0, 0, 0];

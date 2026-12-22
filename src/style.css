@@ -334,3 +334,6 @@ button.ghost { background: transparent; }
 #loading { position: absolute; inset: 0; display: grid; place-items: center; background: var(--night); color: var(--gold); font-family: var(--f-display); font-weight: 900; font-size: 18px; }
 #nogl { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; background: var(--night); color: var(--ivory); }
 @media (prefers-reduced-motion: reduce) { #skillBtn:not(:disabled), #gaugeWrap.full .bar i { animation: none; } }
+
+#scorebar .count .row{line-height:1}
+#scorebar .count .row em{line-height:1;display:block}

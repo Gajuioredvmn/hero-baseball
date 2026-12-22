@@ -4,13 +4,13 @@ function buzz(p) { try { if (navigator.vibrate) navigator.vibrate(p); } catch (_
 const W8 = { kind: null, rain: 0, storm: 0, fog: 0, wind: [0, 0], windName: '', slip: 1, drag: 1, roll: 1, mix: 0, lookKind: null, boltT: 5, strikes: 0, drops: null, streaks: null };
 const WEATHER = {
   rain: { name: '暴雨', chip: '#9ad0ff', desc: '場地濕滑，所有人跑速變慢，飛球飛不遠、滾地球滾不快', icon: '<path d="M7 14a4 4 0 0 1 .4-8 5 5 0 0 1 9.6 1.6A3.3 3.3 0 0 1 16.5 14H7z"/><path d="M9 17l-1 3M13 17l-1 3M17 17l-1 3"/>',
-    look: { fog: [60, 420], fogCol: [0.3, 0.3, 0.38], gain: [0.8, 0.83, 0.93], sat: 0.8 } },
+    look: { fog: [60, 420], fogCol: [0.52, 0.58, 0.66], gain: [0.84, 0.88, 0.96], sat: 0.86, gloom: 0.85 } },
   storm: { name: '雷雨', chip: '#c8b8ff', desc: '大雨加上落雷，被雷打中的野手會麻痺', icon: '<path d="M7 13a4 4 0 0 1 .4-8 5 5 0 0 1 9.6 1.6A3.3 3.3 0 0 1 16.5 13H7z"/><path d="M12 13l-2 4h3l-2 4"/>',
-    look: { fog: [50, 360], fogCol: [0.24, 0.24, 0.32], gain: [0.7, 0.73, 0.86], sat: 0.76 } },
+    look: { fog: [50, 360], fogCol: [0.36, 0.4, 0.5], gain: [0.7, 0.74, 0.88], sat: 0.8, gloom: 1 } },
   wind: { name: '強風', chip: '#b8ffd8', desc: '高飛球會被風吹偏', icon: '<path d="M3 8h10a3 3 0 1 0-3-3M3 12h14a3 3 0 1 1-3 3M3 16h7"/>',
     look: null },
   fog: { name: '濃霧', chip: '#e6e2ee', desc: '看不清球，野手反應變慢，也看不到飛球落點', icon: '<path d="M4 9h16M2 13h14M6 17h14M8 5h10"/>',
-    look: { fog: [5, 78], fogCol: [0.6, 0.58, 0.65], gain: [0.96, 0.96, 0.99], sat: 0.72 } },
+    look: { fog: [5, 78], fogCol: [0.82, 0.86, 0.9], gain: [0.98, 0.98, 1.0], sat: 0.8, gloom: 0.9 } },
 };
 function W8label(short) { return W8.kind === 'wind' ? `強風・${short ? W8.windShort : W8.windName}` : W8.kind ? WEATHER[W8.kind].name : ''; }
 function W8desc() {
@@ -383,6 +383,7 @@ const FX = {
     R.env.fog = L ? [lerp(E.fog[0], L.fog[0], m), lerp(E.fog[1], L.fog[1], m)] : E.fog;
     R.env.fogCol = L ? E.fogCol.map((v, i) => lerp(v, L.fogCol[i], m)) : E.fogCol;
     POST.gain = L ? POST.baseGain.map((v, i) => v * lerp(1, L.gain[i], m)) : POST.baseGain;
+    R.gloom = L ? m * (L.gloom || 0) : 0;
     POST.sat = L ? POST.baseSat * lerp(1, L.sat, m) : POST.baseSat;
     if (!G || !R.camPos) return;
     const fl = Math.hypot(R.camFwd[0], R.camFwd[2]) || 1;
@@ -499,11 +500,27 @@ const FX = {
     // auras on players
     if (G) for (const T of G.teams) for (const id in T.players) { const pl = T.players[id]; if (pl.aura) { pl.aura.t += dt; if (pl.aura.t > 3) pl.aura = null; else if (pl.sprite.visible && rand() < 0.7) { const c = pl.aura.col; this.emit({ x: pl.pos[0] + gauss() * 0.3, y: 0.2 + rand() * 1.4, z: pl.pos[2] + gauss() * 0.3, vy: 2, life: 0.5, size: 0.08, r: c[0], g: c[1], b: c[2] }); } } }
   },
+  // the comic-book sweep a bat leaves behind: a broad crescent that thins out toward its tail
+  swingArcs(tri) {
+    if (!G || !G.batter) return;
+    const B = G.batter, a = B.anim, h = B.hero; if (a.k !== 'swing' || h.archer || !B.sprite.visible) return;
+    const t1 = clamp(a.t / (a.dur || 0.36), 0, 1), end = 0.8; if (t1 < 0.38 || t1 > end + 0.18) return;
+    const hd = Math.min(t1, end), tl = Math.max(0.36, t1 - 0.2), fade = t1 > 0.66 ? clamp(1 - (t1 - 0.66) / 0.3, 0, 1) : 1; if (hd - tl < 0.01) return;
+    const c = (AURA[h.id] || { c: [1, 0.9, 0.5] }).c, W = h.look.bat && WPN3D[h.look.bat.t], len = (W ? W.hi : 0.86) * (B.sprite.look.batLen || 1), N = 16; let pi = null, po = null, pm = null, pk = 0;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N; let P = batSwing(h.stance || {}, tl + (hd - tl) * u, a.up || 0, a.pre || 0); if (h.bats === 'L') P = mirrorPose(P);
+      const g = P.bat.hand === 'both' ? vlerp(P.hR, P.hL, 0.5) : P.bat.hand === 'L' ? P.hL : P.hR, w = (0.1 + 0.55 * u);
+      const at = q => B.sprite.localToWorld(vmad(g, P.bat.dir, len * q)), o = at(1.04), m = at(1.04 - w * 0.35), n = at(1.04 - w), k = u * fade;
+      if (po) { const A = [1, 1, 0.94, 0.92 * pk], A2 = [1, 1, 0.94, 0.92 * k], C = [c[0], c[1], c[2], 0.6 * pk], C2 = [c[0], c[1], c[2], 0.6 * k], Z = [c[0], c[1], c[2], 0], Z2 = Z;
+        tri(po, pm, o, A, A, A2); tri(pm, m, o, A, A2, A2); tri(pm, pi, m, C, Z, C2); tri(pi, n, m, Z, Z2, C2); }
+      pi = n; po = o; pm = m; pk = k;
+    }
+  },
   draw() {
     // trail ribbon
-    const verts = FX._rv || (FX._rv = new Float32Array(RIB.max * 7));
-    let n = 0;
-    const pushTri = (a, b, c, ca, cb, cc) => { for (const [p, col] of [[a, ca], [b, cb], [c, cc]]) { if (n >= RIB.max) return; const o = n * 7; verts[o] = p[0]; verts[o + 1] = p[1]; verts[o + 2] = p[2]; verts[o + 3] = col[0]; verts[o + 4] = col[1]; verts[o + 5] = col[2]; verts[o + 6] = col[3]; n++; } };
+    const glow = FX._rv || (FX._rv = { v: new Float32Array(RIB.max * 7), n: 0 }), solid = FX._rs || (FX._rs = { v: new Float32Array(RIB.max * 7), n: 0 });
+    glow.n = solid.n = 0; let cur = glow; // glow is added to the picture, solid is painted over it
+    const pushTri = (a, b, c, ca, cb, cc) => { const verts = cur.v; for (const [p, col] of [[a, ca], [b, cb], [c, cc]]) { if (cur.n >= RIB.max) return; const o = cur.n * 7; verts[o] = p[0]; verts[o + 1] = p[1]; verts[o + 2] = p[2]; verts[o + 3] = col[0]; verts[o + 4] = col[1]; verts[o + 5] = col[2]; verts[o + 6] = col[3]; cur.n++; } };
     const strip = (pts, w0, col) => {
       for (let i = 1; i < pts.length; i++) {
         const a = pts[i - 1], b = pts[i];
@@ -516,6 +533,8 @@ const FX = {
         pushTri(a1, a2, b1, ca, ca, cb); pushTri(a2, b2, b1, ca, cb, cb);
       }
     };
+    cur = solid;
+    this.swingArcs(pushTri);
     if (this.trail.length > 2) {
       const sp = G && G.pitch && G.phase === 'flight' ? G.pitch.special : null;
       const BT = FLD.ball.state === 'fly' && this.batTrail;
@@ -526,8 +545,8 @@ const FX = {
     if (this.zoneFrame) {
       const sc = this.zoneFrame, zc = (ZONE.bot + ZONE.top) / 2, hh = (ZONE.top - ZONE.bot) / 2 * sc, hw = ZONE.x * (sc < 1 ? 0.75 : 1);
       const C = [[-hw, zc - hh], [hw, zc - hh], [hw, zc + hh], [-hw, zc + hh]].map(q => [q[0], q[1], 0.0]);
-      const col = [1, 1, 1, 0.32];
-      for (let i = 0; i < 4; i++) line3(C[i], C[(i + 1) % 4], 0.012, col);
+      for (let i = 0; i < 4; i++) line3(C[i], C[(i + 1) % 4], 0.02, [0.12, 0.08, 0.16, 0.4]);
+      for (let i = 0; i < 4; i++) line3(C[i], C[(i + 1) % 4], 0.011, [1, 1, 1, 0.95]);
     }
     // batting: the meet cursor locks onto the incoming ball and slides to where it crosses the plate
     if (G && G.isUserOffense() && G.phase === 'flight' && G.pitch && MAIN.viewMode() === 'bat') {
@@ -543,11 +562,12 @@ const FX = {
       pushTri([cx - hx, cy - hy, z], [cx + hx, cy - hy, z], [cx + hx, cy + hy, z], fill, fill, fill); pushTri([cx - hx, cy - hy, z], [cx + hx, cy + hy, z], [cx - hx, cy + hy, z], fill, fill, fill);
       for (const [sx, sy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
         const c0 = [cx + sx * hx, cy + sy * hy, z];
-        line3(c0, [c0[0] - sx * L, c0[1], z], w, col); line3(c0, [c0[0], c0[1] - sy * L, z], w, col);
+        for (const [ww, cc] of [[w + 0.012, [0.16, 0.08, 0.1, 0.55]], [w, col]]) { line3(c0, [c0[0] - sx * L, c0[1], z], ww, cc); line3(c0, [c0[0], c0[1] - sy * L, z], ww, cc); }
       }
       const dot = 0.018 + 0.012 * near;
       for (const q of pack) { const px = q[0] * k, py = zc + (q[1] - zc) * k; line3([px - dot, py, z], [px + dot, py, z], dot, col); }
     }
+    cur = glow;
     this.weatherDraw(pushTri, line3);
     for (const bo of this.bolts) {
       const a = bo.life / bo.max;
@@ -560,7 +580,8 @@ const FX = {
         pushTri(vmad(p0, side, -w), vmad(p1, side, -w), vmad(p1, side, w), c, c, c);
       }
     }
-    glDrawRibbons(verts, n, true);
+    glDrawRibbons(solid.v, solid.n, false);
+    glDrawRibbons(glow.v, glow.n, true);
     glDrawParticles(this.dust, true, false);
     glDrawParticles(this.soft, true, true);
     glDrawParticles(this.parts, false, false);

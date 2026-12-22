@@ -51,72 +51,46 @@ float rectLine(vec2 p, vec2 lo, vec2 hi, float w){
   float outside = length(max(d,0.0)) + min(max(d.x,d.y),0.0);
   return abs(outside) - w;
 }
+float box(vec2 p, vec2 c, vec2 e){ vec2 d = abs(p-c)-e; return length(max(d,0.0)) + min(max(d.x,d.y),0.0); }
+float noi(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 void main(){
-  vec2 P = vP.xz;
-  vec2 fw = fwidth(P); float foot = max(fw.x, fw.y);
-  float px = uPx;
-  vec2 cell = floor(P/px);
-  vec2 q = (cell + 0.5)*px;
-  float detail = 1.0 - smoothstep(px*0.6, px*1.6, foot);
-  if(detail < 0.01) q = P;
-  float h = h21(cell);
-  float d = length(q);
-  float ang = atan(q.x, -q.y);
-  float fz = -q.y;
-  bool fair = fz >= abs(q.x);
+  vec2 q = vP.xz; vec2 fw = fwidth(q); float foot = max(max(fw.x, fw.y), 0.004), near = 1.0 - smoothstep(0.03, 0.12, foot);
+  float d = length(q), ang = atan(q.x, -q.y), fz = -q.y; bool fair = fz >= abs(q.x);
   float s = (q.x - q.y)*0.70710678, t = (-q.x - q.y)*0.70710678;
-  vec3 gA = vec3(0.27,0.52,0.22), gB = vec3(0.33,0.61,0.27);
-  vec3 dirt = vec3(0.72,0.49,0.31), dirtD = vec3(0.62,0.41,0.26);
-  vec3 col;
-  // grass mowing
-  float band;
+  // mown stripes, two flat greens
+  float band, bw;
   if(fair && d > 29.0) band = mod(floor(d/6.0) + floor((ang+1.0)*5.0), 2.0);
   else { vec2 r = vec2(s,t)/3.4; band = mod(floor(r.x)+floor(r.y), 2.0); }
-  col = mix(gA, gB, band);
-  col *= 0.94 + 0.10*h*detail;
-  if(h > 0.965) col *= mix(1.0, 1.18, detail);
-  bool isDirt = false;
-  // infield
-  bool inGrass = s > 1.0 && t > 1.0 && s < 26.4 && t < 26.4;
+  vec3 col = mix(vec3(0.33,0.66,0.22), vec3(0.45,0.78,0.29), band);
+  // little tufts close to the camera
+  vec2 tc = floor(q*2.2), tp = fract(q*2.2)-0.5; float tr = h21(tc);
+  if(tr > 0.72){ vec2 o2 = tp - vec2(tr-0.86, fract(tr*7.0)-0.5)*0.7; float bl = min(min(length(vec2(o2.x*5.0+o2.y*1.8, o2.y*1.5)), length(vec2(o2.x*5.0, o2.y*1.2))), length(vec2(o2.x*5.0-o2.y*1.8, o2.y*1.5))); col = mix(col, vec3(0.26,0.56,0.18), (1.0-smoothstep(0.1,0.16,bl))*near*0.8); }
+  // dirt: signed distance, negative inside
   float dr = length(q - vec2(0.0,-18.44));
-  if(dr < 29.0 && fz > abs(q.x) - 2.5 && !inGrass) isDirt = true;
-  if(sdSeg(q, vec2(0.0), vec2(19.4,-19.4)) < 0.95 || sdSeg(q, vec2(0.0), vec2(-19.4,-19.4)) < 0.95) isDirt = true;
-  if(d < 4.0) isDirt = true;
-  if(dr < 2.74) isDirt = true;
-  if(length(q - vec2(19.4,-19.4)) < 2.6 || length(q - vec2(-19.4,-19.4)) < 2.6) isDirt = true;
-  // warning track
-  float bR = fair ? fenceR(clamp(ang,-0.7854,0.7854)) : 0.0;
-  if(fair && d > bR - 4.5) isDirt = true;
-  float perp = (abs(q.x) - fz)*0.70710678; // distance beyond foul line (foul side positive)
-  if(!fair && perp > 11.5) isDirt = true;
-  if(d > 17.0 && !fair && fz < -abs(q.x)*0.0 - 5.0 && perp < 0.0) isDirt = false;
-  if(isDirt){
-    col = mix(dirt, dirtD, step(0.6, h)*0.5);
-    col *= 0.94 + 0.08*h*detail;
-    if(h > 0.985) col *= mix(1.0, 0.75, detail);
-    if(fair && d > bR - 4.5) col = vec3(0.56,0.37,0.25)*(0.94+0.08*h*detail);
-    if(!fair && perp > 11.5) col = vec3(0.56,0.37,0.25)*(0.94+0.08*h*detail);
-    // wear near home and mound
-    float wear = exp(-d*d/6.0)*0.25 + exp(-dr*dr/3.0)*0.2;
-    col *= 1.0 - wear;
-  }
+  float inf = max(max(dr - 29.0, (abs(q.x) - 2.5 - fz)*0.70710678), -box(vec2(s,t), vec2(13.7), vec2(12.7)));
+  float D = min(inf, min(sdSeg(q, vec2(0.0), vec2(19.4,-19.4)), sdSeg(q, vec2(0.0), vec2(-19.4,-19.4))) - 0.95);
+  D = min(D, min(d - 4.0, dr - 2.74)); D = min(D, min(length(q - vec2(19.4,-19.4)), length(q - vec2(-19.4,-19.4))) - 2.6);
+  float bR = fair ? fenceR(clamp(ang,-0.7854,0.7854)) : 0.0, perp = (abs(q.x) - fz)*0.70710678;
+  bool track = false; float Tk = fair ? bR - 4.5 - d : 11.5 - perp; if(Tk < D){ D = Tk; track = true; }
+  D += (noi(q*1.6)-0.5)*0.14*near;
+  vec3 dirt = track ? vec3(0.80,0.55,0.33) : vec3(0.90,0.66,0.42);
+  float sp = h21(floor(q*3.0)); vec2 pp = fract(q*3.0)-0.5;
+  dirt = mix(dirt, dirt*0.86, (1.0-smoothstep(0.06,0.12,length(pp-vec2(sp-0.5,fract(sp*9.0)-0.5)*0.6)*(sp>0.8?1.0:9.0)))*near);
+  dirt *= 1.0 - (exp(-d*d/5.0)*0.10 + exp(-dr*dr/2.5)*0.10);
+  float aa = foot*0.8;
+  col = mix(vec3(0.24,0.50,0.16), col, smoothstep(0.05, 0.05+aa, D));       // dark lip of the grass
+  col = mix(dirt, col, smoothstep(-aa, aa, D));
   // chalk
-  float lw = 0.055;
-  bool chalk = false;
-  if(fz > 0.3 && abs(abs(q.x) - fz)*0.70710678 < lw && d < (fair? 200.0: 200.0)) chalk = true;
-  if(rectLine(q, vec2(0.37,-0.91), vec2(1.59,0.91), 0.035) < 0.0 || rectLine(q, vec2(-1.59,-0.91), vec2(-0.37,0.91), 0.035) < 0.0) chalk = true;
-  if(abs(abs(q.x)-0.55) < 0.035 && q.y > 0.91 && q.y < 2.9) chalk = true;
-  if(abs(q.y-2.9) < 0.035 && abs(q.x) < 0.55) chalk = true;
-  // on-deck circles
-  if(abs(length(q - vec2(-11.0, 5.0)) - 0.8) < 0.05 || abs(length(q - vec2(11.0, 5.0)) - 0.8) < 0.05) chalk = true;
-  if(chalk) col = vec3(0.93,0.92,0.88)*(0.96+0.04*h);
-  // AO near walls
-  float wallD;
-  if(fair) wallD = bR - d; else wallD = 14.0 - perp;
-  col *= 0.72 + 0.28*smoothstep(0.0, 6.0, wallD);
-  vec3 n = normalize(vN);
-  vec3 lit = col * lightAt(vP, n);
-  o = vec4(applyFog(lit, vP), 1.0);
+  float lw = max(0.055, foot*0.6), c = 1e3;
+  if(fz > 0.3) c = min(c, abs(abs(q.x) - fz)*0.70710678 - lw);
+  c = min(c, min(rectLine(q, vec2(0.37,-0.91), vec2(1.59,0.91), 0.035), rectLine(q, vec2(-1.59,-0.91), vec2(-0.37,0.91), 0.035)));
+  if(q.y > 0.91 && q.y < 2.9) c = min(c, abs(abs(q.x)-0.55) - 0.035);
+  if(abs(q.x) < 0.55) c = min(c, abs(q.y-2.9) - 0.035);
+  c = min(c, min(abs(length(q - vec2(-11.0, 5.0)) - 0.8), abs(length(q - vec2(11.0, 5.0)) - 0.8)) - 0.05);
+  col = mix(vec3(1.0,0.99,0.95), col, smoothstep(-aa, aa, c));
+  float wallD = fair ? bR - d : 14.0 - perp;
+  col *= 0.80 + 0.20*smoothstep(0.0, 5.0, wallD);
+  o = vec4(applyFog(col * lightAt(vP, normalize(vN)), vP), 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
 
   PROG.crowd = glProgram(`
@@ -137,22 +111,19 @@ void main(){
   float ph = id2*6.2831;
   float bounce = uCheer * max(0.0, sin(uTime*11.0 + ph)) * 0.16 + 0.02*sin(uTime*2.0+ph);
   float y = vUV.y - bounce;
-  // pixelate
-  float pxs = 0.045;
-  float qx = (floor(lx*cw/pxs)+0.5)*pxs/cw;
-  float qy = (floor(y/pxs)+0.5)*pxs;
+  float qx = lx, qy = y;
   vec3 shirt;
   float side = vC.r;
   float k = h21(vec2(ci*3.3, vC.g+11.0));
-  if(side < -0.5) shirt = k < 0.45 ? vec3(0.78,0.12,0.14) : (k < 0.75 ? vec3(0.95,0.75,0.2) : vec3(0.92,0.9,0.86));
-  else if(side > 0.5) shirt = k < 0.45 ? vec3(0.15,0.3,0.78) : (k < 0.75 ? vec3(0.9,0.92,0.96) : vec3(0.55,0.75,0.95));
+  if(side < -0.5) shirt = k < 0.5 ? vec3(0.95,0.2,0.18) : (k < 0.75 ? vec3(1.0,0.82,0.25) : vec3(1.0,0.98,0.94));
+  else if(side > 0.5) shirt = k < 0.5 ? vec3(0.18,0.42,0.95) : (k < 0.75 ? vec3(0.97,0.98,1.0) : vec3(0.5,0.8,1.0));
   else shirt = k < 0.33 ? vec3(0.78,0.12,0.14) : (k < 0.66 ? vec3(0.15,0.3,0.78) : vec3(0.85,0.8,0.7));
   vec3 skin = mix(vec3(0.96,0.78,0.6), vec3(0.62,0.42,0.3), h21(vec2(ci, 9.0)));
   vec3 hair = mix(vec3(0.1,0.08,0.08), vec3(0.45,0.3,0.15), step(0.7, h21(vec2(ci, 4.0))));
   float a = 0.0; vec3 col = vec3(0.0);
   if(occupied > 0.5){
     vec2 hc = vec2(0.5, 0.78);
-    float headR = 0.13;
+    float headR = 0.15;
     vec2 dq = vec2((qx-hc.x)*cw, qy-hc.y);
     if(length(dq) < headR){ a = 1.0; col = skin; if(dq.y > 0.04 || (abs(dq.x) > 0.09 && dq.y > -0.02)) col = hair; }
     else if(qy < 0.66 && qy > 0.0 && abs((qx-0.5)*cw) < 0.2 - max(0.0, (0.66-qy)-0.5)*0.3){ a = 1.0; col = shirt; }
@@ -169,34 +140,25 @@ void main(){
 in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
 uniform mat4 uVP; uniform vec3 uCam; out vec3 vD;
 void main(){ vD = aPos; vec4 p = uVP*vec4(aPos + uCam, 1.0); gl_Position = p.xyww; }`,
-  `in vec3 vD; uniform float uTime; out vec4 o;
+  `in vec3 vD; uniform float uTime, uGloom; out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float n1(float x){ float i=floor(x), f=fract(x); return mix(h21(vec2(i,1.0)), h21(vec2(i+1.0,1.0)), f*f*(3.0-2.0*f)); }
+float puff(vec2 p, float seed){ // one cartoon cloud: a flat-bottomed pile of circles, negative inside
+  float m = 1e3; for(int i=0;i<6;i++){ float f = float(i), r = h21(vec2(seed, f*3.1)); vec2 c = vec2((f-2.5)*0.36, 0.10 + 0.16*r - abs(f-2.5)*0.03); m = min(m, length(p-c) - (0.24 + 0.16*h21(vec2(f, seed))) * (1.0 - abs(f-2.5)*0.13)); }
+  float a = m, b = -p.y, h = clamp(0.5 + 0.5*(a-b)/0.14, 0.0, 1.0); return mix(b, a, h) + 0.14*h*(1.0-h);
+}
 void main(){
-  vec3 d = normalize(vD);
-  float el = d.y;
-  float az = atan(d.x, -d.z);
-  vec3 zen = vec3(0.07,0.07,0.2), mid = vec3(0.32,0.2,0.45), hor = vec3(1.0,0.55,0.38), low = vec3(0.95,0.42,0.42);
-  vec3 col = mix(hor, mid, smoothstep(0.02, 0.22, el));
-  col = mix(col, zen, smoothstep(0.2, 0.75, el));
-  col = mix(low, col, smoothstep(-0.05, 0.04, el));
-  // warm glow toward sunset (behind home plate, +z)
-  float sunA = max(0.0, dot(normalize(vec3(d.x, 0.0, d.z)), vec3(0.3,0.0,1.0)));
-  col += vec3(0.45,0.2,0.05) * pow(sunA, 6.0) * (1.0 - smoothstep(0.0, 0.35, el));
-  // stars
-  vec2 sp = floor(vec2(az*120.0, el*120.0));
-  float st = h21(sp);
-  if(st > 0.992 && el > 0.18){ float tw = 0.6+0.4*sin(uTime*2.0+st*50.0); col += vec3(0.9,0.9,1.0)*tw*smoothstep(0.18,0.45,el); }
-  // pixel clouds band
-  float cy = el*40.0;
-  float cl = n1(az*6.0 + 3.0) * 0.7 + n1(az*17.0)*0.3;
-  float band = smoothstep(2.0, 3.2, cy) * (1.0 - smoothstep(4.0+cl*3.0, 5.0+cl*3.0, cy));
-  float cmask = step(0.45, cl + 0.25*n1(floor(az*60.0)));
-  vec3 cc = mix(vec3(0.98,0.62,0.55), vec3(0.55,0.35,0.6), smoothstep(2.5, 6.0, cy));
-  col = mix(col, cc, band*cmask*0.85);
-  // distant mountains silhouette
-  float mh = 0.03 + 0.05*n1(az*4.0+7.0) + 0.02*n1(az*13.0);
-  if(el < mh && el > -0.2) col = mix(vec3(0.2,0.12,0.28), vec3(0.32,0.18,0.35), smoothstep(-0.02, mh, el));
+  vec3 d = normalize(vD); float el = d.y, az = atan(d.x, -d.z);
+  vec3 col = mix(vec3(0.72,0.92,1.0), vec3(0.32,0.68,0.98), smoothstep(0.0, 0.32, el));
+  col = mix(col, vec3(0.13,0.42,0.90), smoothstep(0.28, 0.95, el));
+  for(int L=0; L<2; L++){ float fl = float(L), n = 9.0 + fl*5.0, sc = 0.36 - fl*0.12, x = az/6.28318*n + uTime*0.004*(1.0+fl) + fl*0.37, id = floor(x), r = h21(vec2(mod(id, n), 5.0+fl));
+    if(r > 0.22){ vec2 p = vec2((fract(x)-0.5)*6.28318/n, el - (0.13 + 0.17*fract(r*7.3) + fl*0.03))/sc; float m = puff(p*1.35, r*31.0), aa = fwidth(p.y)*1.5 + 0.003;
+      vec3 cc = mix(vec3(0.78,0.88,0.98), vec3(1.0), smoothstep(-0.03, 0.05, puff(p*1.35 + vec2(0.03,-0.09), r*31.0)*-1.0));
+      col = mix(cc, col, smoothstep(-aa, aa, m)); } }
+  float m1 = 0.055 + 0.05*n1(az*3.0+7.0) + 0.012*n1(az*11.0), m2 = 0.02 + 0.045*n1(az*4.6+2.0) + 0.01*n1(az*15.0);
+  if(el < m1) col = mix(vec3(0.60,0.80,0.93), vec3(0.45,0.70,0.90), smoothstep(0.0, m1, el));
+  if(el < m2) col = mix(vec3(0.52,0.80,0.52), vec3(0.36,0.68,0.44), smoothstep(0.0, m2, el));
+  col = mix(col, mix(vec3(0.62,0.66,0.72), vec3(0.42,0.46,0.55), smoothstep(0.0,0.6,el)), uGloom);
   o = vec4(col, 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
 }
@@ -206,10 +168,10 @@ function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = 
 
 function wallTexture() {
   const W = 2048, H = 128, c = mkCanvas(W, H), g = c.getContext('2d');
-  g.fillStyle = '#1f3d39'; g.fillRect(0, 0, W, H);
-  for (let x = 0; x < W; x += 28) { g.fillStyle = '#183230'; g.fillRect(x, 0, 2, H); }
-  g.fillStyle = '#e8c547'; g.fillRect(0, 0, W, 6);
-  g.fillStyle = '#b8962e'; g.fillRect(0, 6, W, 2);
+  g.fillStyle = '#16857a'; g.fillRect(0, 0, W, H);
+  for (let x = 0; x < W; x += 64) { g.fillStyle = '#127167'; g.fillRect(x, 0, 3, H); }
+  g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 10);
+  g.fillStyle = '#0c4f49'; g.fillRect(0, 10, W, 3);
   const ads = [
     ['天庭快遞', '#c8322f', '#fff1c9'], ['雷霆電力', '#1d3f8a', '#ffe36b'], ['龍宮海鮮', '#0e6b6b', '#ffffff'], ['冥府保險', '#2b1a3a', '#c9a7ff'],
     ['月宮年糕', '#f3e6c8', '#a33b2d'], ['蜂蜜酒館', '#7a4a12', '#ffd27a'], ['筋斗雲航空', '#f2f2f2', '#d63b2a'], ['奧林帕斯健身', '#22224a', '#f5d36a'],
@@ -233,11 +195,10 @@ function wallTexture() {
   return c;
 }
 
-function netTexture() {
+function netTexture() { // drawn blended: far away the mips melt it into a light haze instead of a moire pattern
   const c = mkCanvas(64, 64), g = c.getContext('2d');
-  g.clearRect(0, 0, 64, 64);
-  g.fillStyle = 'rgba(30,30,36,1)';
-  for (let i = 0; i < 64; i += 8) { g.fillRect(i, 0, 1, 64); g.fillRect(0, i, 64, 1); }
+  g.strokeStyle = 'rgba(28,40,48,1)'; g.lineWidth = 3;
+  for (let i = 0; i <= 64; i += 32) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i, 64); g.moveTo(0, i); g.lineTo(64, i); g.stroke(); }
   return c;
 }
 
@@ -304,7 +265,7 @@ function buildStadium() {
     const y = 0.015, pts = [[-0.216, -0.216], [0.216, -0.216], [0.216, 0], [0, 0.216], [-0.216, 0]];
     const c = g.v([0, y, -0.05], [0, 1, 0], [0, 0], W);
     const ids = pts.map(p => g.v([p[0], y, p[1] - 0.05], [0, 1, 0], [0, 0], W));
-    for (let i = 0; i < 5; i++) g.idx.push(c, ids[i], ids[(i + 1) % 5]);
+    for (let i = 0; i < 5; i++) g.idx.push(c, ids[(i + 1) % 5], ids[i]);
     ST.meshes.push({ mesh: g.build(), tex: R.white });
   }
   // outfield wall
@@ -355,7 +316,7 @@ function buildStadium() {
       const len = vdistXZ(A, B);
       g.quad(A, B, [B[0], 9, B[2]], [A[0], 9, A[2]], [1, 1, 1, 1], [[0, 0], [len / 1.2, 0], [len / 1.2, 7.7 / 1.2], [0, 7.7 / 1.2]]);
     }
-    ST.meshes.push({ mesh: g.build(), tex: glTexture(netTexture(), 0, 0, { repeat: true }), net: true });
+    ST.meshes.push({ mesh: g.build(), tex: glTexture(netTexture(), 0, 0, { repeat: true, mips: true }), net: true });
   }
   // sky dome
   {
@@ -383,7 +344,7 @@ function standProfileFor(ang) {
 function buildStands() {
   const g = new Geo(), cg = new Geo();
   const N = 200;
-  const concrete = [0.55, 0.5, 0.56, 1], seatE = [0.62, 0.2, 0.22, 1], seatW = [0.2, 0.3, 0.6, 1], seatN = [0.4, 0.38, 0.44, 1];
+  const concrete = [0.80, 0.79, 0.82, 1], seatE = [0.88, 0.32, 0.28, 1], seatW = [0.28, 0.48, 0.9, 1], seatN = [0.62, 0.66, 0.74, 1];
   // precompute boundary points
   const pts = [];
   for (let i = 0; i <= N; i++) {
@@ -405,7 +366,7 @@ function buildStands() {
     const segLen = Math.abs(ab - aa) * (ra0 + rb0) / 2;
     // front wall
     const A0 = vscale(da, ra0), B0 = vscale(db, rb0);
-    g.quad([A0[0], 0, A0[2]], [B0[0], 0, B0[2]], [B0[0], P.y0, B0[2]], [A0[0], P.y0, A0[2]], [0.18, 0.3, 0.28, 1]);
+    g.quad([A0[0], 0, A0[2]], [B0[0], 0, B0[2]], [B0[0], P.y0, B0[2]], [A0[0], P.y0, A0[2]], [0.13, 0.45, 0.42, 1]);
     for (let r = 0; r < P.rows; r++) {
       const y = P.y0 + r * P.rise;
       const rA = ra0 + r * P.tread, rB = rb0 + r * P.tread;
@@ -424,7 +385,7 @@ function buildStands() {
     const top = P.y0 + P.rows * P.rise;
     const rT = ra0 + P.rows * P.tread, rTb = rb0 + P.rows * P.tread;
     const At = vscale(da, rT), Bt = vscale(db, rTb);
-    g.quad([At[0], top, At[2]], [Bt[0], top, Bt[2]], [Bt[0], top + 2.2, Bt[2]], [At[0], top + 2.2, At[2]], [0.3, 0.26, 0.34, 1]);
+    g.quad([At[0], top, At[2]], [Bt[0], top, Bt[2]], [Bt[0], top + 2.2, Bt[2]], [At[0], top + 2.2, At[2]], [0.62, 0.6, 0.68, 1]);
     g.quad([At[0], 0, At[2]], [Bt[0], 0, Bt[2]], [Bt[0], top, Bt[2]], [At[0], top, At[2]], [0.24, 0.2, 0.28, 1]);
     arcLen += segLen;
   }
@@ -466,7 +427,7 @@ function buildTowers() {
     const r = boundaryR(ang) + P.rows * P.tread + 6;
     const base = [Math.sin(ang) * r, 0, -Math.cos(ang) * r];
     const H = 46;
-    g.cyl(base, 0.9, H, 8, [0.22, 0.2, 0.26, 1], 0.6);
+    g.cyl(base, 0.9, H, 8, [0.55, 0.58, 0.66, 1], 0.6);
     // lamp bank faces field center
     const toC = vnorm(vsub([0, H, -40], [base[0], H, base[2]]));
     const right = vnorm(vcross([0, 1, 0], toC));
@@ -476,13 +437,13 @@ function buildTowers() {
     const C = vadd(vadd(c, vscale(right, w)), [0, h, 0]), D = vadd(vadd(c, vscale(right, -w)), [0, h, 0]);
     const off = vscale(toC, 0.6);
     g.box(vadd(c, vscale(toC, -0.4)), [w * 0.5 + 0.4, h * 0.5 + 0.4, 0.3], [0.15, 0.14, 0.18, 1], Math.atan2(toC[0], toC[2]));
-    lamps.quad(vadd(A, off), vadd(B, off), vadd(C, off), vadd(D, off), [2.6, 2.45, 2.1, 1], [[0, 0], [4, 0], [4, 3], [0, 3]]);
+    lamps.quad(vadd(A, off), vadd(B, off), vadd(C, off), vadd(D, off), [1.15, 1.12, 1.0, 1], [[0, 0], [4, 0], [4, 3], [0, 3]]);
     if (R.lights.n < 6) {
       const k = R.lights.n++;
       const lp = vadd(c, vscale(toC, 2));
       pos[k * 4] = lp[0]; pos[k * 4 + 1] = lp[1]; pos[k * 4 + 2] = lp[2]; pos[k * 4 + 3] = 210;
       const warm = i < 4 ? [1.0, 0.92, 0.78] : [0.95, 0.95, 1.0];
-      const s = i < 4 ? 0.55 : 0.42;
+      const s = i < 4 ? 0.10 : 0.08; // daylight: the floodlights only add a little warmth
       col[k * 3] = warm[0] * s; col[k * 3 + 1] = warm[1] * s; col[k * 3 + 2] = warm[2] * s;
     }
     ST.towers.push({ pos: vadd(c, vscale(toC, 1)), dir: toC });
@@ -678,7 +639,7 @@ function buildScoreboard() {
   ST.meshes.push({ mesh: g.build(), tex: R.white });
   const s = new Geo();
   s.quad([-w / 2, c[1] - h / 2, -150.4], [w / 2, c[1] - h / 2, -150.4], [w / 2, c[1] + h / 2, -150.4], [-w / 2, c[1] + h / 2, -150.4], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
-  ST.scoreCanvas = mkCanvas(320, 140);
+  ST.scoreCanvas = mkCanvas(960, 420);
   ST.scoreTex = glTexture(ST.scoreCanvas, 0, 0, {});
   ST.scoreMesh = { mesh: s.build(), tex: ST.scoreTex, emis: 0.85 };
   ST.meshes.push(ST.scoreMesh);
@@ -686,29 +647,28 @@ function buildScoreboard() {
 }
 
 function drawScoreboard(game) {
-  const cv = ST.scoreCanvas, g = cv.getContext('2d');
-  g.fillStyle = '#0b0b14'; g.fillRect(0, 0, cv.width, cv.height);
-  g.fillStyle = '#1a1a2a'; for (let y = 0; y < cv.height; y += 2) g.fillRect(0, y, cv.width, 1);
+  const cv = ST.scoreCanvas, g = cv.getContext('2d'), CW = 320, CH = 140; g.setTransform(3, 0, 0, 3, 0, 0);
+  g.fillStyle = '#123a3a'; g.fillRect(0, 0, CW, CH);
   g.font = 'bold 18px "Noto Sans TC", "PingFang TC", sans-serif';
   g.textBaseline = 'middle';
   g.fillStyle = '#ffd25a'; g.textAlign = 'center';
-  g.fillText('英雄棒球大戰', cv.width / 2, 16);
+  g.fillText('英雄棒球大戰', CW / 2, 16);
   const inn = game ? Math.max(game.innings, game.inning) : 9;
   const cols = Math.min(Math.max(inn, 3), 12);
-  const x0 = 60, cw = (cv.width - x0 - 60) / cols;
-  g.font = 'bold 14px monospace';
+  const x0 = 60, cw = (CW - x0 - 60) / cols;
+  g.font = 'bold 14px "Noto Sans TC", sans-serif';
   g.fillStyle = '#9aa0c0';
   for (let i = 0; i < cols; i++) g.fillText(String(i + 1), x0 + cw * i + cw / 2, 42);
-  g.fillText('R', cv.width - 30, 42);
+  g.fillText('R', CW - 30, 42);
   const teams = game ? game.teams : [{ short: '東', color: '#e0483e', line: [] }, { short: '西', color: '#4a7be0', line: [] }];
   teams.forEach((t, ti) => {
     const y = 72 + ti * 32;
     const m = t.meta || t;
     g.fillStyle = m.color; g.textAlign = 'left'; g.font = 'bold 18px "Noto Sans TC", sans-serif';
     g.fillText(m.short, 14, y);
-    g.font = 'bold 16px monospace'; g.textAlign = 'center';
+    g.font = 'bold 16px "Noto Sans TC", sans-serif'; g.textAlign = 'center';
     for (let i = 0; i < cols; i++) { const v = t.line[i]; g.fillStyle = '#f0f0f0'; if (v !== undefined) g.fillText(String(v), x0 + cw * i + cw / 2, y); }
-    g.fillStyle = '#ffd25a'; g.fillText(String(t.line.reduce((a, b) => a + b, 0)), cv.width - 30, y);
+    g.fillStyle = '#ffd25a'; g.fillText(String(t.line.reduce((a, b) => a + b, 0)), CW - 30, y);
   });
   const gl = R.gl;
   gl.bindTexture(gl.TEXTURE_2D, ST.scoreTex);
@@ -720,7 +680,7 @@ function drawStadium() {
   // sky
   gl.disable(gl.DEPTH_TEST);
   let pr = PROG.sky; gl.useProgram(pr.p);
-  gl.uniformMatrix4fv(pr.u.uVP, false, R.vp); gl.uniform3fv(pr.u.uCam, R.camPos); gl.uniform1f(pr.u.uTime, R.time);
+  gl.uniformMatrix4fv(pr.u.uVP, false, R.vp); gl.uniform3fv(pr.u.uCam, R.camPos); gl.uniform1f(pr.u.uTime, R.time); gl.uniform1f(pr.u.uGloom, R.gloom || 0);
   glDrawMesh(ST.sky);
   gl.enable(gl.DEPTH_TEST);
   // ground
@@ -737,6 +697,7 @@ function drawStadium() {
   gl.uniform2f(pr.u.uUVScale, 1, 1);
   gl.activeTexture(gl.TEXTURE0);
   for (const m of ST.meshes) {
+    if (m.net) continue;
     gl.bindTexture(gl.TEXTURE_2D, m.tex);
     gl.uniform1i(pr.u.uTex, 0);
     gl.uniform4f(pr.u.uTint, 1, 1, 1, 1);
@@ -749,4 +710,8 @@ function drawStadium() {
   gl.uniform1f(pr.u.uTime, R.time); gl.uniform1f(pr.u.uCheer, ST.cheer);
   glSetLightUniforms(pr);
   glDrawMesh(ST.crowd);
+  // the backstop net goes last, see-through
+  pr = PROG.mesh; gl.useProgram(pr.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(pr.u.uSee, 0.42); gl.uniform1f(pr.u.uEmis, 0.4);
+  for (const m of ST.meshes) if (m.net) { gl.bindTexture(gl.TEXTURE_2D, m.tex); glDrawMesh(m.mesh); }
+  gl.uniform1f(pr.u.uSee, 0); gl.depthMask(true); gl.disable(gl.BLEND);
 }

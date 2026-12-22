@@ -23,7 +23,7 @@ cp dist/index.html index.html                   # 根目錄的 index.html 就是
 ```
 
 - `src/*.js` 依 `build.py` 裡的 `ORDER` 串接成一個 IIFE；`src/head.html`、`src/body.html`、`src/style.css` 是頁面骨架與樣式。
-- 自製 WebGL2 繪圖（像素角色、球場、景深與光暈），不依賴外部函式庫；音效與應援曲都是 Web Audio 即時合成。
+- 自製 WebGL2 繪圖（卡通描邊的 3D 角色與球場；角色與武器模型以 Meshy 製作），不依賴外部函式庫；音效與應援曲都是 Web Audio 即時合成。
 - `test/` 是開發用的測試腳本：Playwright 截圖、模擬玩家操作的機器人、無頭的電腦對打模擬（檢查平衡）。
 
 純原創美術與音效，沒有使用受版權保護的素材。

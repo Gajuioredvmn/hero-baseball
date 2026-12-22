@@ -48,31 +48,13 @@ const UI = {
   portrait(h, ppm = 36, front = true) {
     const key = h.id + ppm + front;
     if (this.portraits[key]) return this.portraits[key];
-    const look = buildLook(heroLook(h));
-    look._t = 0.6;
-    const pose = h.delivery ? POSE.stand(0) : batStance(h.stance || {}, 0.6);
+    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1;
+    let pose = h.delivery ? POSE.stand(0) : batStance(h.stance || {}, 0.6);
     if (h.delivery) { pose.glove = h.throws === 'L' ? 'R' : 'L'; pose.hR = [0.12, 0.45, 0.18]; pose.hL = [-0.12, 0.45, 0.18]; }
-    const yv = front ? 0.35 : 1.2, el = 0.12;
-    const v = [Math.sin(yv) * Math.cos(el), Math.sin(el), Math.cos(yv) * Math.cos(el)];
-    const V = { r: [-Math.cos(yv), 0, Math.sin(yv)], u: [-Math.sin(el) * Math.sin(yv), Math.cos(el), -Math.sin(el) * Math.cos(yv)], v };
-    const s = h.look.scale || 1;
-    const p = ppm * Math.max(s, 0.75);
-    const W = Math.ceil(2.2 * p), H = Math.ceil(2.3 * p);
-    rasEnsure(W, H);
-    const mm = meshModel(h.id);
-    if (mm && mm.ready) meshDraw(mm, pose, look, V, p, W / 2, H - 0.12 * p, true);
-    else {
-      const J = solveSkeleton(pose, look);
-      const parts = buildParts(J, pose, look);
-      rasterParts(parts, V, p, W / 2, H - 0.12 * p);
-      composite(parts, look);
-      drawFace(parts, V, p, W / 2, H - 0.12 * p, look, pose);
-    }
-    const c = mkCanvas(W, H);
-    c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(RAS.out.slice(0, W * H * 4)), W, H), 0, 0);
-    const url = c.toDataURL();
-    this.portraits[key] = url;
-    return url;
+    else if (h.bats === 'L') pose = mirrorPose(pose);
+    sp.pose = pose;
+    const px = Math.round(ppm * 4.2);
+    return (this.portraits[key] = toonPicture(sp, px, px, { yaw: (front ? 0.45 : 1.2) * (h.bats === 'L' && !h.delivery ? -1 : 1), tall: 1.72, cy: 0.79 }).toDataURL());
   },
   fillTeamFaces() {
     const pick = { E: ['wukong', 'susanoo', 'nezha', 'kitsune'], W: ['zeus', 'heracles', 'thor', 'athena'] };

@@ -54,21 +54,6 @@ def fix_weights(P, I, J4, W4, names, jp):
     J = np.argsort(-D, axis=1)[:, :4]; W = np.take_along_axis(D, J, 1)
     W = W / W.sum(1, keepdims=True); W[W < 0.06] = 0
     return J, W / W.sum(1, keepdims=True)
-def far_mesh(P, UV, I, cell=0.042):
-    # light version for heroes far from the camera: merge vertices per grid cell, never across texture islands
-    par = np.arange(len(P))
-    def fd(a):
-        while par[a] != a: par[a] = par[par[a]]; a = par[a]
-        return a
-    T = I.reshape(-1, 3)
-    for t in T:
-        a = fd(t[0]); par[fd(t[1])] = a; par[fd(t[2])] = a
-    isl = np.array([fd(a) for a in range(len(P))])
-    key = np.column_stack([np.floor(P / cell).astype(int), isl]); _, inv = np.unique(key, axis=0, return_inverse=True); inv = inv.ravel()
-    cnt = np.bincount(inv); cen = np.column_stack([np.bincount(inv, P[:, k]) / cnt for k in range(3)]); d = np.linalg.norm(P - cen[inv], axis=1)
-    rep = np.zeros(len(cnt), int); o = np.argsort(-d); rep[inv[o]] = o
-    F = rep[inv[T]]; F = F[(F[:, 0] != F[:, 1]) & (F[:, 1] != F[:, 2]) & (F[:, 0] != F[:, 2])]
-    return np.unique(F, axis=0) if len(F) else F
 def long_nose(P, head):
     m = (np.abs(P[:, 0] - head[0]) < 0.07) & (P[:, 1] > head[1]) & (P[:, 1] < head[1] + 0.3)
     tip = P[m][:, 2].max(); z0 = tip - 0.055; q = m & (P[:, 2] > z0); k = (P[q][:, 2] - z0) / (tip - z0)
@@ -97,6 +82,13 @@ def pack(path):
     N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
     W4 = W4 / (W4.sum(1, keepdims=True) + 1e-9)
     J4, W4 = fix_weights(P, I, J4, W4, names, jpos)
+    # shields, haloes, quivers, wind bags: one stiff piece on the back (or behind the head)
+    for hero, joint in (('athena', 'Spine2'), ('apollo', 'Head'), ('houyi', 'Spine2'), ('fujin', 'Spine2')):
+        if os.path.basename(path) != hero + '.glb': continue
+        c = islands(P, I); hz = jpos[names.index('Hips'), 2]
+        for k in np.unique(c):
+            m = c == k
+            if m.sum() > 60 and m.sum() < 1000 and P[m][:, 2].mean() - hz < -0.09 and (P[m][:, 1].mean() < 1.15): J4[m] = names.index(joint); W4[m] = [1, 0, 0, 0]
     if os.path.basename(path) == 'tengu.glb': long_nose(P, jpos[names.index('Head')])
     if os.path.basename(path) == 'tengu.glb':  # wings are one stiff piece on the back
         c = islands(P, I); w = np.zeros(len(P), bool)
@@ -109,7 +101,7 @@ def pack(path):
     return {
         'nV': len(P), 'nT': len(I) // 3,
         'lo': lo.tolist(), 'hi': hi.tolist(), 'pos': b64(PQ), 'nrm': b64(np.round(N * 127).astype(np.int8)), 'uv': b64(np.round(np.clip(UV, 0, 1) * 65535).astype(np.uint16)),
-        'idx': b64(I.astype(np.uint16)), 'far': b64(far_mesh(P, UV, I).astype(np.uint16)), 'jnt': b64(J4.astype(np.uint8)), 'wgt': b64(np.round(W4 * 255).astype(np.uint8)),
+        'idx': b64(I.astype(np.uint16)), 'jnt': b64(J4.astype(np.uint8)), 'wgt': b64(np.round(W4 * 255).astype(np.uint8)),
         'joints': [{'n': names[i], 'p': jpar[i], 'b': [round(float(x), 5) for x in jpos[i]]} for i in range(len(names))],
         'tex': tex64(basecolor(j, bv), 512),
     }
@@ -133,11 +125,23 @@ def pack_prop(path, length):
     b64 = lambda a: base64.b64encode(a.tobytes()).decode()
     return {'prop': 1, 'nV': len(P2), 'nT': len(I) // 3, 'pos': b64(P2.astype(np.float32)), 'nrm': b64(np.round(N2 * 127).astype(np.int8)),
             'uv': b64(np.round(np.clip(UV, 0, 1) * 65535).astype(np.uint16)), 'idx': b64(I.astype(np.uint16)), 'tips': tips, 'tex': tex64(basecolor(j, bv), 256)}
+def pack_weapon(path):
+    # held weapon: stands on y 0..1 (grip end at 0), shaft axis at x = z = 0, front of the drawing on +z
+    j, bv, acc = load(path)
+    pr = j['meshes'][0]['primitives'][0]; A = pr['attributes']
+    P = acc(A['POSITION']).astype(np.float64).copy(); N = acc(A['NORMAL']).astype(np.float64); UV = acc(A['TEXCOORD_0']).astype(np.float64); I = acc(pr['indices']).astype(np.int64)
+    P[:, 1] -= P[:, 1].min(); P /= P[:, 1].max()
+    g = P[(P[:, 1] > 0.12) & (P[:, 1] < 0.34)]; P[:, 0] -= np.median(g[:, 0]); P[:, 2] -= (g[:, 2].min() + g[:, 2].max()) / 2
+    b64 = lambda a: base64.b64encode(a.tobytes()).decode()
+    return {'prop': 1, 'nV': len(P), 'nT': len(I) // 3, 'pos': b64(P.astype(np.float32)), 'nrm': b64(np.round(N / np.linalg.norm(N, axis=1, keepdims=True) * 127).astype(np.int8)),
+            'uv': b64(np.round(np.clip(UV, 0, 1) * 65535).astype(np.uint16)), 'idx': b64(I.astype(np.uint16)), 'tex': tex64(basecolor(j, bv), 256)}
 PROP_LEN = {'houyi_bow': 1.05}
 out = {}
 for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models', 'props', '*.glb'))):
     k = os.path.splitext(os.path.basename(f))[0]; out['prop:' + k] = pack_prop(f, PROP_LEN.get(k, 1.0))
+for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models', 'weapons', '*.glb'))):
+    out['prop:w_' + os.path.splitext(os.path.basename(f))[0]] = pack_weapon(f)
 for f in sorted(glob.glob(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'models', '*.glb'))):
     out[os.path.splitext(os.path.basename(f))[0]] = pack(f)
 open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'src', 'models.js'), 'w').write('// generated by tools_pack_model.py from models/*.glb\nconst MESH_DATA = ' + json.dumps(out, separators=(',', ':')) + ';\n')
-print({k: (v['nV'], v['nT'], len(v.get('far', '')) // 8) for k, v in out.items()}, os.path.getsize(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'src', 'models.js')) // 1024, 'KB')
+print({k: (v['nV'], v['nT']) for k, v in out.items()}, os.path.getsize(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'src', 'models.js')) // 1024, 'KB')

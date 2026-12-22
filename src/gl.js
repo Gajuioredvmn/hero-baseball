@@ -5,7 +5,7 @@ const R = {
   view: m4(), proj: m4(), vp: m4(), invView: m4(),
   camPos: [0, 2, 8], camRight: [1, 0, 0], camUp: [0, 1, 0], camFwd: [0, 0, -1], fovy: 30 * DEG, near: 0.3, far: 900,
   lights: { n: 0, pos: new Float32Array(24), col: new Float32Array(18) },
-  env: { sunDir: vnorm([-0.4, 0.8, 0.45]), sunCol: [0.18, 0.17, 0.25], sky: [0.42, 0.42, 0.62], gnd: [0.16, 0.12, 0.16], fogCol: [0.42, 0.33, 0.45], fog: [140, 700] },
+  env: { sunDir: vnorm([-0.4, 0.8, 0.45]), sunCol: [0.42, 0.39, 0.32], sky: [0.66, 0.68, 0.74], gnd: [0.50, 0.50, 0.56], fogCol: [0.68, 0.86, 0.98], fog: [170, 900] },
   time: 0,
 };
 
@@ -66,8 +66,8 @@ function glTexture(src, w, h, o = {}) {
   gl.bindTexture(gl.TEXTURE_2D, t);
   if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   else gl.texImage2D(gl.TEXTURE_2D, 0, o.internal || gl.RGBA, w, h, 0, o.format || gl.RGBA, o.type || gl.UNSIGNED_BYTE, o.data || null);
-  const mag = o.linear ? gl.LINEAR : gl.NEAREST;
-  let min = o.linear ? gl.LINEAR : gl.NEAREST;
+  const mag = o.nearest ? gl.NEAREST : gl.LINEAR;
+  let min = mag;
   if (o.mips) { gl.generateMipmap(gl.TEXTURE_2D); min = gl.LINEAR_MIPMAP_LINEAR; }
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, mag);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, min);
@@ -232,14 +232,14 @@ out vec3 vP; out vec3 vN; out vec2 vUV; out vec4 vC;
 void main(){ vec4 wp = uM*vec4(aPos,1.0); vP = wp.xyz; vN = mat3(uM)*aNor; vUV = aUV; vC = aCol; gl_Position = uVP*wp; }`,
   GLSL_LIGHT + `
 in vec3 vP; in vec3 vN; in vec2 vUV; in vec4 vC;
-uniform sampler2D uTex; uniform vec4 uTint; uniform float uEmis; uniform vec2 uUVScale;
+uniform sampler2D uTex; uniform vec4 uTint; uniform float uEmis, uSee; uniform vec2 uUVScale;
 out vec4 o;
 void main(){
   vec4 b = vC * uTint * texture(uTex, vUV*uUVScale);
-  if(b.a < 0.5) discard;
+  if(uSee == 0.0 && b.a < 0.5) discard;
   vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
   vec3 col = mix(b.rgb * lightAt(vP, n), b.rgb, uEmis);
-  o = vec4(applyFog(col, vP), 1.0);
+  o = vec4(applyFog(col, vP), uSee > 0.0 ? b.a*uSee : 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
 
   PROG.sprite = glProgram(`
@@ -283,7 +283,7 @@ uniform mat4 uVP; uniform vec3 uRight, uUp;
 out vec4 vC; out vec2 vQ;
 void main(){ vec2 c = (aCorner-0.5)*aPS.w; vec3 wp = aPS.xyz + uRight*c.x + uUp*c.y; vC = aCol; vQ = aCorner-0.5; gl_Position = uVP*vec4(wp,1.0); }`,
   `in vec4 vC; in vec2 vQ; uniform float uSoft; out vec4 o;
-void main(){ float a = 1.0; if(uSoft > 0.5){ float d = length(vQ)*2.0; a = 1.0 - smoothstep(0.0, 1.0, d); a *= a; }
+void main(){ float a = 1.0 - smoothstep(0.86, 1.0, length(vQ)*2.0); if(uSoft > 0.5){ float d = length(vQ)*2.0; a = 1.0 - smoothstep(0.0, 1.0, d); a *= a; }
   o = vec4(vC.rgb*vC.a*a, vC.a*a); }`, ['aCorner', 'aPS', 'aCol']);
 
   PROG.ribbon = glProgram(`

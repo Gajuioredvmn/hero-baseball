@@ -5,7 +5,7 @@ const MAIN = {
   boot() {
     const canvas = document.getElementById('gl');
     if (!glInit(canvas)) { document.getElementById('nogl').hidden = false; document.getElementById('loading').hidden = true; return; }
-    glPrograms(); postPrograms(); glParticlesInit(); glRibbonInit();
+    glPrograms(); postPrograms(); toonPrograms(); glParticlesInit(); glRibbonInit();
     buildStadium();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -24,7 +24,7 @@ const MAIN = {
     if (q.get('w8') !== null) this.forceW8 = q.get('w8'); // test hook: force a weather every half inning ('' = none)
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, tryRobHR, fielderList };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, tryRobHR, fielderList, animatePlayer };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -37,13 +37,13 @@ const MAIN = {
     R.W = W; R.H = H; R.cssW = innerWidth; R.cssH = innerHeight; R.dpr = W / innerWidth;
     postResize();
   },
-  makeBallTex() {
-    const c = mkCanvas(8, 8), g = c.getContext('2d');
-    g.fillStyle = '#1a1420'; g.fillRect(2, 0, 4, 8); g.fillRect(0, 2, 8, 4); g.fillRect(1, 1, 6, 6);
-    g.fillStyle = '#fbf8f0'; g.fillRect(2, 1, 4, 6); g.fillRect(1, 2, 6, 4);
-    g.fillStyle = '#d8d0c8'; g.fillRect(5, 3, 1, 3); g.fillRect(3, 5, 2, 1);
-    g.fillStyle = '#ffffff'; g.fillRect(2, 2, 2, 1);
-    this.ballTex = glTexture(c, 0, 0, {});
+  makeBallTex() { // a round white ball with red stitches and an ink rim
+    const c = mkCanvas(64, 64), g = c.getContext('2d');
+    g.fillStyle = '#241420'; g.beginPath(); g.arc(32, 32, 31, 0, TAU); g.fill();
+    g.fillStyle = '#c9c2d6'; g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.fill();
+    g.save(); g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.clip(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(27, 27, 27, 0, TAU); g.fill();
+    g.strokeStyle = '#e0342c'; g.lineWidth = 3.4; for (const x of [2, 62]) { g.beginPath(); g.arc(x, 32, 19, 0, TAU); g.stroke(); } g.restore();
+    this.ballTex = glTexture(c, 0, 0, { linear: true, mips: true });
   },
   setupDemo() {
     const ids = ['wukong', 'zeus', 'thor', 'nezha', 'kitsune', 'heracles', 'tengu', 'medusa'];
@@ -228,13 +228,20 @@ const MAIN = {
     postBegin();
     drawStadium();
     const players = this.allSprites();
+    // wide shots: far players are drawn bigger than life, like any arcade ball game, so you can always tell who is who
+    { const vm = this.viewMode(), wide = vm === 'field' || vm === 'overview', snap = vm !== this.visMode; this.visMode = vm;
+      for (const p of players) {
+        const sp = p.sprite, D = Math.max(1, (sp.pos[0] - R.camPos[0]) * R.camFwd[0] + (0.7 - R.camPos[1]) * R.camFwd[1] + (sp.pos[2] - R.camPos[2]) * R.camFwd[2]);
+        const h = 1.4 * sp.scale * R.cssH / (2 * D * Math.tan(R.fovy / 2)), k = wide ? clamp(R.cssH * 0.068 * Math.sqrt(sp.scale) / h, 1, 3.4) : 1;
+        sp.vis = snap || !sp.vis ? k : lerp(sp.vis, k, 0.25);
+      } }
     // shadows
     const pr = PROG.decal;
     gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uVP, false, R.vp);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.bindVertexArray(R.quadVAO);
     for (const p of players) {
-      const s = p.sprite.scale * (1 - Math.min(0.5, p.lift * 0.15));
+      const s = p.sprite.scale * (p.sprite.vis || 1) * (1 - Math.min(0.5, p.lift * 0.15));
       gl.uniform3f(pr.u.uPos, p.pos[0], groundY(p.pos[0], p.pos[2]) + 0.03, p.pos[2]);
       gl.uniform2f(pr.u.uSize, 0.95 * s, 0.7 * s); gl.uniform1f(pr.u.uRot, 0); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.42);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -245,7 +252,7 @@ const MAIN = {
       const gy = groundY(b.pos[0], b.pos[2]) + 0.03;
       const hgt = Math.max(0, b.pos[1] - gy);
       const a = (G.pitch && G.pitch.clones && G.phase === 'flight') ? 0.62 : 0.45 / (1 + hgt * 0.08); // clone pitch: only the real ball casts this shadow
-      gl.uniform3f(pr.u.uPos, b.pos[0], gy, b.pos[2]); gl.uniform2f(pr.u.uSize, 0.32, 0.32); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.02, 0.02, 0.05, a);
+      gl.uniform3f(pr.u.uPos, b.pos[0], gy, b.pos[2]); { const q = this.visMode === 'field' ? clamp(vdist(R.camPos, b.pos) / 36, 1, 3) : 1; gl.uniform2f(pr.u.uSize, 0.32 * q, 0.32 * q); } gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.02, 0.02, 0.05, a);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // landing marker for fly balls
@@ -266,9 +273,10 @@ const MAIN = {
     gl.depthMask(true); gl.disable(gl.BLEND);
     // sprites
     const batView = G && this.viewMode() === 'bat' && ['pre', 'windup', 'flight', 'batterUp', 'result', 'play', 'aim'].includes(G.phase);
-    for (const p of players) { p.sprite.dither = false; this.updateSpriteLOD(p); }
+    const E = R.envTone || [1, 1, 1];
+    toonBegin(POST.main.w, POST.main.h);
+    for (const p of players) { p.sprite.gray = p.petrify > 0 ? 1 : 0; toonDraw(p.sprite, E, POST.main.h); }
     beginSprites();
-    for (const p of players) drawSprite(p.sprite, p.sprite.tint && p.petrify > 0 ? [0.7, 0.7, 0.72] : [1, 1, 1]);
     // ball
     if (ballVisible) this.drawBall();
     FX.zoneFrame = batView && ['pre', 'windup', 'flight'].includes(G.phase) ? (G.batter && G.batter.hero.passive.id === 'tinyZone' ? 0.6 : 1) : 0;
@@ -285,7 +293,7 @@ const MAIN = {
       gl.bindVertexArray(R.quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     };
     const dist = vdist(R.camPos, b.pos);
-    const sz = clamp(0.2 * (dist / 12), 0.2, 0.6) * (b.size || 1);
+    const sz = clamp(0.2 * (dist / 12), 0.2, this.visMode === 'field' ? 1.15 : 0.6) * (b.size || 1);
     const p = G.pitch;
     if (G.phase === 'flight' && p && p.clones) { // clone pitch: the pack looks identical (true sight dims the fakes)
       for (const c of p.clones) if (p.t / c.T <= 1.02) draw(clonePos(p, c, p.t), sz, p.trueSight ? [1, 1, 1, 0.3] : null);
@@ -294,17 +302,6 @@ const MAIN = {
     else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) draw(b.pos, sz);
     const ph = FLD.phantomBall;
     if (ph && !ph.dead) draw(ph.pos, sz);
-  },
-  updateSpriteLOD(p) {
-    const sp = p.sprite;
-    const hgt = 1.45 * sp.scale;
-    const a = worldToScreen([sp.pos[0], sp.pos[1] + sp.lift, sp.pos[2]]), c = worldToScreen([sp.pos[0], sp.pos[1] + sp.lift + hgt, sp.pos[2]]);
-    if (a[2] <= 0) return;
-    const hCss = Math.abs(a[1] - c[1]);
-    const K = 2.8;
-    let px = hCss / K;
-    let ppm = clamp(Math.round(px / 1.45 / 4) * 4, 12, 96);
-    sp.render(ppm);
   },
 };
 function animatePlayerDemo(p, dt) {

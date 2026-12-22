@@ -203,7 +203,7 @@ button:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
 #vs .vsHalf { position: absolute; left: 0; right: 0; height: 58%; display: flex; align-items: center; gap: 4%; padding: 0 max(16px, var(--sar)) 0 max(16px, var(--sal)); }
 #vs .vsHalf.top { top: 0; padding-top: calc(var(--sat) + 10px); padding-bottom: 8%; background: linear-gradient(160deg, var(--c1d, #2a1018) 0%, var(--c1, #c8302c) 75%); clip-path: polygon(0 0, 100% 0, 100% 74%, 0 100%); animation: vsTop .38s cubic-bezier(.2, .9, .3, 1.1) both; }
 #vs .vsHalf.bot { bottom: 0; flex-direction: row-reverse; padding-top: 8%; padding-bottom: calc(var(--sab) + 10px); background: linear-gradient(-20deg, var(--c2d, #16285e) 0%, var(--c2, #2d5bd1) 75%); clip-path: polygon(0 26%, 100% 0, 100% 100%, 0 100%); animation: vsBot .38s .06s cubic-bezier(.2, .9, .3, 1.1) both; }
-#vs img { flex: none; height: min(30vh, 50vw); image-rendering: pixelated; filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
+#vs img { flex: none; height: min(34vh, 58vw); filter: drop-shadow(0 6px 0 rgba(0, 0, 0, .35)); }
 #vs .vsTxt { min-width: 0; }
 #vs .vsHalf.bot .vsTxt { text-align: right; }
 #vs .vsRole { font-size: 13px; font-weight: 900; letter-spacing: 2px; color: rgba(255, 255, 255, .85); }
@@ -280,7 +280,7 @@ button.ghost { background: transparent; }
 .teamcard .tc-name { font-family: var(--f-display); font-weight: 900; font-size: 20px; padding-left: 6px; }
 .teamcard .tc-desc { font-size: 12px; color: var(--mute); margin: 4px 0 6px 6px; line-height: 1.5; }
 .teamcard .tc-faces { display: flex; gap: 2px; padding-left: 4px; min-height: 58px; }
-.teamcard .tc-faces img { height: 58px; image-rendering: pixelated; }
+.teamcard .tc-faces img { height: 58px; }
 .teamcard.on { border-color: var(--gold); background: rgba(242,207,115,.12); }
 .opts { display: grid; gap: 10px; margin-top: 16px; }
 .opt { display: flex; align-items: center; gap: 12px; }
@@ -298,7 +298,7 @@ button.ghost { background: transparent; }
 #rosterList { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; }
 .hero { display: grid; grid-template-columns: 76px 1fr; gap: 10px; padding: 10px; background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); border-radius: 10px; min-width: 0; }
 .hero .por { width: 76px; height: 90px; display: grid; place-items: end center; background: radial-gradient(circle at 50% 70%, rgba(242,207,115,.16), transparent 70%); border-radius: 6px; }
-.hero .por img { width: 76px; image-rendering: pixelated; }
+.hero .por img { width: 76px; }
 .hero .info { min-width: 0; }
 .hero .hn { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
 .hero .hn b { font-family: var(--f-display); font-size: 19px; font-weight: 900; }
@@ -337,3 +337,7 @@ button.ghost { background: transparent; }
 
 #scorebar .count .row{line-height:1}
 #scorebar .count .row em{line-height:1;display:block}
+
+/* labels that sit straight on the bright field */
+#oppGauge, #gaugeWrap .glabel, #mini .mlabel { color: #fff; text-shadow: 0 0 3px #23131f, 0 1px 2px #23131f, 0 0 6px rgba(35,19,31,.7); }
+#oppGauge .bar, #gaugeWrap .bar { background: rgba(28,16,30,.62); box-shadow: 0 0 0 1.5px rgba(28,16,30,.7); }

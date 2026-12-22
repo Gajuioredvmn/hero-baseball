@@ -1,6 +1,6 @@
 // ===== post.js : tilt-shift depth of field, bloom, grading =====
-const POST = { main: null, q1: null, q2: null, b1: null, b2: null, focus: [25, 6], dof: 1, bloom: 0.7, bloomThr: 0.8, vig: 0.9, sat: 1.12,
-  lift: [0.03, 0.01, 0.06], gain: [1.04, 1.0, 0.97], flash: 0, flashCol: [1, 1, 1] };
+const POST = { main: null, q1: null, q2: null, b1: null, b2: null, focus: [25, 6], dof: 0.45, bloom: 0.3, bloomThr: 0.92, vig: 0.28, sat: 1.06,
+  lift: [0, 0, 0], gain: [1.0, 1.0, 1.0], flash: 0, flashCol: [1, 1, 1] };
 
 function postPrograms() {
   const VS = `layout(location=0) in vec2 aCorner; out vec2 vUV; void main(){ vUV = aCorner; gl_Position = vec4(aCorner*2.0-1.0, 0.0, 1.0); }`;
@@ -24,16 +24,27 @@ void main(){
   PROG.comp = glProgram(VS, `in vec2 vUV; uniform sampler2D uScene, uBlur, uBloomT, uDepth;
 uniform vec2 uFocus; uniform float uNear, uFar, uBloom, uDof, uVig, uSat, uFlash; uniform vec3 uLift, uGain, uFlashCol; uniform int uFull;
 out vec4 o;
+vec3 fxaa(vec2 uv){ // smooths the ink lines
+  vec2 px = 1.0/vec2(textureSize(uScene, 0)); const vec3 W = vec3(0.299,0.587,0.114);
+  vec3 m = texture(uScene, uv).rgb;
+  float nw = dot(texture(uScene, uv+vec2(-1.0,-1.0)*px).rgb,W), ne = dot(texture(uScene, uv+vec2(1.0,-1.0)*px).rgb,W), sw = dot(texture(uScene, uv+vec2(-1.0,1.0)*px).rgb,W), se = dot(texture(uScene, uv+vec2(1.0,1.0)*px).rgb,W), lm = dot(m,W);
+  float lo = min(lm,min(min(nw,ne),min(sw,se))), hi = max(lm,max(max(nw,ne),max(sw,se)));
+  if(hi-lo < max(0.04, hi*0.1)) return m;
+  vec2 dir = vec2(-((nw+ne)-(sw+se)), (nw+sw)-(ne+se)); float r = max((nw+ne+sw+se)*0.03125, 0.0078);
+  dir = clamp(dir/(min(abs(dir.x),abs(dir.y))+r), -8.0, 8.0)*px;
+  vec3 A = 0.5*(texture(uScene, uv+dir*(1.0/3.0-0.5)).rgb + texture(uScene, uv+dir*(2.0/3.0-0.5)).rgb);
+  vec3 B = A*0.5 + 0.25*(texture(uScene, uv-dir*0.5).rgb + texture(uScene, uv+dir*0.5).rgb); float lb = dot(B,W);
+  return lb < lo || lb > hi ? A : B;
+}
 float linZ(float d){ float z = d*2.0-1.0; return 2.0*uNear*uFar/(uFar+uNear - z*(uFar-uNear)); }
 void main(){
-  vec3 s = texture(uScene, vUV).rgb;
+  vec3 s = fxaa(vUV);
   vec3 c = s;
   if(uFull == 1){
     vec3 b = texture(uBlur, vUV).rgb;
     float z = linZ(texture(uDepth, vUV).r);
     float coc = clamp((abs(z - uFocus.x) - uFocus.y) / (uFocus.y*2.0 + z*0.35), 0.0, 1.0);
-    float ts = smoothstep(0.22, 0.0, vUV.y)*0.7 + smoothstep(0.8, 1.0, vUV.y)*0.8;
-    coc = clamp(max(coc, ts), 0.0, 1.0) * uDof;
+    coc *= uDof;
     c = mix(s, b, coc);
     c += texture(uBloomT, vUV).rgb * uBloom;
   }

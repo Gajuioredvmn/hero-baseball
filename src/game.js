@@ -895,7 +895,7 @@ function batterLoadAmt(pl) {
 }
 function worldToLocal(pl, w) { const d = vsub(w, [pl.pos[0], pl.pos[1] + pl.lift, pl.pos[2]]); const r = rotY(d, -pl.yaw); return [-r[0] / pl.sprite.scale, r[1] / pl.sprite.scale, r[2] / pl.sprite.scale]; }
 
-const ANIM_FPS = 14;
+const ANIM_FPS = 60;
 function animatePlayer(pl, dt) {
   pl.anim.t += dt; pl.animT += dt;
   if (pl.sprite.flash > 0) pl.sprite.flash = Math.max(0, pl.sprite.flash - dt * 4);
@@ -909,9 +909,10 @@ function animatePlayer(pl, dt) {
   pl.sprite.lift = pl.lift;
   pl.sprite.pos = pl.pos; pl.sprite.yaw = pl.yaw;
   pl.sprite.scale = (pl.hero.look.scale || 1) * (pl.giant ? 2.4 : 1);
+  pl.sprite.sq = pl.anim.k === 'swing' && !pl.hero.archer ? swingSq(clamp(pl.anim.t / (pl.anim.dur || 0.36), 0, 1)) : [1, 1];
   if (pl.giant > 0) { pl.giant -= dt; if (pl.giant < 0) pl.giant = 0; }
   // quantized pose time
-  const f = Math.floor(pl.anim.t * (pl.anim.k === 'swing' ? 60 : ANIM_FPS)); // the swing is fast: every frame of it is drawn
+  const f = Math.floor(pl.anim.t * ANIM_FPS); // the swing is fast: every frame of it is drawn
   const key = pl.anim.k + ':' + f;
   if (key !== pl.poseKeyRaw) {
     pl.poseKeyRaw = key;

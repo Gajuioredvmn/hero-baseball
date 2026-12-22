@@ -59,11 +59,15 @@ const UI = {
     const p = ppm * Math.max(s, 0.75);
     const W = Math.ceil(2.2 * p), H = Math.ceil(2.3 * p);
     rasEnsure(W, H);
-    const J = solveSkeleton(pose, look);
-    const parts = buildParts(J, pose, look);
-    rasterParts(parts, V, p, W / 2, H - 0.12 * p);
-    composite(parts, look);
-    drawFace(parts, V, p, W / 2, H - 0.12 * p, look, pose);
+    const mm = meshModel(h.id);
+    if (mm && mm.ready) meshDraw(mm, pose, look, V, p, W / 2, H - 0.12 * p, true);
+    else {
+      const J = solveSkeleton(pose, look);
+      const parts = buildParts(J, pose, look);
+      rasterParts(parts, V, p, W / 2, H - 0.12 * p);
+      composite(parts, look);
+      drawFace(parts, V, p, W / 2, H - 0.12 * p, look, pose);
+    }
     const c = mkCanvas(W, H);
     c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(RAS.out.slice(0, W * H * 4)), W, H), 0, 0);
     const url = c.toDataURL();

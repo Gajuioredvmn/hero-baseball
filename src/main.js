@@ -11,6 +11,9 @@ const MAIN = {
     addEventListener('resize', () => this.resize());
     // leaving the tab: the game pauses itself and the music goes quiet
     document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G && !G.over && !this.paused && !this.auto) this.pause(true); else MUSIC.pause(true); } else if (!this.paused) MUSIC.pause(false); });
+    meshLoadAll().then(() => this.boot2());
+  },
+  boot2() {
     FX.init(); INPUT.init(); UI.init();
     this.makeBallTex();
     ballEvent = (b, ev) => this.onBallEvent(b, ev);

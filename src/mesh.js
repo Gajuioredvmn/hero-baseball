@@ -7,14 +7,17 @@ function meshModel(id) {
   const D = typeof MESH_DATA !== 'undefined' && MESH_DATA[id];
   if (!D) return (MESH[id] = null);
   const dec = (b64, T) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return new T(u.buffer); };
-  const m = { id, nV: D.nV, nT: D.nT, pos: dec(D.pos, Float32Array), nrm: dec(D.nrm, Int8Array), uv: dec(D.uv, Uint16Array), idx: dec(D.idx, Uint16Array), jnt: dec(D.jnt, Uint8Array), wgt: dec(D.wgt, Uint8Array), joints: D.joints, ready: false };
+  const m = { id, nV: D.nV, nT: D.nT, pos: D.lo ? dec(D.pos, Uint16Array) : dec(D.pos, Float32Array), nrm: dec(D.nrm, Int8Array), uv: dec(D.uv, Uint16Array), idx: dec(D.idx, Uint16Array), jnt: dec(D.jnt, Uint8Array), wgt: dec(D.wgt, Uint8Array), joints: D.joints, ready: false };
+  if (D.lo) m.pos = Float32Array.from(m.pos, (q, i) => D.lo[i % 3] + q / 65535 * (D.hi[i % 3] - D.lo[i % 3]));
   m.byName = {}; D.joints.forEach((j, i) => { m.byName[j.n] = i; });
   m.b = D.joints.map(j => j.b);
+  if (D.far) { m.farI = dec(D.far, Uint16Array); m.farV = Uint16Array.from(new Set(m.farI)); }
   // skinned output buffers
   m.sp = new Float32Array(m.nV * 3); m.sn = new Float32Array(m.nV * 3);
   const img = new Image();
-  img.onload = () => { const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0); m.tex = g.getImageData(0, 0, img.width, img.height).data; m.tw = img.width; m.th = img.height; m.ready = true; };
-  img.src = 'data:image/png;base64,' + D.tex;
+  m.loaded = new Promise(r => { m.done = r; }); img.onerror = () => m.done();
+  img.onload = () => { const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0); m.tex = g.getImageData(0, 0, img.width, img.height).data; m.tw = img.width; m.th = img.height; m.ready = true; m.done(); };
+  img.src = 'data:image/webp;base64,' + D.tex;
   return (MESH[id] = m);
 }
 // ---- 3x3 rotation helpers (row-major) ----
@@ -74,35 +77,42 @@ function meshPose(m, P, J) {
   }
   return { R, p, hip };
 }
-function meshSkin(m, pose) {
-  const { R, p } = pose, b = m.b, P = m.pos, Nn = m.nrm, JN = m.jnt, WG = m.wgt, sp = m.sp, sn = m.sn;
-  for (let i = 0; i < m.nV; i++) {
-    const vx = P[i * 3], vy = P[i * 3 + 1], vz = P[i * 3 + 2], nx = Nn[i * 3] / 127, ny = Nn[i * 3 + 1] / 127, nz = Nn[i * 3 + 2] / 127;
+const SKM = new Float64Array(64 * 12);
+function meshSkin(m, pose, far) {
+  const { R, p } = pose, b = m.b, P = m.pos, Nn = m.nrm, JN = m.jnt, WG = m.wgt, sp = m.sp, sn = m.sn, M = SKM;
+  for (let j = 0; j < R.length; j++) { // one 3x4 matrix per joint
+    const r = R[j], q = b[j], o = j * 12;
+    for (let k = 0; k < 3; k++) { const a = r[k * 3], c = r[k * 3 + 1], d = r[k * 3 + 2]; M[o + k * 4] = a; M[o + k * 4 + 1] = c; M[o + k * 4 + 2] = d; M[o + k * 4 + 3] = p[j][k] - (a * q[0] + c * q[1] + d * q[2]); }
+  }
+  const L = far && m.farV, n = L ? L.length : m.nV;
+  for (let ii = 0; ii < n; ii++) {
+    const i = L ? L[ii] : ii, i3 = i * 3, vx = P[i3], vy = P[i3 + 1], vz = P[i3 + 2], nx = Nn[i3], ny = Nn[i3 + 1], nz = Nn[i3 + 2];
     let ox = 0, oy = 0, oz = 0, qx = 0, qy = 0, qz = 0;
-    for (let k = 0; k < 4; k++) {
-      const w = WG[i * 4 + k] / 255; if (w <= 0) continue;
-      const j = JN[i * 4 + k], r = R[j], bj = b[j], pj = p[j];
-      const dx = vx - bj[0], dy = vy - bj[1], dz = vz - bj[2];
-      ox += w * (pj[0] + r[0] * dx + r[1] * dy + r[2] * dz); oy += w * (pj[1] + r[3] * dx + r[4] * dy + r[5] * dz); oz += w * (pj[2] + r[6] * dx + r[7] * dy + r[8] * dz);
-      qx += w * (r[0] * nx + r[1] * ny + r[2] * nz); qy += w * (r[3] * nx + r[4] * ny + r[5] * nz); qz += w * (r[6] * nx + r[7] * ny + r[8] * nz);
+    for (let k = i * 4, e = k + 4; k < e; k++) {
+      const wb = WG[k]; if (wb === 0) break; // weights are sorted, biggest first
+      const w = wb / 255, o = JN[k] * 12, a0 = M[o], a1 = M[o + 1], a2 = M[o + 2], b0 = M[o + 4], b1 = M[o + 5], b2 = M[o + 6], c0 = M[o + 8], c1 = M[o + 9], c2 = M[o + 10];
+      ox += w * (a0 * vx + a1 * vy + a2 * vz + M[o + 3]); oy += w * (b0 * vx + b1 * vy + b2 * vz + M[o + 7]); oz += w * (c0 * vx + c1 * vy + c2 * vz + M[o + 11]);
+      qx += w * (a0 * nx + a1 * ny + a2 * nz); qy += w * (b0 * nx + b1 * ny + b2 * nz); qz += w * (c0 * nx + c1 * ny + c2 * nz);
     }
-    sp[i * 3] = ox; sp[i * 3 + 1] = oy; sp[i * 3 + 2] = oz;
-    const l = Math.hypot(qx, qy, qz) || 1; sn[i * 3] = qx / l; sn[i * 3 + 1] = qy / l; sn[i * 3 + 2] = qz / l;
+    sp[i3] = ox; sp[i3 + 1] = oy; sp[i3 + 2] = oz;
+    const l = Math.sqrt(qx * qx + qy * qy + qz * qz) || 1; sn[i3] = qx / l; sn[i3 + 1] = qy / l; sn[i3 + 2] = qz / l;
   }
 }
 // rasterise the skinned mesh into RAS.out over whatever parts (bat, glove, ball) are already there
 const MESHMASK = { a: null };
-function meshRaster(m, V, ppm, ox, oy) {
-  const W = RAS.w, H = RAS.h, Z = RAS.z, out = RAS.out, sp = m.sp, sn = m.sn, uv = m.uv, idx = m.idx, tex = m.tex, tw = m.tw, th = m.th;
+function meshRaster(m, V, ppm, ox, oy, far) {
+  const W = RAS.w, H = RAS.h, Z = RAS.z, out = RAS.out, sp = m.sp, sn = m.sn, uv = m.uv, FL = far && m.farV, idx = FL ? m.farI : m.idx, tex = m.tex, tw = m.tw, th = m.th;
   if (!MESHMASK.a || MESHMASK.a.length < W * H) MESHMASK.a = new Uint8Array(RAS.cap);
   const MK = MESHMASK.a;
-  const nV = m.nV, sx = new Float32Array(nV), sy = new Float32Array(nV), sz = new Float32Array(nV);
-  for (let i = 0; i < nV; i++) {
+  if (!MESHMASK.sx || MESHMASK.sx.length < m.nV) for (const k of ['sx', 'sy', 'sz']) MESHMASK[k] = new Float32Array(Math.max(8192, m.nV));
+  const nV = FL ? FL.length : m.nV, sx = MESHMASK.sx, sy = MESHMASK.sy, sz = MESHMASK.sz;
+  for (let ii = 0; ii < nV; ii++) {
+    const i = FL ? FL[ii] : ii;
     const x = sp[i * 3], y = sp[i * 3 + 1], z = sp[i * 3 + 2];
     sx[i] = ox + (x * V.r[0] + y * V.r[1] + z * V.r[2]) * ppm; sy[i] = oy - (x * V.u[0] + y * V.u[1] + z * V.u[2]) * ppm; sz[i] = x * V.v[0] + y * V.v[1] + z * V.v[2];
   }
   let bx0 = W, by0 = H, bx1 = -1, by1 = -1;
-  for (let t = 0; t < m.nT; t++) {
+  for (let t = 0, nT = idx.length / 3; t < nT; t++) {
     const a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
     const ax = sx[a], ay = sy[a], bxv = sx[b], byv = sy[b], cx = sx[c], cy = sy[c];
     const den = (byv - cy) * (ax - cx) + (cx - bxv) * (ay - cy);
@@ -147,26 +157,43 @@ function meshRaster(m, V, ppm, ox, oy) {
   RAS.prev = { x0: Math.min(pv.x0, X0), x1: Math.max(pv.x1, X1), y0: Math.min(pv.y0, Y0), y1: Math.max(pv.y1, Y1) };
 }
 // draw a mesh hero into the current RAS buffers: props from the procedural kit (bat, glove, ball) + the model
-function meshDraw(m, pose, look, V, ppm, ox, oy) {
-  const J = solveSkeleton(pose, look);
-  let parts = buildParts(J, pose, look).filter(p => p.g === 'bat' || p.g === 'ball' || p.m === look._mat.glove);
+function meshDraw(m, pose, look, V, ppm, ox, oy, full) {
+  const J0 = solveSkeleton(pose, look), mp = meshPose(m, pose, J0), J = Object.assign({}, J0);
+  // whatever is held or worn follows the model's own hands and feet (its arms are not exactly as long as the kit's)
+  for (const k of ['R', 'L']) {
+    const S = k === 'R' ? 'Right' : 'Left', h = m.byName[S + 'Hand'], e = m.byName[S + 'ForeArm'], f = m.byName[S + 'Foot'];
+    if (h !== undefined) J['ha' + k] = vadd(mp.p[h], vscale(vnorm(vsub(mp.p[h], mp.p[e])), 0.05));
+    if (f !== undefined) J['ft' + k] = [mp.p[f][0], Math.max(0, mp.p[f][1] - 0.1), mp.p[f][2]];
+  }
+  let P2 = pose;
+  if (pose.ball) { const k = vlen(vsub(pose.ball, J0.haR)) < vlen(vsub(pose.ball, J0.haL)) ? 'R' : 'L', d = vsub(J['ha' + k], J0['ha' + k]); if (vlen(vsub(pose.ball, J0['ha' + k])) < 0.3) P2 = Object.assign({}, pose, { ball: vadd(pose.ball, d) }); }
+  let parts = buildParts(J, P2, look).filter(p => p.g === 'bat' || p.g === 'ball' || p.g === 'xarm' || p.m === look._mat.glove || (p.m === look._mat.fire && p.g[0] === 'l'));
+  if (look._body && look._body.arm > 1.25) for (const q of parts) if (q.m === look._mat.glove) q.r = q.r.map(v => v * 1.5); // big hands, big mitt
+  let low = 0; for (const q of parts) if (q.g === 'bat') for (const c of [q.a, q.b, q.c]) if (c && c[1] < low) low = c[1];
+  if (low < 0) for (const q of parts) if (q.g === 'bat') for (const k of ['a', 'b', 'c']) if (q[k]) q[k] = [q[k][0], q[k][1] - low, q[k][2]]; // a weapon planted on the ground slides up through the hand, never into the dirt
   let bowF = null; const prop = pose.bow && look.bowProp ? meshProp(look.bowProp) : null;
   if (pose.bow) { const B = bowParts(J, pose.bow, look, prop); parts = parts.concat(B.parts); bowF = B.F; }
   rasterParts(parts, V, ppm, ox, oy);
   composite(parts, look);
   if (prop && prop.ready) { propPlace(prop, bowF); meshRaster(prop, V, ppm, ox, oy); }
-  meshSkin(m, meshPose(m, pose, J));
-  meshRaster(m, V, ppm, ox, oy);
+  const far = !full && ppm <= 32; // a hero this small on screen uses the light version of the model
+  meshSkin(m, mp, far);
+  meshRaster(m, V, ppm, ox, oy, far);
   return J;
 }
+const MESHBUDGET = { f: -1, t: 0 };
 class MeshSprite extends PixelSprite {
-  constructor(look, model) { super(look); this.model = model; }
+  constructor(look, model) { super(look); this.model = model; this.skips = 0; }
   render(ppm, force) {
     const m = this.model;
     if (!m.ready) return super.render(ppm, force); // texture still decoding: procedural stand-in for a moment
     const V = this.viewBasis();
     const key = 'M|' + (this.poseKey || '') + '|' + ppm + '|' + Math.round(Math.atan2(V.v[0], V.v[2]) * 12) + '|' + Math.round(V.v[1] * 12);
     if (!force && key === this.lastKey && this.tex) return false;
+    // spread the work: when many far players change pose in the same frame, the rest wait for the next one
+    const now = performance.now(); if (MESHBUDGET.f !== MAIN.frameN) { MESHBUDGET.f = MAIN.frameN; MESHBUDGET.t = 0; }
+    if (!force && this.tex && ppm <= 32 && MESHBUDGET.t > 5 && this.skips < 4) { this.skips++; return false; }
+    this.skips = 0;
     this.lastKey = key;
     const W = Math.ceil(SPR_EXT.side * 2 * ppm), H = Math.ceil((SPR_EXT.top + SPR_EXT.bot) * ppm);
     rasEnsure(W, H);
@@ -182,8 +209,15 @@ class MeshSprite extends PixelSprite {
       this.texInit = true;
     }
     this.cw = W; this.ch = H; this.ppm = ppm; this.ox = ox; this.oy = oy;
+    MESHBUDGET.t += performance.now() - now;
     return true;
   }
+}
+// decode every model up front (behind the loading screen) so portraits and players never flash the stand-in
+function meshLoadAll() {
+  if (typeof MESH_DATA === 'undefined') return Promise.resolve();
+  const all = Object.keys(MESH_DATA).map(k => k.startsWith('prop:') ? meshProp(k.slice(5)) : meshModel(k));
+  return Promise.race([Promise.all(all.map(m => m.loaded)), new Promise(r => setTimeout(r, 6000))]);
 }
 function makeHeroSprite(hero) { const m = meshModel(hero.id); if (hero.look && hero.look.bowProp) meshProp(hero.look.bowProp); return m ? new MeshSprite(heroLook(hero), m) : new PixelSprite(heroLook(hero)); }
 // rigid props (e.g. 后羿's bow): same rasteriser, transformed by a hand frame instead of a skin
@@ -196,8 +230,9 @@ function meshProp(id) {
   const m = { id: key, nV: D.nV, nT: D.nT, pos: dec(D.pos, Float32Array), nrm: dec(D.nrm, Int8Array), uv: dec(D.uv, Uint16Array), idx: dec(D.idx, Uint16Array), tips: D.tips, ready: false };
   m.sp = new Float32Array(m.nV * 3); m.sn = new Float32Array(m.nV * 3);
   const img = new Image();
-  img.onload = () => { const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0); m.tex = g.getImageData(0, 0, img.width, img.height).data; m.tw = img.width; m.th = img.height; m.ready = true; };
-  img.src = 'data:image/png;base64,' + D.tex;
+  m.loaded = new Promise(r => { m.done = r; }); img.onerror = () => m.done();
+  img.onload = () => { const c = mkCanvas(img.width, img.height), g = c.getContext('2d'); g.drawImage(img, 0, 0); m.tex = g.getImageData(0, 0, img.width, img.height).data; m.tw = img.width; m.th = img.height; m.ready = true; m.done(); };
+  img.src = 'data:image/webp;base64,' + D.tex;
   return (MESH[key] = m);
 }
 // bow frame in sprite space: grip in the bow hand, long axis up, belly toward the target

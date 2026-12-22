@@ -220,17 +220,20 @@ function fieldUpdate(dt) {
   FLD.predT -= dt;
   const b = FLD.ball;
   // ball motion
-  if (b.state === 'fly' || b.state === 'loose') {
+  GAG.play(dt); if (G.phase !== 'play') return;
+  if ((b.state === 'fly' || b.state === 'loose') && !b.locked) {
     ballStep(b, dt, FLD.envMul);
     if (b.landed && b.state === 'fly') { b.state = 'loose'; }
     if (b.hiddenFor > 0) b.hiddenFor -= dt;
   } else if (b.state === 'throw') {
     b.thr.t += dt;
     b.pos = throwPos(b.thr, b.thr.t);
-    if (b.thr.t >= b.thr.T) throwArrive();
+    if (b.thr.gag && b.thr.t >= b.thr.T * b.thr.gag.u) GAG.headshot();
+    else if (b.thr.t >= b.thr.T) throwArrive();
   } else if (b.state === 'held' && b.holder) {
     const H = b.holder;
-    b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
+    if (H.faceT > 0) { H.faceT -= dt; const k = H.sprite.scale || 1; b.pos = vadd(H.pos, [Math.sin(H.yaw) * 0.3 * k, 1.02 * k + H.lift, Math.cos(H.yaw) * 0.3 * k]); }
+    else b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
   }
   // fair/foul decision
   if (b.standsOut && !b.gr) { b.standsOut = false; if (b.fairDecided && b.fair) { b.gr = true; b.dead = false; } else { b.fairDecided = false; decideFoul(b); } }
@@ -301,7 +304,7 @@ function fielderUpdate(f, dt) {
   // jump physics
   if (f.lift > 0 || f.liftV) { f.liftV -= 18 * dt; f.lift += f.liftV * dt; if (f.lift <= 0) { f.lift = 0; f.liftV = 0; } }
   if (f.catchCD > 0) f.catchCD -= dt;
-  if (f.stun > 0) { f.stun -= dt; f.setAnim('hurt'); return; }
+  if (f.stun > 0) { f.stun -= dt; if (f.slipT > 0) { f.slipT -= dt; f.setAnim('slip'); } else f.setAnim('hurt'); return; }
   if (f.petrify > 0) { f.petrify -= dt; return; }
   const b = FLD.ball;
   const T = f.task;
@@ -370,7 +373,7 @@ function fielderUpdate(f, dt) {
 
 function attemptCatch(f, b, dove) {
   const sp = vlen(b.vel);
-  if (f.catchCD > 0) return;
+  if (f.catchCD > 0 || b.locked) return;
   let p = 0.996 - (10 - f.st.fld) * 0.004 - Math.max(0, sp - 34) * 0.0025;
   if (b.state === 'loose') p += 0.01;
   if (b.sunBlind && b.state === 'fly') p = 0;
@@ -426,6 +429,9 @@ function secureCatch(f, b, how) {
     SFX.cheer(how === 'rob' ? 2.2 : 1.4); ST.cheerTarget = 1;
     if (G && !G.autoAll) { G.slowT = Math.max(G.slowT || 0, how === 'rob' ? 1.3 : 0.9); FX.hitstop = Math.max(FX.hitstop, 0.08); FX.shake = Math.max(FX.shake, 0.3); }
     UI.say(how === 'rob' ? `美技！${f.hero.name}在全壘打牆前高高躍起，沒收了這支全壘打！` : `美技！${f.hero.name}飛身撲接，把球攔了下來！`, 2);
+  }
+  if (FLD.gag && FLD.gag.k === 'face' && !FLD.gag.st && !how && f.fpos !== 'C') { // stopped it with his nose
+    FLD.gag.st = 1; damage(f, 13, 'ball', b.pos); if (!f.ko) { f.stun = 1.1; f.faceT = 1.1; } GAG.close(f, 1.25, { d: 3.4 }); setTimeout(() => comic(vadd(f.pos, [0, 1.3, 0]), '噗！！'), 60); SFX.bonk(); SHOW.say(f, '接、接到了……', 1.5); GAG.tell('臉部接球', `${f.hero.name}用臉把球接了下來！好痛，但是有接到！`);
   }
   if (how !== 'dive') f.setAnim(how === 'rob' ? 'jump' : 'catch', { tgt: vcopy(b.pos) });
   G.onFielded(f, fly);
@@ -567,6 +573,7 @@ function throwTo(f, recv, base) {
   const T = startThrow(b, from, target, f.throwSpeed, 0.035);
   b.thr.recv = recv; b.thr.base = base; b.thr.delay = G.strategyDelay || 0;
   if (b.thr.delay) b.thr.T += b.thr.delay;
+  GAG.throwCheck(f, recv, b);
   f.setAnim('throw'); f.yaw = Math.atan2(target[0] - f.pos[0], target[2] - f.pos[2]);
   SFX.whoosh(0.5);
 }
@@ -612,7 +619,7 @@ function checkTags() {
     }
     // tag out: runner off base within reach
     const off = r.s > 0.6 && r.s < SEG - 0.4;
-    if (off && vdistXZ(f.pos, rp) < 1.3 && !r.noTag) { recordOut(r, 'tag'); continue; }
+    if (off && vdistXZ(f.pos, rp) < 1.3 && !r.noTag) { if (!r.fought && !f.ko && GAG.roll(0.4, ['duel'])) { GAG.duel(r, f); return; } recordOut(r, 'tag'); continue; }
   }
 }
 
@@ -750,8 +757,8 @@ function damage(pl, amt, kind, at) {
   if (P === 'heel' && kind !== 'low') { FX.text3d(vadd(pl.pos, [0, 2.2, 0]), '無效!', '#d0e0ff'); return 0; }
   if (P === 'aegis' && pl.aegis) { pl.aegis = false; FX.text3d(vadd(pl.pos, [0, 2.2, 0]), '神盾!', '#ffe08a'); FX.ring(vadd(pl.pos, [0, 0.8, 0]), [1, 0.85, 0.4]); return 0; }
   if (P === 'lionSkin') amt *= 0.5;
-  amt = Math.round(amt);
-  pl.hp -= amt;
+  amt = Math.max(1, Math.round(amt * TUNE.dmg * (G.innings >= 9 ? 1 : G.innings >= 3 ? 1.12 : 1.5)));
+  pl.hp -= amt; if (MAIN.debugPlays) { const S = FLD.dmgSum = FLD.dmgSum || {}; S[kind] = (S[kind] || 0) + amt; }
   pl.sprite.flash = 1;
   FX.dmgNum(vadd(pl.pos, [0, 1.9 + pl.lift, 0]), amt);
   G.onDamaged(pl, amt, kind);
@@ -769,7 +776,7 @@ function checkPlayEnd(dt) {
   const b = FLD.ball;
   checkTags();
   if (G.outs >= 3) { FLD.endT += dt; if (FLD.endT > 0.8) G.endPlay(); return; }
-  if (b.hr || b.gr || (b.dead && !b.phantomOnly)) { FLD.endT += dt; if (FLD.endT > (b.hr ? 2.6 : 0.6)) G.endPlay(); return; }
+  if (b.hr || b.gr || (b.dead && !b.phantomOnly)) { FLD.endT += dt; if (FLD.endT > (b.hr ? (FLD.gag && FLD.gag.st ? 2.9 : 1.9) : 0.6)) G.endPlay(); return; }
   const anyMoving = FLD.runners.some(r => r.state !== 'out' && r.state !== 'scored' && (r.dir !== 0 || r.mustReturn || (r.s > 0.01 && r.s < SEG - 0.01)));
   const ballSettled = (b.state === 'held' && b.holder && !FLD.throwSel && (b.holder.decided || FLD.settle) && b.holder.runTo == null) || b.state === 'none';
   if (!anyMoving && ballSettled) { FLD.endT += dt; if (FLD.endT > 0.5) G.endPlay(); }

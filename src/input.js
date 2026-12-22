@@ -118,6 +118,8 @@ const INPUT = {
   el: null, down: false, pts: [], t0: 0, committed: false, mode: null,
   init() {
     const el = document.getElementById('touch');
+    // any first touch anywhere starts the sound (phones only allow it from inside a tap)
+    for (const ev of ['pointerdown', 'touchend', 'click']) document.addEventListener(ev, () => { SFX.init(); MUSIC.unlock(); }, { capture: true, passive: true });
     this.el = el;
     el.addEventListener('pointerdown', e => this.onDown(e));
     el.addEventListener('pointermove', e => this.onMove(e));
@@ -126,7 +128,7 @@ const INPUT = {
     el.addEventListener('contextmenu', e => e.preventDefault());
   },
   role() {
-    if (!G || G.over || G.cut) return null;
+    if (!G || G.over || G.cut || G.scene) return null;
     if (G.isUserOffense() && (G.phase === 'flight' || G.phase === 'windup' || G.phase === 'pre' || G.phase === 'aim')) return 'swing';
     if (G.isUserDefense() && G.phase === 'pre') return 'pitch';
     return null;
@@ -135,6 +137,7 @@ const INPUT = {
   onDown(e) {
     SFX.init(); MUSIC.unlock();
     if (G && G.cut) { e.preventDefault(); G.advanceCut(); return; }
+    if (G && G.scene) { e.preventDefault(); G.skipScene(); return; }
     if (G && G.introT > 0) { e.preventDefault(); G.skipIntro(); return; }
     this.mode = this.role();
     if (!this.mode) return;

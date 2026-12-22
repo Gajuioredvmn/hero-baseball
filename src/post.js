@@ -1,5 +1,5 @@
 // ===== post.js : tilt-shift depth of field, bloom, grading =====
-const POST = { main: null, q1: null, q2: null, b1: null, b2: null, focus: [25, 6], dof: 0.45, bloom: 0.3, bloomThr: 0.92, vig: 0.28, sat: 1.06,
+const POST = { main: null, q1: null, q2: null, b1: null, b2: null, focus: [25, 6], dof: 0.16, bloom: 0.3, bloomThr: 0.92, vig: 0.28, sat: 1.06,
   lift: [0, 0, 0], gain: [1.0, 1.0, 1.0], flash: 0, flashCol: [1, 1, 1] };
 
 function postPrograms() {

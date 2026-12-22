@@ -232,10 +232,10 @@ out vec3 vP; out vec3 vN; out vec2 vUV; out vec4 vC;
 void main(){ vec4 wp = uM*vec4(aPos,1.0); vP = wp.xyz; vN = mat3(uM)*aNor; vUV = aUV; vC = aCol; gl_Position = uVP*wp; }`,
   GLSL_LIGHT + `
 in vec3 vP; in vec3 vN; in vec2 vUV; in vec4 vC;
-uniform sampler2D uTex; uniform vec4 uTint; uniform float uEmis, uSee; uniform vec2 uUVScale;
+uniform sampler2D uTex; uniform vec4 uTint; uniform float uEmis, uSee; uniform vec2 uUVScale, uUVOff;
 out vec4 o;
 void main(){
-  vec4 b = vC * uTint * texture(uTex, vUV*uUVScale);
+  vec4 b = vC * uTint * texture(uTex, vUV*uUVScale + uUVOff);
   if(uSee == 0.0 && b.a < 0.5) discard;
   vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
   vec3 col = mix(b.rgb * lightAt(vP, n), b.rgb, uEmis);

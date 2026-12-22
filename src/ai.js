@@ -68,7 +68,7 @@ const AI = {
     const armed = G.bat.armed && G.bat.armed.kind === 'bat';
     if (armed) pSwing = inZone ? 1 : 0.6;
     if (rand() > pSwing) return null;
-    let sigT = (0.058 + (10 - st.con) * 0.0095) * G.diff.cpuErr * (1 + Math.abs(p.B[1]) * 0.25 + Math.abs(p.B[0]) * 0.2);
+    let sigT = TUNE.sigT * (0.058 + (10 - st.con) * 0.0095) * G.diff.cpuErr * (1 + Math.abs(p.B[1]) * 0.25 + Math.abs(p.B[0]) * 0.2);
     if (p.special) sigT *= 1.7;
     if (W8.fog) sigT *= 1.15;
     if (G.fld.pos.P && G.fld.pos.P.hero.passive.id === 'shiftyRelease') sigT *= 1.2;

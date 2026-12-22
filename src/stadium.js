@@ -93,49 +93,6 @@ void main(){
   o = vec4(applyFog(col * lightAt(vP, normalize(vN)), vP), 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
 
-  PROG.crowd = glProgram(`
-in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
-uniform mat4 uVP; out vec3 vP; out vec2 vUV; out vec4 vC;
-void main(){ vP = aPos; vUV = aUV; vC = aCol; gl_Position = uVP*vec4(aPos,1.0); }`,
-  GLSL_LIGHT + `
-in vec3 vP; in vec2 vUV; in vec4 vC; uniform float uTime, uCheer; out vec4 o;
-float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-void main(){
-  // vUV.x: meters along row, vUV.y: meters up from quad bottom (0..1.1); vC.r: side (-1 east,1 west,0 mixed), vC.g: row id
-  float cw = 0.55;
-  float ci = floor(vUV.x / cw);
-  float lx = (vUV.x - ci*cw)/cw;          // 0..1
-  float id = h21(vec2(ci, vC.g*17.0+3.0));
-  float id2 = h21(vec2(ci*1.7+5.0, vC.g*3.1));
-  float occupied = step(0.12, id);
-  float ph = id2*6.2831;
-  float bounce = uCheer * max(0.0, sin(uTime*11.0 + ph)) * 0.16 + 0.02*sin(uTime*2.0+ph);
-  float y = vUV.y - bounce;
-  float qx = lx, qy = y;
-  vec3 shirt;
-  float side = vC.r;
-  float k = h21(vec2(ci*3.3, vC.g+11.0));
-  if(side < -0.5) shirt = k < 0.5 ? vec3(0.95,0.2,0.18) : (k < 0.75 ? vec3(1.0,0.82,0.25) : vec3(1.0,0.98,0.94));
-  else if(side > 0.5) shirt = k < 0.5 ? vec3(0.18,0.42,0.95) : (k < 0.75 ? vec3(0.97,0.98,1.0) : vec3(0.5,0.8,1.0));
-  else shirt = k < 0.33 ? vec3(0.78,0.12,0.14) : (k < 0.66 ? vec3(0.15,0.3,0.78) : vec3(0.85,0.8,0.7));
-  vec3 skin = mix(vec3(0.96,0.78,0.6), vec3(0.62,0.42,0.3), h21(vec2(ci, 9.0)));
-  vec3 hair = mix(vec3(0.1,0.08,0.08), vec3(0.45,0.3,0.15), step(0.7, h21(vec2(ci, 4.0))));
-  float a = 0.0; vec3 col = vec3(0.0);
-  if(occupied > 0.5){
-    vec2 hc = vec2(0.5, 0.78);
-    float headR = 0.15;
-    vec2 dq = vec2((qx-hc.x)*cw, qy-hc.y);
-    if(length(dq) < headR){ a = 1.0; col = skin; if(dq.y > 0.04 || (abs(dq.x) > 0.09 && dq.y > -0.02)) col = hair; }
-    else if(qy < 0.66 && qy > 0.0 && abs((qx-0.5)*cw) < 0.2 - max(0.0, (0.66-qy)-0.5)*0.3){ a = 1.0; col = shirt; }
-    // arms up when cheering
-    float arm = uCheer * step(0.5, id2);
-    if(arm > 0.5 && qy > 0.6 && qy < 1.05 && abs(abs((qx-0.5)*cw) - 0.2) < 0.035){ a = 1.0; col = skin; }
-  }
-  if(a < 0.5) discard;
-  vec3 lit = col * lightAt(vP, vec3(0.0,0.3,1.0)) * 0.95;
-  o = vec4(applyFog(lit, vP), 1.0);
-}`, ['aPos', 'aNor', 'aUV', 'aCol']);
-
   PROG.sky = glProgram(`
 in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
 uniform mat4 uVP; uniform vec3 uCam; out vec3 vD;
@@ -152,7 +109,7 @@ void main(){
   vec3 col = mix(vec3(0.72,0.92,1.0), vec3(0.32,0.68,0.98), smoothstep(0.0, 0.32, el));
   col = mix(col, vec3(0.13,0.42,0.90), smoothstep(0.28, 0.95, el));
   for(int L=0; L<2; L++){ float fl = float(L), n = 9.0 + fl*5.0, sc = 0.36 - fl*0.12, x = az/6.28318*n + uTime*0.004*(1.0+fl) + fl*0.37, id = floor(x), r = h21(vec2(mod(id, n), 5.0+fl));
-    if(r > 0.22){ vec2 p = vec2((fract(x)-0.5)*6.28318/n, el - (0.13 + 0.17*fract(r*7.3) + fl*0.03))/sc; float m = puff(p*1.35, r*31.0), aa = fwidth(p.y)*1.5 + 0.003;
+    if(r > 0.22){ vec2 p = vec2((fract(x)-0.5)*6.28318/n, el - (0.13 + 0.17*fract(r*7.3) + fl*0.03))/sc; float m = puff(p*1.35, r*31.0), aa = fwidth(el)/sc*2.0 + 0.003;
       vec3 cc = mix(vec3(0.78,0.88,0.98), vec3(1.0), smoothstep(-0.03, 0.05, puff(p*1.35 + vec2(0.03,-0.09), r*31.0)*-1.0));
       col = mix(cc, col, smoothstep(-aa, aa, m)); } }
   float m1 = 0.055 + 0.05*n1(az*3.0+7.0) + 0.012*n1(az*11.0), m2 = 0.02 + 0.045*n1(az*4.6+2.0) + 0.01*n1(az*15.0);
@@ -167,31 +124,12 @@ void main(){
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
 function wallTexture() {
-  const W = 2048, H = 128, c = mkCanvas(W, H), g = c.getContext('2d');
-  g.fillStyle = '#16857a'; g.fillRect(0, 0, W, H);
-  for (let x = 0; x < W; x += 64) { g.fillStyle = '#127167'; g.fillRect(x, 0, 3, H); }
-  g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 10);
-  g.fillStyle = '#0c4f49'; g.fillRect(0, 10, W, 3);
-  const ads = [
-    ['天庭快遞', '#c8322f', '#fff1c9'], ['雷霆電力', '#1d3f8a', '#ffe36b'], ['龍宮海鮮', '#0e6b6b', '#ffffff'], ['冥府保險', '#2b1a3a', '#c9a7ff'],
-    ['月宮年糕', '#f3e6c8', '#a33b2d'], ['蜂蜜酒館', '#7a4a12', '#ffd27a'], ['筋斗雲航空', '#f2f2f2', '#d63b2a'], ['奧林帕斯健身', '#22224a', '#f5d36a'],
-    ['九尾茶屋', '#5a1f2c', '#ffd7e1'], ['神鍛鐵工', '#333338', '#ff9a3c'],
-  ];
-  let x = 40, i = 0;
-  while (x < W - 100) {
-    const [txt, bg, fg] = ads[i % ads.length];
-    const w = 150 + (i * 37) % 60;
-    g.fillStyle = bg; g.fillRect(x, 26, w, 70);
-    g.fillStyle = fg; g.fillRect(x, 26, w, 4); g.fillRect(x, 92, w, 4);
-    g.font = 'bold 30px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
-    g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.fillText(txt, x + w / 2, 62, w - 16);
-    x += w + 46; i++;
-  }
-  // threshold to crisp pixels
-  const id = g.getImageData(0, 0, W, H), d = id.data;
-  for (let k = 0; k < d.length; k += 4) d[k + 3] = 255;
-  g.putImageData(id, 0, 0);
+  const W = 4096, H = 96, c = mkCanvas(W, H), g = c.getContext('2d');
+  g.fillStyle = '#0f8f86'; g.fillRect(0, 0, W, H); g.fillStyle = '#0c7d76'; for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 64, H);
+  const ads = [['天庭快遞', '#e8301f', '#fff1c9'], ['雷霆電力', '#1f56e0', '#ffe36b'], ['龍宮海鮮', '#ffffff', '#0e7a8a'], ['冥府保險', '#5a2a9a', '#ffe14a'], ['月宮年糕', '#ffd23c', '#a8241c'], ['蜂蜜酒館', '#ff8a1e', '#ffffff'], ['筋斗雲航空', '#ffffff', '#e8301f'], ['奧林帕斯健身', '#16309a', '#ffd23c'], ['九尾茶屋', '#e84a8a', '#ffffff'], ['神鍛鐵工', '#2a2a3a', '#ff9a3c']];
+  const n = 14, w = W / n; g.textAlign = 'center'; g.textBaseline = 'middle';
+  for (let i = 0; i < n; i++) { const [t, bg, fg] = ads[i % ads.length], x = i * w + 14; g.fillStyle = bg; g.fillRect(x, 15, w - 28, H - 22); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(x + 6, 21, w - 40, H - 34); g.fillStyle = fg; g.font = '900 54px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'; g.fillText(t, x + w / 2 - 14, 55, w - 60); }
+  g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 10); g.fillStyle = '#0a4f4a'; g.fillRect(0, 10, W, 4);
   return c;
 }
 
@@ -305,6 +243,7 @@ function buildStadium() {
   buildScoreboard();
   // mythic landmarks beyond the outfield: East gate + pagoda (left field), West temple + colossus (right field)
   buildLandmarks();
+  buildTown();
   // backstop net
   {
     const g = new Geo();
@@ -334,98 +273,14 @@ function buildStadium() {
   }
 }
 
-function standProfileFor(ang) {
-  const a = Math.abs(ang);
-  const fair = a <= PI / 4;
-  return fair ? { y0: FIELD.fenceH + 0.3, r0: fenceR(clamp(ang, -PI / 4, PI / 4)) + 1.5, rows: 10, tread: 1.0, rise: 0.55 }
-    : { y0: 1.25, r0: boundaryR(ang) + 0.4, rows: 16, tread: 0.95, rise: 0.5 };
-}
-
-function buildStands() {
-  const g = new Geo(), cg = new Geo();
-  const N = 200;
-  const concrete = [0.80, 0.79, 0.82, 1], seatE = [0.88, 0.32, 0.28, 1], seatW = [0.28, 0.48, 0.9, 1], seatN = [0.62, 0.66, 0.74, 1];
-  // precompute boundary points
-  const pts = [];
-  for (let i = 0; i <= N; i++) {
-    const ang = -PI + i / N * TAU;
-    pts.push(ang);
-  }
-  let arcLen = 0;
-  for (let i = 0; i < N; i++) {
-    const aa = pts[i], ab = pts[i + 1];
-    // skip the gap at the poles where the two profiles differ: use per-segment profile of midpoint
-    const am = (aa + ab) / 2;
-    const P = standProfileFor(am);
-    const fair = Math.abs(am) <= PI / 4;
-    const side = am < -0.25 ? -1 : (am > 0.25 ? 1 : 0); // x<0 east(3B), x>0 west(1B)
-    const seat = Math.abs(am) < 0.25 ? seatN : (side < 0 ? seatE : seatW);
-    const pa = standProfileFor(aa), pb = standProfileFor(ab);
-    const ra0 = (Math.abs(aa) <= PI / 4) === fair ? pa.r0 : P.r0, rb0 = (Math.abs(ab) <= PI / 4) === fair ? pb.r0 : P.r0;
-    const da = [Math.sin(aa), 0, -Math.cos(aa)], db = [Math.sin(ab), 0, -Math.cos(ab)];
-    const segLen = Math.abs(ab - aa) * (ra0 + rb0) / 2;
-    // front wall
-    const A0 = vscale(da, ra0), B0 = vscale(db, rb0);
-    g.quad([A0[0], 0, A0[2]], [B0[0], 0, B0[2]], [B0[0], P.y0, B0[2]], [A0[0], P.y0, A0[2]], [0.13, 0.45, 0.42, 1]);
-    for (let r = 0; r < P.rows; r++) {
-      const y = P.y0 + r * P.rise;
-      const rA = ra0 + r * P.tread, rB = rb0 + r * P.tread;
-      const A = vscale(da, rA), B = vscale(db, rB), A2 = vscale(da, rA + P.tread), B2 = vscale(db, rB + P.tread);
-      // tread
-      g.quad([A[0], y, A[2]], [A2[0], y, A2[2]], [B2[0], y, B2[2]], [B[0], y, B[2]], r % 2 ? seat : vscale(seat, 0.85).concat([1]));
-      // riser
-      g.quad([A2[0], y, A2[2]], [B2[0], y, B2[2]], [B2[0], y + P.rise, B2[2]], [A2[0], y + P.rise, A2[2]], concrete);
-      // crowd quad (vertical, slightly in front of riser)
-      const cA = vscale(da, rA + P.tread * 0.62), cB = vscale(db, rB + P.tread * 0.62);
-      const sideV = fair ? 0 : side;
-      cg.quad([cA[0], y, cA[2]], [cB[0], y, cB[2]], [cB[0], y + 1.1, cB[2]], [cA[0], y + 1.1, cA[2]], [sideV, r + i * 0.013, 0, 1],
-        [[arcLen, 0], [arcLen + segLen, 0], [arcLen + segLen, 1.1], [arcLen, 1.1]]);
-    }
-    // top rim + back wall
-    const top = P.y0 + P.rows * P.rise;
-    const rT = ra0 + P.rows * P.tread, rTb = rb0 + P.rows * P.tread;
-    const At = vscale(da, rT), Bt = vscale(db, rTb);
-    g.quad([At[0], top, At[2]], [Bt[0], top, Bt[2]], [Bt[0], top + 2.2, Bt[2]], [At[0], top + 2.2, At[2]], [0.62, 0.6, 0.68, 1]);
-    g.quad([At[0], 0, At[2]], [Bt[0], 0, Bt[2]], [Bt[0], top, Bt[2]], [At[0], top, At[2]], [0.24, 0.2, 0.28, 1]);
-    arcLen += segLen;
-  }
-  ST.meshes.push({ mesh: g.build(), tex: R.white });
-  ST.crowd = cg.build();
-  // decorations: East pagoda roofs (x<0 side), West colonnade (x>0)
-  const d = new Geo();
-  const stoneW = [0.86, 0.84, 0.8, 1], roofE = [0.55, 0.12, 0.12, 1], goldE = [0.85, 0.65, 0.2, 1];
-  for (let k = 0; k < 7; k++) {
-    // east (3B side): angles from -165deg to -60deg
-    const ang = -PI * (0.36 + k * 0.085);
-    const P = standProfileFor(ang);
-    const r = boundaryR(ang) + 0.4 + P.rows * P.tread + 1.0, top = P.y0 + P.rows * P.rise + 2.2;
-    const c = [Math.sin(ang) * r, top, -Math.cos(ang) * r];
-    const rot = -ang;
-    d.box(vadd(c, [0, 2.2, 0]), [0.35, 2.2, 0.35], [0.5, 0.1, 0.1, 1], rot);
-    d.box(vadd(c, [0, 4.6, 0]), [3.4, 0.25, 2.0], roofE, rot);
-    d.box(vadd(c, [0, 5.1, 0]), [2.4, 0.3, 1.4], roofE, rot);
-    d.box(vadd(c, [0, 5.6, 0]), [1.3, 0.35, 0.8], goldE, rot);
-    // west (1B side)
-    const angW = -ang;
-    const PW = standProfileFor(angW);
-    const rW = boundaryR(angW) + 0.4 + PW.rows * PW.tread + 1.0, topW = PW.y0 + PW.rows * PW.rise + 2.2;
-    const cW = [Math.sin(angW) * rW, topW, -Math.cos(angW) * rW];
-    d.cyl(cW, 0.55, 6, 10, stoneW, 0.5);
-    d.box(vadd(cW, [0, 6.3, 0]), [0.9, 0.3, 0.9], stoneW, -angW);
-  }
-  // west architrave connecting columns (approx as boxes between)
-  ST.meshes.push({ mesh: d.build(), tex: R.white });
-}
-
 function buildTowers() {
   const g = new Geo(), lamps = new Geo();
-  const angs = [-0.95, 0.95, -2.2, 2.2, -0.35, 0.35];
+  const spots = [];
+  for (const sx of [-1, 1]) for (const [t, o] of [[52, 36], [14, 44]]) spots.push([sx * (t + o) * S45, 0, (-t + o) * S45]);
+  for (const a of [-0.36, 0.36]) { const r = fenceR(a) + 22; spots.push([Math.sin(a) * r, 0, -Math.cos(a) * r]); }
   R.lights.n = 0;
   const pos = R.lights.pos, col = R.lights.col;
-  angs.forEach((ang, i) => {
-    const P = standProfileFor(ang);
-    const r = boundaryR(ang) + P.rows * P.tread + 6;
-    const base = [Math.sin(ang) * r, 0, -Math.cos(ang) * r];
+  spots.forEach((base, i) => {
     const H = 46;
     g.cyl(base, 0.9, H, 8, [0.55, 0.58, 0.66, 1], 0.6);
     // lamp bank faces field center
@@ -494,9 +349,9 @@ function textTexture(w, h, bg, fg, txt, font) {
 }
 function buildLandmarks() {
   const S = new Geo(), Gw = new Geo(); // S: lit structure, Gw: glowing trim (gold, lanterns, lightning)
-  const terrace = [0.26, 0.22, 0.3, 1], stoneD = [0.38, 0.34, 0.4, 1];
-  const red = [0.66, 0.14, 0.11, 1], redD = [0.45, 0.09, 0.08, 1], jade = [0.14, 0.42, 0.38, 1], tileY = [0.86, 0.6, 0.16, 1], tileG = [0.16, 0.4, 0.34, 1];
-  const marble = [0.9, 0.88, 0.82, 1], marbleD = [0.74, 0.72, 0.68, 1], bronze = [0.42, 0.52, 0.48, 1];
+  const terrace = [0.92, 0.82, 0.68, 1], stoneD = [0.98, 0.92, 0.8, 1];
+  const red = [0.95, 0.27, 0.2, 1], redD = [0.78, 0.17, 0.15, 1], jade = [0.18, 0.68, 0.58, 1], tileY = [1, 0.76, 0.2, 1], tileG = [0.2, 0.66, 0.5, 1];
+  const marble = [1, 0.99, 0.95, 1], marbleD = [0.84, 0.89, 0.99, 1], bronze = [0.95, 0.72, 0.3, 1];
   const gold = [1.0, 0.78, 0.3, 1], lantern = [1.0, 0.38, 0.2, 1], pearl = [1.0, 0.45, 0.35, 1], bolt = [1.0, 0.95, 0.6, 1];
   const plaques = [];
   const TH = 10; // terrace height: hides the gap behind the stands
@@ -588,8 +443,8 @@ function buildLandmarks() {
     // pediment: front and back triangles, two roof slopes
     const pw = span + 2.0, ph = 5.2, z0 = 4.9, z1 = -9.7;
     for (const z of [z0, z1]) geoTri(S, F.at([-pw, y, z]), F.at([pw, y, z]), F.at([0, y + ph, z]), marble);
-    S.quad(F.at([-pw, y, z0]), F.at([0, y + ph, z0]), F.at([0, y + ph, z1]), F.at([-pw, y, z1]), [0.62, 0.32, 0.24, 1]);
-    S.quad(F.at([pw, y, z1]), F.at([0, y + ph, z1]), F.at([0, y + ph, z0]), F.at([pw, y, z0]), [0.62, 0.32, 0.24, 1]);
+    S.quad(F.at([-pw, y, z0]), F.at([0, y + ph, z0]), F.at([0, y + ph, z1]), F.at([-pw, y, z1]), [0.24, 0.5, 0.95, 1]);
+    S.quad(F.at([pw, y, z1]), F.at([0, y + ph, z1]), F.at([0, y + ph, z0]), F.at([pw, y, z0]), [0.24, 0.5, 0.95, 1]);
     // gold disc in the pediment, acroteria on the corners and peak
     Gw.cyl(F.at([0, y + 1.9, z0 + 0.05]), 1.3, 0.2, 10, gold);
     for (const x of [-pw, 0, pw]) Gw.box(F.at([x, y + (x ? 0.8 : ph + 0.8), z0 - 0.4]), [0.6, 0.8, 0.4], gold, F.rot);
@@ -606,7 +461,7 @@ function buildLandmarks() {
     const b = y + 18.8;
     S.cyl(F.at([0, b, 0]), 4.4, 17, 12, marble, 3.0);                 // robe
     S.box(F.at([0, b + 21, 0]), [3.6, 4.4, 2.3], marble, F.rot);       // torso
-    S.box(F.at([1.6, b + 20.5, 0.6]), [2.4, 5.5, 2.5], marbleD, F.rot); // drape over one shoulder
+    S.box(F.at([1.6, b + 20.5, 0.6]), [2.4, 5.5, 2.5], [0.3, 0.55, 0.98, 1], F.rot); // drape over one shoulder
     S.cyl(F.at([0, b + 25.4, 0]), 1.2, 1.4, 8, marble);                // neck
     S.box(F.at([0, b + 28.6, 0]), [2.2, 2.4, 2.2], marble, F.rot);     // head
     S.box(F.at([0, b + 26.6, 1.9]), [1.7, 1.9, 0.6], marbleD, F.rot);  // beard
@@ -622,7 +477,7 @@ function buildLandmarks() {
     Gw.box(vadd(haL, [0, -1.4, 0]), [1.5, 1.5, 1.5], [0.6, 0.85, 1.0, 1], F.rot);
   }
 
-  ST.meshes.push({ mesh: S.build(), tex: R.white, emis: 0.18 });
+  ST.meshes.push({ mesh: S.build(), tex: R.white, emis: 0.38 });
   ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.9 });
   for (const p of plaques) {
     const g = new Geo(), [cx, cy, cz] = p.c, hw = p.w / 2, hh = p.h / 2;
@@ -632,47 +487,66 @@ function buildLandmarks() {
 }
 
 function buildScoreboard() {
-  const g = new Geo();
-  const c = [0, 26, -150], w = 30, h = 13;
-  g.box([0, 13, -152], [w / 2 + 2, 13, 1.5], [0.2, 0.17, 0.24, 1]);
-  g.box([0, 27.5, -151.5], [w / 2 + 3, 1.2, 2], [0.55, 0.45, 0.25, 1]);
-  ST.meshes.push({ mesh: g.build(), tex: R.white });
+  const g = new Geo(), Gw = new Geo(), w = 46, h = w * 420 / 960, y0 = 17, z = -150, gold = [1, 0.78, 0.26, 1], navy = [0.16, 0.2, 0.46, 1], red = [0.95, 0.27, 0.2, 1], blue = [0.2, 0.44, 0.96, 1];
+  for (const x of [-16, 0, 16]) g.box([x, y0 / 2, z - 2.5], [1.6, y0 / 2, 1.4], [0.72, 0.76, 0.9, 1]);
+  g.box([0, y0 + h / 2, z - 1.6], [w / 2 + 1.4, h / 2 + 1.4, 1.5], navy);
+  for (const s of [-1, 1]) { g.box([s * (w / 2 + 1.1), y0 + h / 2, z - 0.4], [0.8, h / 2 + 1.5, 0.8], gold); g.box([0, y0 + h / 2 + s * (h / 2 + 1), z - 0.4], [w / 2 + 1.9, 0.75, 0.8], gold);
+    // loudspeaker stacks
+    const c = s < 0 ? red : blue; g.box([s * (w / 2 + 5), y0 + 7.5, z - 1.4], [3, 8.4, 1.6], c); for (const k of [0, 1, 2]) { const p = [s * (w / 2 + 5), y0 + 2.4 + k * 5, z + 0.2]; for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU, q = (a, r, d) => [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r, p[2] + d]; geoTri(g, q(0, 0, 0.06), q(a0, 2.1, 0.06), q(a1, 2.1, 0.06), [0.16, 0.14, 0.26, 1]); geoTri(g, q(0, 0, 0.16), q(a0, 0.95, 0.12), q(a1, 0.95, 0.12), gold); } } }
+  // the crown: two team horns around a big ball
+  const ty = y0 + h + 2; g.box([0, ty + 0.9, z - 1], [9, 1, 1.4], [1, 0.97, 0.9, 1]); Gw.ball([0, ty + 5, z - 1], [3.9, 3.9, 2], [1, 1, 1, 1], 18, 12);
+  for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const a = -0.95 + i / 8 * 1.9; geoBeam(Gw, [s * (5.4 - Math.cos(a) * 3.2), ty + 5 + Math.sin(a) * 3.6, z + 0.55], [s * (5.4 - Math.cos(a + 0.24) * 3.2), ty + 5 + Math.sin(a + 0.24) * 3.6, z + 0.55], 0.16, [0.95, 0.2, 0.16, 1]); } for (let k = 0; k < 4; k++) geoTri(g, [s * (6 + k * 3), ty + 1.8, z - 1], [s * (8.4 + k * 3), ty + 1.8, z - 1], [s * (8.8 + k * 3), ty + 7.6 - k * 1.3, z - 1], s < 0 ? red : blue); }
+  ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.42 }); ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.7 });
   const s = new Geo();
-  s.quad([-w / 2, c[1] - h / 2, -150.4], [w / 2, c[1] - h / 2, -150.4], [w / 2, c[1] + h / 2, -150.4], [-w / 2, c[1] + h / 2, -150.4], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  s.quad([-w / 2, y0, z + 0.05], [w / 2, y0, z + 0.05], [w / 2, y0 + h, z + 0.05], [-w / 2, y0 + h, z + 0.05], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
+  ST.scoreAt = [0, y0 + h / 2, z];
   ST.scoreCanvas = mkCanvas(960, 420);
-  ST.scoreTex = glTexture(ST.scoreCanvas, 0, 0, {});
-  ST.scoreMesh = { mesh: s.build(), tex: ST.scoreTex, emis: 0.85 };
+  ST.scoreTex = glTexture(ST.scoreCanvas, 0, 0, { mips: true });
+  ST.scoreMesh = { mesh: s.build(), tex: ST.scoreTex, emis: 0.95 };
   ST.meshes.push(ST.scoreMesh);
   drawScoreboard(null);
 }
-
+const SCFONT = (px, w = 900) => `${w} ${px}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+// what the big screen shows: null = the line score; { k: 'hr' | 'ko' | 'msg', ... } takes over for a while; ST.broken = smashed by a home run
+function scoreShow(m, sec) { ST.scoreMode = m ? Object.assign({ t: 0, sec: sec || 4, next: 0 }, m) : null; if (!m) drawScoreboard(G); }
+function scoreTick(dt) {
+  const m = ST.scoreMode; if (!m || !ST.scoreCanvas) return;
+  m.t += dt; m.next -= dt; if (m.t > m.sec) { ST.scoreMode = null; drawScoreboard(G); return; }
+  if (m.next <= 0) { m.next = 0.12; drawScoreMode(m); }
+}
+function scoreUpload() { const gl = R.gl; gl.bindTexture(gl.TEXTURE_2D, ST.scoreTex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, ST.scoreCanvas); gl.generateMipmap(gl.TEXTURE_2D); }
+function drawScoreMode(m) {
+  const g = ST.scoreCanvas.getContext('2d'), W = 960, H = 420, f = Math.floor(m.t / 0.12), [bg, bg2, fg] = m.col || ['#e8301f', '#ff7a1e', '#ffe14a'];
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+  g.fillStyle = bg2; const cx = W / 2, cy = H / 2; for (let i = 0; i < 18; i++) { const a = (i + (f % 4) / 4 * 1) * TAU / 18; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, 760, a, a + TAU / 36); g.fill(); }
+  const big = 1 + 0.08 * Math.abs(Math.sin(f * 0.9)); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const put = (t, y, px, c, k = 1, x = cx) => { g.save(); g.translate(x, y); g.scale(k, k); g.font = SCFONT(px); g.lineWidth = px * 0.2; g.strokeStyle = '#2a0f22'; g.strokeText(t, 0, 0, 900); g.fillStyle = c; g.fillText(t, 0, 0, 900); g.restore(); };
+  if (m.pic) { const s = 370; g.drawImage(m.pic, 20, H - s * m.pic.height / m.pic.width * 0.92, s, s * m.pic.height / m.pic.width); put(m.a, 140, 128, f % 2 ? fg : '#ffffff', big, 650); put(m.b || '', 315, 70, '#ffffff', 1, 650); }
+  else { put(m.a, m.b ? 165 : 215, 150, f % 2 ? fg : '#ffffff', big); if (m.b) put(m.b, 330, 66, '#ffffff'); }
+  scoreUpload();
+}
 function drawScoreboard(game) {
-  const cv = ST.scoreCanvas, g = cv.getContext('2d'), CW = 320, CH = 140; g.setTransform(3, 0, 0, 3, 0, 0);
-  g.fillStyle = '#123a3a'; g.fillRect(0, 0, CW, CH);
-  g.font = 'bold 18px "Noto Sans TC", "PingFang TC", sans-serif';
-  g.textBaseline = 'middle';
-  g.fillStyle = '#ffd25a'; g.textAlign = 'center';
-  g.fillText('英雄棒球大戰', CW / 2, 16);
-  const inn = game ? Math.max(game.innings, game.inning) : 9;
-  const cols = Math.min(Math.max(inn, 3), 12);
-  const x0 = 60, cw = (CW - x0 - 60) / cols;
-  g.font = 'bold 14px "Noto Sans TC", sans-serif';
-  g.fillStyle = '#9aa0c0';
-  for (let i = 0; i < cols; i++) g.fillText(String(i + 1), x0 + cw * i + cw / 2, 42);
-  g.fillText('R', CW - 30, 42);
-  const teams = game ? game.teams : [{ short: '東', color: '#e0483e', line: [] }, { short: '西', color: '#4a7be0', line: [] }];
-  teams.forEach((t, ti) => {
-    const y = 72 + ti * 32;
-    const m = t.meta || t;
-    g.fillStyle = m.color; g.textAlign = 'left'; g.font = 'bold 18px "Noto Sans TC", sans-serif';
-    g.fillText(m.short, 14, y);
-    g.font = 'bold 16px "Noto Sans TC", sans-serif'; g.textAlign = 'center';
-    for (let i = 0; i < cols; i++) { const v = t.line[i]; g.fillStyle = '#f0f0f0'; if (v !== undefined) g.fillText(String(v), x0 + cw * i + cw / 2, y); }
-    g.fillStyle = '#ffd25a'; g.fillText(String(t.line.reduce((a, b) => a + b, 0)), CW - 30, y);
+  if (ST.scoreMode && game) return; // a show is running: the line score comes back after it
+  const cv = ST.scoreCanvas, g = cv.getContext('2d'), W = 960, H = 420; g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = '#1a2358'; g.fillRect(0, 0, W, H); g.fillStyle = '#212c6c'; for (let x = -H; x < W; x += 96) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.lineTo(x + H + 48, 0); g.lineTo(x + 48, H); g.fill(); }
+  g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 78); g.fillStyle = '#e8301f'; g.fillRect(0, 70, W, 8);
+  g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#2a1430'; g.font = SCFONT(52); g.fillText('英雄棒球大戰', W / 2, 38);
+  const cols = clamp(game ? Math.max(game.innings, game.inning) : 9, 3, 12), x0 = 190, cw = (W - x0 - 150) / cols, rr = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
+  g.font = SCFONT(34); for (let i = 0; i < cols; i++) { const now = game && i === game.inning - 1; g.fillStyle = now ? '#ffe14a' : '#aab6ee'; g.fillText(String(i + 1), x0 + cw * (i + 0.5), 112); } g.fillStyle = '#ffe14a'; g.fillText('計', W - 78, 112);
+  const teams = game ? game.teams : [{ short: '東', color: '#e8301f', line: [] }, { short: '西', color: '#1f56e0', line: [] }];
+  teams.forEach((t, k) => {
+    const y = 142 + k * 104, m = t.meta || t, bat = game && !game.over && game.half === k;
+    rr(20, y, W - 40, 92, 18, bat ? 'rgba(255,255,255,.2)' : 'rgba(255,255,255,.08)'); rr(28, y + 8, 146, 76, 14, m.color); g.fillStyle = '#fff'; g.font = SCFONT(54); g.fillText(m.short, 101, y + 49);
+    g.font = SCFONT(Math.min(54, cw * 0.9)); for (let i = 0; i < cols; i++) { const v = t.line[i]; if (v === undefined) continue; if (v > 0) rr(x0 + cw * i + 5, y + 12, cw - 10, 68, 12, '#e8301f'); g.fillStyle = '#fff'; g.fillText(String(v), x0 + cw * (i + 0.5), y + 49); }
+    rr(W - 128, y + 8, 100, 76, 14, '#ffe14a'); g.fillStyle = '#2a1430'; g.font = SCFONT(58); g.fillText(String(t.line.reduce((a, b) => a + (b || 0), 0)), W - 78, y + 49);
   });
-  const gl = R.gl;
-  gl.bindTexture(gl.TEXTURE_2D, ST.scoreTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  g.font = SCFONT(38); g.fillStyle = '#ffffff'; g.fillText(game && game.batter ? `打者　${game.batter.hero.name}` : '今天誰會被打飛？', W / 2, 384);
+  if (ST.broken) { // smashed: cracks, dead pixels, a crooked sign
+    const r = makeRng(ST.broken); g.fillStyle = 'rgba(10,8,24,.9)'; for (let i = 0; i < 26; i++) g.fillRect(Math.floor(r() * 24) * 40, Math.floor(r() * 11) * 40, 40 * (1 + Math.floor(r() * 3)), 40);
+    g.strokeStyle = '#fff'; g.lineWidth = 5; const cx = 300 + r() * 360, cy = 150 + r() * 130; for (let i = 0; i < 13; i++) { let x = cx, y = cy, a = i / 13 * TAU + r() * 0.3; g.beginPath(); g.moveTo(x, y); for (let j = 0; j < 5; j++) { x += Math.cos(a) * (30 + r() * 60); y += Math.sin(a) * (30 + r() * 60); a += (r() - 0.5) * 0.9; g.lineTo(x, y); } g.stroke(); }
+    g.save(); g.translate(cx, cy); g.rotate(-0.14); rr(-190, -52, 380, 104, 10, '#ffe14a'); g.fillStyle = '#c8261c'; g.font = SCFONT(70); g.fillText('故障中', 0, 6); g.restore();
+  }
+  scoreUpload();
 }
 
 function drawStadium() {
@@ -701,17 +575,13 @@ function drawStadium() {
     gl.bindTexture(gl.TEXTURE_2D, m.tex);
     gl.uniform1i(pr.u.uTex, 0);
     gl.uniform4f(pr.u.uTint, 1, 1, 1, 1);
-    gl.uniform1f(pr.u.uEmis, m.emis || 0);
+    gl.uniform1f(pr.u.uEmis, m.emis || 0); gl.uniform2f(pr.u.uUVOff, m.led ? R.time * (LED.mode === 'hr' ? 0.09 : 0.03) % 1 : 0, 0);
     glDrawMesh(m.mesh);
   }
-  // crowd
-  pr = PROG.crowd; gl.useProgram(pr.p);
-  gl.uniformMatrix4fv(pr.u.uVP, false, R.vp);
-  gl.uniform1f(pr.u.uTime, R.time); gl.uniform1f(pr.u.uCheer, ST.cheer);
-  glSetLightUniforms(pr);
-  glDrawMesh(ST.crowd);
+  drawMovers(pr);
+  drawFlags(); drawCrowd();
   // the backstop net goes last, see-through
-  pr = PROG.mesh; gl.useProgram(pr.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(pr.u.uSee, 0.42); gl.uniform1f(pr.u.uEmis, 0.4);
+  pr = PROG.mesh; gl.useProgram(pr.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(pr.u.uSee, 0.26); gl.uniform1f(pr.u.uEmis, 0.4);
   for (const m of ST.meshes) if (m.net) { gl.bindTexture(gl.TEXTURE_2D, m.tex); glDrawMesh(m.mesh); }
   gl.uniform1f(pr.u.uSee, 0); gl.depthMask(true); gl.disable(gl.BLEND);
 }

@@ -1,5 +1,5 @@
 // ===== game.js : rules, flow, at-bats =====
-const TUNE = { intimidate: 0.94, ravens: 0.06, react0: 0.28, reactK: 0.012, acc: 8, spraySign: 1 };
+const TUNE = { intimidate: 0.94, ravens: 0.06, react0: 0.28, reactK: 0.012, acc: 8, spraySign: 1, dmg: 2.5, ev: 1.05, rest: 4, sigT: 0.84 };
 const SWING_LAG = 0.1;   // seconds from swing commit to bat reaching the zone
 const DIFF = { easy: { win: 1.55, cpuErr: 1.35, cpuCtrl: 1.3 }, normal: { win: 1.15, cpuErr: 1.0, cpuCtrl: 1.0 }, hard: { win: 0.9, cpuErr: 0.8, cpuCtrl: 0.85 } };
 
@@ -63,17 +63,20 @@ const GAME_API = {
     // cinematic timers run on real (hitstop-scaled) time
     if (this.camHold > 0) this.camHold -= dtReal;
     if (this.launchCam > 0) this.launchCam -= dtReal;
+    if (this.gagCam && ((this.gagCam.t -= dtReal) <= 0 || this.phase !== 'play')) this.gagCam = null;
     if (this.introT > 0) { this.introT -= dtReal; if (this.introT <= 0) UI.hideIntro(); }
     if (this.slowT > 0) { this.slowT -= dtReal; this.slowmo = this.slowT <= 0 ? 1 : this.slowT < 0.4 ? lerp(1, 0.3, this.slowT / 0.4) : 0.3; }
     const dt = dtReal * this.timeScale * this.slowmo;
     this.phaseT += dt;
     for (const T of this.teams) for (const id in T.players) animatePlayer(T.players[id], dt);
+    SHOW.update(dt);
     if (this.ump) {
       const U = this.ump;
       if (this.phase === 'play' && FLD.ball.state !== 'none' && !/^ump/.test(U.anim.k)) { const b = FLD.ball; const want = Math.atan2(b.pos[0] - U.pos[0], b.pos[2] - U.pos[2]); let d = want - U.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); U.yaw += d * Math.min(1, dt * 6); }
-      else if (this.phase !== 'play') U.yaw = PI;
+      else if (this.phase !== 'play' && this.phase !== 'scene') U.yaw = PI;
       animatePlayer(U, dt);
     }
+    if (this.phase === 'scene') { this.uScene(dt); return; }
     if (FLD.quicksand > 0) FLD.quicksand -= dt;
     switch (this.phase) {
       case 'halfStart': return this.uHalfStart(dt);
@@ -95,6 +98,7 @@ const GAME_API = {
       this.outs = 0; this.balls = 0; this.strikes = 0;
       for (const T of this.teams) for (const id in T.players) { const p = T.players[id]; p.sprite.visible = false; p.task = null; p.hasBall = false; p.aegis = true; }
       placeDefense();
+      for (const T of this.teams) for (const id in T.players) { const p = T.players[id]; if (!p.ko) p.hp = Math.min(p.maxHp, p.hp + TUNE.rest); } // a breather between halves
       // healer passive
       for (const T of this.teams) for (const id in T.players) { const p = T.players[id]; if (p.hero.passive.id === 'healer' && !p.ko && isActive(T, p)) for (const k in T.players) { const q = T.players[k]; if (!q.ko) q.hp = Math.min(q.maxHp, q.hp + 10); } }
       this.camMode = 'overview';
@@ -102,7 +106,9 @@ const GAME_API = {
       SFX.horn();
       UI.say(`${this.inning}局${this.half ? '下' : '上'}，${this.bat.meta.name}進攻。` + (this.inning > 1 || this.half ? `比數 ${this.scoreLine()}` : `比賽開始！`), 1);
       this.rollWeather();
-      if (!this.autoAll) MUSIC.play(this.bat.meta.id);
+      if (ST.broken && this.inning * 2 + this.half > (ST.brokenAt || 0) + 1) ST.broken = 0;
+      if (ST.blimp && ST.blimp.hit && R.time - ST.blimp.hit > 20) ST.blimp.hit = 0;
+      if (!this.autoAll) MUSIC.play(this.song());
       this.fld.line[this.inning - 1] = this.fld.line[this.inning - 1] || 0;
       this.bat.line[this.inning - 1] = this.bat.line[this.inning - 1] || 0;
       drawScoreboard(this);
@@ -136,10 +142,14 @@ const GAME_API = {
       const P = this.fld.pos.P; P.pos = vcopy(DEF_POS.P); P.yaw = 0; P.setAnim('pstand');
       this.camMode = this.isUserOffense() ? 'bat' : (this.isUserDefense() ? 'pitch' : 'bat');
       UI.batterCard(b, P);
-      UI.updateHud();
+      UI.updateHud(); drawScoreboard(this);
+      GAG.warm(0.22); if (GAG.roll(0.042, ['invader'])) GAG.invader();
       // ---- story beats: rival showdown, awakening ----
       for (const T2 of this.teams) for (const id in T2.players) T2.players[id].awake = false;
-      this.clutch = null; if (!this.autoAll) MUSIC.clutch(false);
+      this.clutch = null;
+      if (!this.autoAll) { // the whole stand sings his song; when you are in the field the visitors get one time through
+        MUSIC.clutch(false); MUSIC.play('c_' + b.id, this.isUserDefense() ? { then: 'def' } : null); const nb = T.order[T.idx % 9]; if (nb) MUSIC.load('c_' + nb.id);
+      }
       const shots = [];
       const rv = this.rivalFor(P, b);
       this.rival = rv;
@@ -162,7 +172,7 @@ const GAME_API = {
       // at-bat intro: front close-up of the batter with name and batting style (tap to skip)
       else if (!this.autoAll) { this.introT = 1.7; UI.intro(b, T); UI.say(this.batterLine(b), 0); }
     }
-    if (this.phaseT > 1.0 && !(this.introT > 0)) { this.setPhase('pre'); this.aiPitchT = 0.8 + rand() * 0.9; this.checkClutch('start'); }
+    if (this.phaseT > 1.0 && !(this.introT > 0)) { this.setPhase('pre'); this.aiPitchT = 0.8 + rand() * 0.9 + (this.delayPitch || 0); this.delayPitch = 0; this.checkClutch('start'); }
   },
   skipIntro() { if (this.introT > 0) { this.introT = 0; UI.hideIntro(); } },
   scoreLine() { const [a, h] = this.teams; return `${a.meta.short} ${a.runs}：${h.runs} ${h.meta.short}`; },
@@ -266,6 +276,7 @@ const GAME_API = {
       if (!this.isUserOffense()) AI.preBatting(this);
       if (!this.isUserDefense()) AI.preRunning(this);
     }
+    if (this.phaseT <= dt + 1e-6 && this.balls + this.strikes === 0 && !this.batter.awake && !this.cut && GAG.roll(0.03, ['poop'])) GAG.poop(this.batter);
     if (!this.isUserDefense() && !this.padOpen) {
       this.aiPitchT -= dt;
       if (this.aiPitchT <= 0) { const prm = AI.choosePitch(this); this.beginPitch(prm); }
@@ -320,6 +331,7 @@ const GAME_API = {
     ABIL.modifyPitch(p, P, B, this);
     p.t = 0;
     this.pitch = p;
+    if (!p.special && !p.clones && !(this.bat.armed && this.bat.armed.kind === 'bat') && !FLD.runners.some(r => r.stealing) && GAG.roll(0.035, ['melon', 'bun', 'bomb', 'chicken', 'clock'])) GAG.junk(p);
     const b = FLD.ball; b.reset(); b.state = 'pitch'; b.pos = vcopy(P0); b.special = p.special;
     P.pitches++; P.stamina = Math.max(0, P.stamina - 1 / (P.hero.stats.sta || 60) * (prm.effort || 1));
     this.swing = null;
@@ -343,7 +355,7 @@ const GAME_API = {
     if (this.swing && !this.swing.done && p.t >= this.swing.contactT) { this.swing.done = true; if (this.resolveContact()) return; }
     // HBP check near batter plane
     const B = this.batter;
-    if (!p.hbpChecked && b.pos[2] > B.pos[2] - 0.05) {
+    if (!p.hbpChecked && !p.junk && b.pos[2] > B.pos[2] - 0.05) {
       p.hbpChecked = true;
       const dx = Math.abs(b.pos[0] - B.pos[0]) / (B.sprite.scale || 1);
       if (dx < 0.3 && b.pos[1] < 1.3 * (B.sprite.scale || 1) && !(this.swing && this.swing.done && this.swing.hit)) { this.hitByPitch(); return; }
@@ -363,6 +375,7 @@ const GAME_API = {
     SFX.swing();
   },
   resolveContact() {
+    if (this.pitch.junk) { if (Math.abs(this.swing.contactT - this.pitch.T) < 0.16) { this.swing.hit = true; GAG.junkDone(true); return true; } this.swing.hit = false; return false; }
     const p = this.pitch, B = this.batter, P = this.fld.pos.P, b = FLD.ball;
     const plate = pitchPos(p, p.T);
     const dtT = this.swing.contactT - p.T; // + late
@@ -434,7 +447,7 @@ const GAME_API = {
   launchContact(C, U) {
     const p = this.pitch, B = this.batter, P = this.fld.pos.P, b = FLD.ball;
     const { q, dtE, lim, plate, ctx, hs } = C;
-    const evBase = 21 + B.st.pow * 2.15;
+    const evBase = (21 + B.st.pow * 2.15) * TUNE.ev;
     let ev, la, spray;
     if (U) {
       // swinging after the ball reaches the plate eats into the power; a little early costs a little
@@ -474,7 +487,7 @@ const GAME_API = {
     if (B.hero.passive.id === 'stormWind') FLD.envMul.dragMul *= 0.82;
     if (P.hero.passive.id === 'headwind' && !P.ko) FLD.envMul.dragMul *= 1.25;
     FLD.quicksand = 0; this.strategyDelay = 0; this.gazeHold = null; FLD.settle = false; FLD.foul = false; FLD.phantomBall = null;
-    for (const f of fielderList()) { f.burnHit = false; f.bowled = false; f.decided = false; f.runTo = null; f.onBase = null; f.hasBall = false; f.zapped = false; f.invDelay = false; f.catchCD = 0; f.killHit = false; }
+    for (const f of fielderList()) { f.burnHit = false; f.bowled = false; f.decided = false; f.runTo = null; f.onBase = null; f.hasBall = false; f.zapped = false; f.invDelay = false; f.catchCD = 0; f.killHit = false; f.cowHit = false; f.faceT = 0; f.slipT = 0; }
     // batter becomes runner
     const br = { pl: B, base: 0, s: 0, dir: 1, tgt: 1, forced: true, isBatter: true, state: 'run', startBase: 0, delay: 0.3 }; // a beat to show the follow-through
     FLD.runners.push(br);
@@ -498,10 +511,13 @@ const GAME_API = {
     this.camHold = [0.08, 0.18, 0.32, 0][tier];
     if (hrBound) { this.launchCam = 1.35; this.slowmo = 0.3; this.slowT = 1.35; br.delay = 0.6; ST.cheerTarget = 1; }
     this.camMode = 'field';
+    if (!this.autoAll && !foulBack) MUSIC.play(this.song());
     this.setPhase('play');
     startBallInPlay(this.contact);
+    GAG.contact(B, P, b, ev, la, foulBack, hrBound);
   },
   callPitch() {
+    if (this.pitch.junk) { GAG.junkDone(false); return; }
     const p = this.pitch, B = this.batter, b = FLD.ball;
     const plate = pitchPos(p, p.T);
     const sc = (B.hero.passive.id === 'tinyZone') ? 0.6 : 1;
@@ -511,7 +527,9 @@ const GAME_API = {
     b.state = 'held'; const C = this.fld.pos.C; b.holder = C;
     if (C) { C.setAnim('catchP'); }
     let call;
-    if (swung || inZone) { call = 'strike'; this.strikes++; }
+    let good = inZone;
+    if (this.umpDizzy && !swung) { this.umpDizzy = false; if (rand() < 0.75) { good = !inZone; GAG.tell('主審亂判', good ? '主審頭還在暈，把壞球判成好球！' : '主審頭還在暈，把好球判成壞球！'); } }
+    if (swung || good) { call = 'strike'; this.strikes++; }
     else { call = 'ball'; this.balls++; }
     this.lastCall = call;
     // ---- catch feel: mitt pop, dust, umpire call ----
@@ -535,7 +553,9 @@ const GAME_API = {
       FLD.runners = FLD.runners.filter(r => r !== br);
       B.setAnim('sad');
       if (stealing && this.outs < 3) { this.startStealPlay(true); return; }
-      this.toResult(1.4);
+      this.toResult(1.4); crowdReact(this.fld.meta.id, 0.95, 1.8, -0.35);
+      if (!swung && this.ump && GAG.roll(0.45, ['argue'])) GAG.argue(B);
+      else if (this.outs < 3 && GAG.roll(0.14, ['slippers'])) GAG.slippers();
       return;
     }
     if (this.balls >= 4) {
@@ -552,6 +572,7 @@ const GAME_API = {
     this.checkClutch('count');
     if (stealing) { this.startStealPlay(); return; }
     this.toNextPitch(0.85);
+    if (!swung && GAG.roll(0.018, ['lob'])) GAG.returnThrow();
   },
   startStealPlay(afterK) {
     // catcher throws on steal
@@ -592,13 +613,17 @@ const GAME_API = {
     this.gauge(this.bat, 12);
     UI.say(took ? `觸身球！${B.hero.name}被${Math.round(p.kmh)}公里的球砸中，受到 ${took} 點傷害。` : `觸身球！還好${B.hero.name}毫髮無傷。`, 1);
     if (!B.ko && took) B.awakeNext = { kind: 'hbp' }; // he'll come back angry next time up
-    if (B.ko) { // pinch runner
-      const sub = this.bat.bench.find(p => !p.ko && !p.inGame);
-      if (sub) { this.subIn(this.bat, B, sub); this.walk(sub); }
-      else this.toResult(1.4, true);
-      return;
-    }
-    this.walk(B);
+    const next = () => {
+      if (B.ko) { // pinch runner
+        const sub = this.bat.bench.find(p => !p.ko && !p.inGame);
+        if (sub) { this.subIn(this.bat, B, sub); this.walk(sub); }
+        else this.toResult(1.4, true);
+        return;
+      }
+      this.walk(B);
+    };
+    if (!B.ko && took && this.fld.pos.P && !this.fld.pos.P.ko && GAG.roll(0.9, ['brawl'])) { GAG.brawl(B, next); return; }
+    next();
   },
   toNextPitch(delay) { this.nextDelay = delay; this.setPhase('result'); this.resultKind = 'pitch'; },
   toResult(delay, newBatter = true) { this.nextDelay = delay; this.setPhase('result'); this.resultKind = 'batter'; },
@@ -626,6 +651,7 @@ const GAME_API = {
   },
   endPlay() {
     if (this.phase !== 'play') return;
+    if (FLD.ball.hr && !FLD.ball.hrScored && !this.stealPlay && (!this.autoAll || MAIN.trotTest)) { this.clearStatus(); this.startTrot(); return; }
     this.clearStatus();
     const b = FLD.ball;
     FLD.throwSel = null; this.timeScale = 1; UI.hideThrowSelect(); UI.hideRunnerUI();
@@ -650,6 +676,7 @@ const GAME_API = {
       FLD.runners = FLD.runners.filter(r => !r.isBatter);
       for (const r of FLD.runners) { r.base = r.startBase !== undefined ? r.startBase : r.base; r.s = 0; r.dir = 0; r.state = 'base'; r.pl.pos = basePos(r.base); r.pl.sprite.visible = true; }
       if (this.strikes < 2) this.strikes++;
+      if (!this.autoAll && this.isUserOffense()) MUSIC.play('c_' + B.id);
       UI.flashCall('界外球', '#c8d0e0', 'ball'); SFX.ump('foul');
       UI.say(`界外球，${this.strikes}好${this.balls}壞。`, 0);
       if (this.ump) this.ump.setAnim('umpFoul');
@@ -662,7 +689,7 @@ const GAME_API = {
     }
     if (b.hr) {
       // all runners + batter score
-      for (const r of FLD.runners) if (r.state !== 'out' && r.state !== 'scored') { r.state = 'scored'; this.addRun(r); }
+      this.scoreHR();
       label = this.playRuns.length >= 4 ? '滿貫全壘打!!' : '全壘打!!'; col = '#ffd25a';
       this.bat.hits++; this.hrCount++;
       this.gauge(this.bat, 25);
@@ -708,14 +735,14 @@ const GAME_API = {
     this.camMode = 'overview';
     UI.updateHud();
     drawScoreboard(this);
-    this.toResult(b.hr ? 2.6 : 1.5);
+    this.toResult(b.hr ? 0.5 : 1.5);
   },
   addRun(r) {
     this.playRuns.push(r);
     const T = this.bat;
     T.runs++; T.line[this.inning - 1] = (T.line[this.inning - 1] || 0) + 1;
     FX.text3d([0, 2.5, 0], '得分!', this.bat.meta.color);
-    SFX.score();
+    SFX.score(); crowdReact(this.bat.meta.id, 1.25, 3);
     drawScoreboard(this); UI.updateHud();
   },
   addOut(r, how) {
@@ -764,13 +791,15 @@ const GAME_API = {
     const [a, h] = [this.teams[0].runs, this.teams[1].runs];
     this.winner = a > h ? 0 : h > a ? 1 : -1;
     this.over = true; this.setPhase('gameOver'); this.camMode = 'overview';
-    MUSIC.stop(); W8set(null);
+    MUSIC.stop(); W8set(null); crowdReact(this.teams[this.winner === 1 ? 1 : 0].meta.id, 1.5, 30); this.endTune();
     UI.gameOver(this);
     SFX.end(this.winner === this.user);
   },
   endGameKO(loserSide) {
-    this.winner = 1 - loserSide; this.koWin = true; this.over = true; this.setPhase('gameOver'); MUSIC.stop(); W8set(null); UI.gameOver(this);
+    this.winner = 1 - loserSide; this.koWin = true; this.over = true; this.setPhase('gameOver'); MUSIC.stop(); W8set(null); this.endTune(); UI.gameOver(this);
   },
+
+  endTune() { if (!this.autoAll) setTimeout(() => { if (G === this) MUSIC.play(this.winner === this.user ? 'win' : 'lose'); }, 1200); },
 
   // ---------------- substitutions ----------------
   subIn(T, out, sub) {
@@ -843,7 +872,9 @@ const GAME_API = {
     // the team's next batter wakes up
     for (let k = 0; k < 9; k++) { const nb = T.order[(T.idx + k) % 9]; if (nb && !nb.ko && nb !== pl) { nb.awakeNext = { kind: 'ko', n: pl.hero.name }; break; } }
     for (const id in O.players) { const p = O.players[id]; if (p.hero.passive.id === 'soulHarvest' && !p.ko && isActive(O, p)) { this.gauge(O, 40); UI.toast('冥王收魂：必殺槽 +40%'); } }
-    this.gauge(O, 10);
+    this.gauge(O, 10); crowdReact(O.meta.id, 1.2, 2.6);
+    // sent flying, over the stands and gone
+    if (!this.autoAll || MAIN.auto) { const s = pl.pos[0] >= 0 ? 1 : -1; pl.koFly = { t: 0, v: [s * rrange(5, 12), 31, -rrange(16, 26)] }; SFX.whistleUp(); if (this.phase === 'play') GAG.close(pl, 1.5, { d: 8.5, h: 1.4, up: 0.6, slow: 0.85 }); }
   },
 };
 function isActive(T, p) { return T.order.includes(p) || T.pos.P === p || Object.values(T.pos).includes(p); }
@@ -876,6 +907,10 @@ function playerPose(pl, t) {
     case 'fist': pose = POSE.fistPump(t); break;
     case 'sad': pose = POSE.sad(t); break;
     case 'lead': pose = POSE.lead(t); break;
+    case 'trot': pose = POSE.trot(t, a.style); break;
+    case 'toss': pose = POSE.toss(t); break;
+    case 'kneel': pose = POSE.kneel(t); break;
+    case 'slip': pose = POSE.slip(t); break;
     case 'sit': pose = POSE.sit(t); break;
     case 'umpSet': pose = POSE.umpSet(t); break;
     case 'umpStrike': pose = POSE.umpStrike(t); if (pl.pos[0] < 0) pose = mirrorPose(pose); break; // gesture away from the catcher
@@ -898,13 +933,15 @@ function worldToLocal(pl, w) { const d = vsub(w, [pl.pos[0], pl.pos[1] + pl.lift
 const ANIM_FPS = 60;
 function animatePlayer(pl, dt) {
   pl.anim.t += dt; pl.animT += dt;
+  if (pl.dizzy > 0) pl.dizzy -= dt;
+  if (pl.sootT > 0) { pl.sootT -= dt; const k = clamp(pl.sootT / 0.5, 0, 1) * 0.72; pl.sprite.tint = [1 - k, 1 - k, 1 - k * 0.96, 1]; }
   if (pl.sprite.flash > 0) pl.sprite.flash = Math.max(0, pl.sprite.flash - dt * 4);
   if (pl.flyVel) {
     pl.pos[0] += pl.flyVel[0] * dt; pl.pos[2] += pl.flyVel[2] * dt;
     pl.flyVel = vscale(pl.flyVel, Math.max(0, 1 - dt * 3));
     if (vlen(pl.flyVel) < 0.3) pl.flyVel = null;
   }
-  if ((pl.lift > 0 || pl.liftV) && G.phase !== 'play') { pl.liftV -= 18 * dt; pl.lift += pl.liftV * dt; if (pl.lift <= 0) { pl.lift = 0; pl.liftV = 0; } }
+  if ((pl.lift > 0 || pl.liftV) && G.phase !== 'play' && !pl.koFly) { pl.liftV -= 18 * dt; pl.lift += pl.liftV * dt; if (pl.lift <= 0) { pl.lift = 0; pl.liftV = 0; } }
   if (pl.ko && pl.anim.k !== 'ko') pl.setAnim('ko');
   pl.sprite.lift = pl.lift;
   pl.sprite.pos = pl.pos; pl.sprite.yaw = pl.yaw;

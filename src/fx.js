@@ -163,6 +163,7 @@ const FX = {
       const c = [[1, 0.85, 0.3], [1, 0.4, 0.45], [0.45, 0.75, 1], [0.6, 1, 0.6], [1, 1, 1]][i % 5];
       this.emit({ x: p[0] + gauss() * 14, y: rrange(8, 26), z: p[2] + gauss() * 10 - 6, vx: gauss() * 2, vy: rrange(-1, 3), vz: gauss() * 2, life: rrange(1.6, 3), size: 0.9, r: c[0], g: c[1], b: c[2], grav: 2.2, drag: 1.4 });
     }
+    if (G) { crowdReact(G.bat.meta.id, 1.55, 6); ledTexture('hr'); const B = G.batter; if (!ST.broken && !(FLD.gag && FLD.gag.k === 'board') && ST.scoreCanvas) { let pic = null; try { pic = UI.portraitCanvas(B.hero); } catch (e) { } scoreShow({ k: 'hr', a: grand ? '滿貫砲！' : '全壘打！', b: `${B.hero.name}　${dist} 公尺`, pic, col: G.bat.meta.id === 'E' ? ['#e8301f', '#ff8a1e', '#ffe14a'] : ['#1f56e0', '#3aa0ff', '#ffe14a'] }, 19); } }
     SFX.homer(); SFX.hrRoar(); MUSIC.duck(2.6); this.fireworks(vcopy(b.pos)); this.hrAt = vcopy(b.pos);
     buzz([90, 50, 90, 50, 160]);
     if (G && G.ump) G.ump.setAnim('umpHR');

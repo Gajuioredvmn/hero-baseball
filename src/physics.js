@@ -97,7 +97,7 @@ function ballStep(b, dt, env) {
     const ang = fieldAng(p[0], p[2]);
     const fairZone = Math.abs(ang) <= PI / 4;
     const wr = fairZone ? fenceR(ang) : boundaryR(ang);
-    const wh = fairZone ? FIELD.fenceH : (Math.abs(ang) > PI * 0.62 ? 9 : 1.25);
+    const wh = fairZone ? FIELD.fenceH : (Math.abs(ang) > PI * 0.62 ? 9 : 1.8);
     if (r > wr - BALL_R && !b.hr && !b.dead) {
       if (p[1] < wh) {
         const n = [p[0] / r, 0, p[2] / r];

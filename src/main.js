@@ -20,11 +20,13 @@ const MAIN = {
     this.setupDemo();
     document.getElementById('loading').hidden = true;
     const q = new URLSearchParams(location.search);
+    GAG.force = q.get('gag'); this.trotTest = !!q.get('trot');
     this.debug = !!q.get('debug'); this.gaugeCheat = !!q.get('gauge');
     if (q.get('w8') !== null) this.forceW8 = q.get('w8'); // test hook: force a weather every half inning ('' = none)
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
+    if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, tryRobHR, fielderList, animatePlayer };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, tryRobHR, fielderList, animatePlayer };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -61,8 +63,10 @@ const MAIN = {
     this.paused = false;
     UI.hideScreens();
     for (const p of this.demo) p.sprite.visible = false;
+    GAG.reset(); drawScoreboard(null);
     newGame({ userTeam: opts.team, innings: opts.innings, diff: opts.diff, userBatsFirst: !!opts.first, cpuOnly: opts.cpuOnly });
     UI.startHud();
+    if (!opts.cpuOnly) for (const k of [opts.team, 'def', 'hr', 'gag', 'clutch']) MUSIC.load(k);
     ST.cheerTarget = 0.4;
   },
   pause(on) {
@@ -73,7 +77,7 @@ const MAIN = {
     if (!on) UI.hideScreens();
   },
   toTitle() {
-    G = null; this.paused = false; MUSIC.stop(); W8set(null);
+    G = null; this.paused = false; MUSIC.stop(); W8set(null); GAG.reset(); UI.sceneEnd(); MUSIC.play('title');
     document.getElementById('hud').hidden = true;
     UI.clearBaseBtns(); UI.closePad();
     for (const t of FX.texts) t.el.remove(); FX.texts = [];
@@ -107,6 +111,12 @@ const MAIN = {
       return { eye, tgt, fov: vfovFor(44, 34, 62), focus: [vdist(eye, tgt), 1.6], snap: 14 };
     };
     if (mode === 'intro') return batterShot(B, clamp(1 - G.introT / 1.7, 0, 1)); // at-bat intro: slow push-in on the batter, crowd behind him
+    if (mode.startsWith('gag')) { // from the plate's side, so the victim's face and the far crowd are both in the picture
+      const c = G.gagCam, w = c.who, p = [w.pos[0], (w.pos[1] || 0) + (w.lift || 0), w.pos[2]], L = Math.hypot(p[0], p[2]) || 1, h = [-p[0] / L, 0, -p[2] / L], sd = [h[2] * c.side, 0, -h[0] * c.side];
+      const tgt = vadd(p, [0, c.up, 0]), eye = vadd(vmad(vmad([p[0], 0, p[2]], h, c.d), sd, c.d * 0.32), [0, Math.max(0.5, p[1] * 0.6 + c.h), 0]);
+      return { eye, tgt, fov: vfovFor(44, 38, 60), focus: [c.d, 40], snap: 12 };
+    }
+    if (mode.startsWith('scene')) return G.scene.cam(vfovFor);
     if (mode.startsWith('cut')) {
       const s = G.cut.shots[G.cut.i], who = s.who || G.batter, k = clamp(G.cut.t / (s.dur || 2), 0, 1);
       if (s.kind === 'vs') return { eye: [9, 3.2, -4], tgt: [0, 1.2, -10], fov: vfovFor(64, 44, 66), focus: [12, 30], snap: 14 };
@@ -162,7 +172,9 @@ const MAIN = {
   viewMode() {
     if (!G) return 'title';
     if (G.cut) return 'cut' + G.cut.i; // every shot of a cut is its own camera (snaps)
+    if (G.scene) return 'scene' + G.scene.name + (G.scene.key ? G.scene.key() : G.scene.shot || 0);
     if (G.introT > 0 && G.phase === 'batterUp' && G.batter) return 'intro';
+    if (G.gagCam && G.phase === 'play') return 'gag' + G.gagCam.id;
     if (G.launchCam > 0 && G.phase === 'play') return 'launch';
     if (G.camHold > 0 && G.camPrev && G.phase === 'play') return G.camPrev;
     return G.camMode;
@@ -203,15 +215,18 @@ const MAIN = {
       for (let i = 0; i < steps; i++) { G.update(this.auto ? 1 / 30 : dt); if (G && G.phase === 'play') ABIL.update(this.auto ? 1 / 30 : dt * G.timeScale * G.slowmo); }
     } else if (!G) for (const p of this.demo) animatePlayerDemo(p, dt);
     ST.cheer = lerp(ST.cheer, ST.cheerTarget, 1 - Math.exp(-dt * 3)); ST.cheerTarget = Math.max(0, ST.cheerTarget - dt * 0.25);
+    this.tick(dt);
     FX.update(dt);
     this.updateCam(dt);
     const _t0 = performance.now();
     this.render();
     const _t1 = performance.now();
-    UI.frame(dt);
+    UI.frame(dt); SHOW.layout();
     FX.drawLines(realDt);
     if (this.debug && this.frameN % 20 === 0) console.log('frame', this.frameN, 'render ms', (_t1 - _t0).toFixed(1), 'total', (performance.now() - t).toFixed(1));
   },
+  // things around the ball game that run on their own clock: fans, big screen
+  tick(dt) { crowdUpdate(dt); scoreTick(dt); },
   allSprites() {
     const out = [];
     if (G) {
@@ -246,6 +261,7 @@ const MAIN = {
       gl.uniform2f(pr.u.uSize, 0.95 * s, 0.7 * s); gl.uniform1f(pr.u.uRot, 0); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.42);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    for (const a of SHOW.actors) if (!a.hide && a.m) { const s = a.scale * (a.small ? 1 : wideScale(a.pos, a.scale)) / (1 + a.pos[1] * 0.12); gl.uniform3f(pr.u.uPos, a.pos[0], groundY(a.pos[0], a.pos[2]) + 0.03, a.pos[2]); gl.uniform2f(pr.u.uSize, 0.9 * s, 0.75 * s); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.36); if (a.pos[1] < 25) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     const b = FLD.ball;
     const ballVisible = G && b.state !== 'none' && b.pos[1] > -1;
     if (ballVisible) {
@@ -276,9 +292,10 @@ const MAIN = {
     const E = R.envTone || [1, 1, 1];
     toonBegin(POST.main.w, POST.main.h);
     for (const p of players) { p.sprite.gray = p.petrify > 0 ? 1 : 0; toonDraw(p.sprite, E, POST.main.h); }
+    SHOW.draw(POST.main.h);
     beginSprites();
     // ball
-    if (ballVisible) this.drawBall();
+    if (ballVisible && !(G.phase === 'flight' && G.pitch && G.pitch.junk)) this.drawBall();
     FX.zoneFrame = batView && ['pre', 'windup', 'flight'].includes(G.phase) ? (G.batter && G.batter.hero.passive.id === 'tinyZone' ? 0.6 : 1) : 0;
     FX.draw();
     postEnd();

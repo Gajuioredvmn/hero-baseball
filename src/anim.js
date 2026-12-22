@@ -93,6 +93,21 @@ const POSE = {
   fistPump(t) { const u = Math.abs(Math.sin(t * 5)); return { root: [0, 0.42, 0], hR: [0.36, 0.86 + u * 0.1, 0.12], hL: [-0.24, 0.44, 0.02], fist: 'both', fR: [0.12, 0.05, 0], fL: [-0.12, 0.05, 0], expr: 'shout', cYaw: 0.2 }; },
   sad(t) { return { root: [0, 0.4, 0], pitch: 0.35, hPitch: 0.4, hR: [0.15, 0.22, 0.08], hL: [-0.15, 0.22, 0.08], fR: [0.1, 0.05, 0], fL: [-0.1, 0.05, 0], expr: 'sad' }; },
   sit(t) { return { root: [0, 0.3, -0.08], pitch: 0.1, fR: [0.1, 0.05, 0.25], fL: [-0.1, 0.05, 0.25], kR: [0.1, 0.5, 0.8], kL: [-0.1, 0.5, 0.8], hR: [0.14, 0.32, 0.15], hL: [-0.14, 0.32, 0.15] }; },
+  // ----- show time -----
+  trot(t, style) {
+    const slow = style === 'swag' || style === 'kiss', p = POSE.run(t * (slow ? 9 : 12.5), null, slow ? 0.72 : 0.95), u = Math.sin(t * 9), a = Math.abs(Math.sin(t * 6)); p.expr = 'shout'; p.hPitch = -0.2;
+    if (style === 'fist') { p.hR = [0.34, 0.95 + u * 0.07, 0.1]; p.eR = [0.5, 0.7, -0.25]; p.pitch = 0.12; }
+    else if (style === 'cheer' || style === 'spin') { p.hR = [0.38, 0.96 + u * 0.06, 0.06]; p.hL = [-0.38, 0.96 - u * 0.06, 0.06]; p.eR = [0.5, 0.7, -0.2]; p.eL = [-0.5, 0.7, -0.2]; p.pitch = 0.08; }
+    else if (style === 'plane') { p.hR = [0.56, 0.62, 0]; p.hL = [-0.56, 0.62, 0]; p.eR = [0.5, 0.6, -0.3]; p.eL = [-0.5, 0.6, -0.3]; p.roll = 0.3 * Math.sin(t * 3.2); p.pitch = 0.35; }
+    else if (style === 'flex') { p.hR = [0.3, 0.88 + a * 0.05, 0.08]; p.hL = [-0.3, 0.88 + a * 0.05, 0.08]; p.eR = [0.75, 0.6, -0.1]; p.eL = [-0.75, 0.6, -0.1]; p.pitch = -0.02; }
+    else if (style === 'kiss') { p.hR = [0.36, 0.9 + u * 0.08, 0.12]; p.eR = [0.5, 0.6, -0.2]; p.hL = [-0.05, 0.72, 0.26 + a * 0.08]; p.eL = [-0.5, 0.45, 0.1]; p.pitch = 0; p.hYaw = 0.35 * Math.sin(t * 2.4); }
+    else if (style === 'swag') { p.hL = [-0.2, 0.42, -0.02]; p.eL = [-0.6, 0.45, -0.1]; p.pitch = -0.1; p.roll = 0.1 * Math.sin(t * 9); p.hPitch = -0.1; }
+    else if (style === 'fly') { return { root: [0, 0.5, 0], pitch: 1.0, hPitch: -0.75, hR: [0.12, 0.82, 0.55], hL: [-0.22, 0.42, -0.05], eR: [0.4, 0.8, 0], eL: [-0.5, 0.4, -0.3], fR: [0.09, 0.42 + u * 0.03, -0.48], fL: [-0.09, 0.4 - u * 0.03, -0.44], kR: [0.15, 0.3, 0.2], kL: [-0.15, 0.3, 0.2], fist: 'both', expr: 'shout' }; }
+    return p;
+  },
+  toss(t) { const u = Math.sin(t * 7) * 0.05; return { root: [0, 0.3, 0], pitch: -1.4, hPitch: -0.25, hR: [0.5, 0.36 + u, -0.35], hL: [-0.5, 0.36 - u, -0.35], fR: [0.24, 0.32 - u, 0.46], fL: [-0.24, 0.32 + u, 0.46], expr: 'shout' }; },
+  kneel(t) { const b = Math.sin(t * 2) * 0.006; return { root: [0, 0.23 + b, 0], pitch: 0.62, hPitch: 0.35, hR: [0.2, 0.1, 0.36], hL: [-0.2, 0.1, 0.36], fR: [0.12, 0.05, -0.24], fL: [-0.12, 0.05, -0.24], kR: [0.15, 0.1, 0.7], kL: [-0.15, 0.1, 0.7], expr: 'sad' }; },
+  slip(t) { const k = clamp(t / 0.22, 0, 1), u = Math.sin(t * 16) * 0.05 * (1 - clamp(t - 0.5, 0, 1)); return { root: [0, 0.42 - 0.28 * k, -0.1 * k], pitch: -1.15 * k, hPitch: -0.1, hR: [0.42, 0.52 - 0.3 * k + u, -0.12], hL: [-0.42, 0.52 - 0.3 * k - u, -0.12], fR: [0.16, 0.05 + 0.48 * k + u, 0.42 * k], fL: [-0.16, 0.05 + 0.4 * k - u, 0.44 * k], expr: 'ko' }; },
   // ----- home-plate umpire -----
   umpBase(o) { return Object.assign({ root: [0, 0.43, 0], pitch: 0, roll: 0, cYaw: 0, hPitch: 0, fR: [0.13, 0.05, 0], fL: [-0.13, 0.05, 0], kR: [0.2, 0.25, 0.5], kL: [-0.2, 0.25, 0.5], hR: [0.21, 0.28, 0.04], hL: [-0.21, 0.28, 0.04], eR: [0.5, 0.45, -0.3], eL: [-0.5, 0.45, -0.3] }, o); },
   umpSet(t = 0) { const b = Math.sin(t * 2.5) * 0.004; return POSE.umpBase({ root: [0, 0.3 + b, -0.03], pitch: 0.42, hPitch: -0.32, fR: [0.18, 0.05, 0.03], fL: [-0.18, 0.05, 0.03], kR: [0.5, 0.35, 0.5], kL: [-0.5, 0.35, 0.5], hR: [0.16, 0.31, 0.17], hL: [-0.16, 0.31, 0.17] }); },

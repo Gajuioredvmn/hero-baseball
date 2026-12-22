@@ -1,5 +1,5 @@
 import sys, os
-ORDER = ['math.js','gl.js','stadium.js','post.js','pixel.js','models.js','mesh.js','toon.js','anim.js','heroes.js','fx.js','audio.js','physics.js','field.js','abilities.js','ai.js','input.js','game.js','ui.js','main.js']
+ORDER = ['math.js','gl.js','stadium.js','post.js','pixel.js','models.js','mesh.js','toon.js','crowd.js','stands.js','props.js','anim.js','heroes.js','fx.js','sounds.js','audio.js','physics.js','field.js','abilities.js','ai.js','input.js','game.js','show.js','gags.js','ui.js','main.js']
 def build(entry=None, out='dist/index.html', extra=None):
     src = ''
     for f in ORDER:

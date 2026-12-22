@@ -56,6 +56,10 @@ const UI = {
     const px = Math.round(ppm * 4.2);
     return (this.portraits[key] = toonPicture(sp, px, px, { yaw: (front ? 0.45 : 1.2) * (h.bats === 'L' && !h.delivery ? -1 : 1), tall: 1.72, cy: 0.79 }).toDataURL());
   },
+  portraitCanvas(h) { // cheering, for the big screen
+    const k = 'cv' + h.id; if (this.portraits[k]) return this.portraits[k];
+    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.fistPump(0.3); return (this.portraits[k] = toonPicture(sp, 190, 190, { yaw: 0.35, tall: 1.75, cy: 0.8 }));
+  },
   fillTeamFaces() {
     const pick = { E: ['wukong', 'susanoo', 'nezha', 'kitsune'], W: ['zeus', 'heracles', 'thor', 'athena'] };
     for (const t of ['E', 'W']) {
@@ -156,6 +160,17 @@ const UI = {
     el.querySelector('.hr1').textContent = title; el.querySelector('.hr2').textContent = sub;
     el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._hrT); this._hrT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, 2700);
+  },
+  // ---------- staged scenes, nonsense ----------
+  gag(text) { // a hand-slapped sticker across the picture
+    if (!G || (G.autoAll && !MAIN.auto)) return; const el = $('#gagTag'); el.querySelector('b').textContent = text; el.style.top = $('#hrBanner').hidden ? '' : '46%'; el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    clearTimeout(this._ggT); this._ggT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, 2300);
+  },
+  sceneStart(S) { $('#hud').classList.add('cut'); this.hideHint(); this.hidePitchUI(); this.clearBaseBtns(); const h = $('#sceneHint'); h.textContent = S.hint || ''; h.hidden = !S.hint; },
+  sceneEnd() { $('#hud').classList.remove('cut'); $('#sceneHint').hidden = true; $('#trotBar').hidden = true; },
+  trotBar(B, kind, dist, T) {
+    const el = $('#trotBar'); el.style.setProperty('--c', T.meta.color); el.style.setProperty('--d', T.meta.dark); el.querySelector('.tbN').textContent = B.hero.name; el.querySelector('.tbK').textContent = kind; el.querySelector('.tbD').textContent = `${dist} 公尺`;
+    el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   },
   toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); },
   // ---------- live commentary ticker ----------
@@ -436,7 +451,14 @@ const UI = {
   },
 
   // ---------- per frame ----------
-  frame(dt) {
+  // sing-along: the cheer song's words, lit up one by one as the stand sings them
+  lyricFrame() {
+    const el = $('#cheer'), y = G && !G.cut && !G.scene && G.phase !== 'play' ? MUSIC.lyric() : null; if (!y) { if (!el.hidden) el.hidden = true; return; }
+    let i = 0; for (let k = 0; k < y.y.l.length; k++) if (y.n >= y.y.l[k][0][0] - 1.5) i = k; const key = y.id + i;
+    if (this._lyK !== key || el.hidden) { this._lyK = key; el.hidden = false; el.innerHTML = ''; const W = y.y.l[i]; W.forEach(([q, c], k) => { const s = document.createElement('i'), call = i >= 2; s.textContent = c + (call && (k === W.length - 1 || W[k + 1][0] === W[0][0] + 8) ? '！' : ''); if (call && q === W[0][0] + 8) s.style.marginLeft = '.35em'; el.appendChild(s); }); el.classList.toggle('call', i >= 2); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
+    const L = y.y.l[i]; for (let k = 0; k < L.length; k++) { const on = y.n >= L[k][0] - 0.15; if (el.children[k].className !== (on ? 'on' : '')) el.children[k].className = on ? 'on' : ''; }
+  },
+  frame(dt) { this.lyricFrame();
     if (!G) return;
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hideHint(); }
     this.layoutAim();
@@ -449,8 +471,8 @@ const UI = {
     const showCards = ['batterUp', 'pre', 'windup', 'flight'].includes(G.phase) && !(G.introT > 0);
     $('#bcard').hidden = !showCards; $('#pcard').hidden = !showCards;
     const hud = $('#hud');
-    hud.classList.toggle('cut', !!G.cut);
-    $('#aim').style.visibility = G.cut ? 'hidden' : '';
+    hud.classList.toggle('cut', !!(G.cut || G.scene));
+    $('#aim').style.visibility = G.cut || G.scene ? 'hidden' : '';
     // commentary: each line stays ~3 s, or 1.6 s when more are waiting
     if (this.sayCur) { this.sayCur.t += dt; if (this.sayCur.t > (this.sayQ && this.sayQ.length ? 1.6 : 3.2)) this.sayNext(); }
     // dialogue typewriter

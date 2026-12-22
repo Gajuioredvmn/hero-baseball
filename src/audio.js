@@ -78,7 +78,7 @@ const SFX = {
     if (cheer) this.cheer(1.1);
   },
   hrRoar() {
-    this.cheer(2.2);
+    this.crowdRoar(2.4);
     this.nb({ type: 'bandpass', f: 900, f2: 1300, dur: 2.8, g: 0.22, q: 0.6, a: 0.25 });
   },
   mitt(v = 1) { this.nb({ type: 'lowpass', f: 600, dur: 0.07, g: 0.5 * v }); this.tone({ type: 'sine', f: 220, f2: 90, dur: 0.08, g: 0.3 * v }); },
@@ -133,124 +133,81 @@ const SFX = {
   slash() { this.nb({ type: 'highpass', f: 6000, f2: 1500, dur: 0.25, g: 0.4 }); this.tone({ type: 'sine', f: 2400, f2: 1200, dur: 0.3, g: 0.08 }); },
   tick() { for (let i = 0; i < 6; i++) this.tone({ type: 'square', f: i % 2 ? 1800 : 1400, dur: 0.03, g: 0.05, delay: i * 0.33 }); },
   click() { this.tone({ type: 'square', f: 1200, dur: 0.03, g: 0.04, lp: 3000 }); },
+  // ---------- nonsense ----------
+  seq(l) { for (const o of l) this.tone(o); },
+  gag() { this.seq([[0, 392], [0.09, 370], [0.18, 392], [0.27, 587]].map(([d, f], i) => ({ type: 'square', f, f2: i === 3 ? f * 0.82 : f, dur: i === 3 ? 0.3 : 0.08, g: 0.07, lp: 2600, delay: d }))); },
+  bonk() { this.tone({ type: 'sine', f: 920, f2: 430, dur: 0.13, g: 0.55, a: 0.001 }); this.tone({ type: 'triangle', f: 1700, f2: 900, dur: 0.05, g: 0.3, a: 0.001 }); this.tone({ type: 'sine', f: 300, f2: 170, dur: 0.16, g: 0.3, a: 0.001 }); [0.16, 0.27, 0.38].forEach((d, i) => this.tone({ type: 'sine', f: 1900 + i * 260, f2: 2300 + i * 260, dur: 0.09, g: 0.07, delay: d })); },
+  punch() { this.nb({ type: 'lowpass', f: 1500, f2: 160, dur: 0.16, g: 0.9, a: 0.001 }); this.tone({ type: 'sine', f: 190, f2: 48, dur: 0.24, g: 0.75, a: 0.001 }); this.nb({ type: 'highpass', f: 2600, dur: 0.05, g: 0.4, a: 0.001 }); },
+  slap() { this.nb({ type: 'bandpass', f: 1700, dur: 0.07, g: 0.8, q: 0.8, a: 0.001 }); this.nb({ type: 'highpass', f: 3600, dur: 0.03, g: 0.4, a: 0.001 }); },
+  brawl(sec = 2) { for (let t = 0; t < sec; t += 0.13 + Math.random() * 0.1) { const k = Math.random(); this.nb({ type: 'lowpass', f: 900 + k * 1400, f2: 150, dur: 0.12, g: 0.55, a: 0.001, delay: t }); this.tone({ type: 'sine', f: 150 + k * 120, f2: 55, dur: 0.14, g: 0.45, a: 0.001, delay: t }); if (k > 0.62) this.tone({ type: 'sine', f: 800 + k * 500, f2: 420, dur: 0.1, g: 0.25, a: 0.001, delay: t + 0.04 }); } },
+  slip() { this.tone({ type: 'sine', f: 420, f2: 1700, dur: 0.26, g: 0.22 }); this.tone({ type: 'sine', f: 1700, f2: 260, dur: 0.34, g: 0.2, delay: 0.27 }); this.thudAt(0.62); },
+  thudAt(d) { this.tone({ type: 'sine', f: 140, f2: 48, dur: 0.22, g: 0.55, delay: d }); this.nb({ type: 'lowpass', f: 500, dur: 0.16, g: 0.5, delay: d }); },
+  whistle() { this.tone({ type: 'sine', f: 1500, f2: 620, dur: 0.7, g: 0.12 }); }, whistleUp() { this.tone({ type: 'sine', f: 380, f2: 2300, dur: 1.3, g: 0.13 }); },
+  twinkle() { [2093, 2637, 3136, 4186].forEach((f, i) => this.tone({ type: 'triangle', f, dur: 0.4, g: 0.09, delay: i * 0.05 })); },
+  squawk() { [0, 0.13, 0.24].forEach(d => { this.tone({ type: 'sawtooth', f: 1300, f2: 800, dur: 0.1, g: 0.09, lp: 3400, delay: d }); }); },
+  chicken() { [0, 0.15, 0.3, 0.45].forEach((d, i) => this.tone({ type: 'sawtooth', f: i === 3 ? 700 : 560, f2: i === 3 ? 1250 : 720, dur: i === 3 ? 0.36 : 0.08, g: 0.13, lp: 2800, delay: d })); },
+  bark() { [0, 0.2].forEach(d => { this.tone({ type: 'sawtooth', f: 520, f2: 250, dur: 0.12, g: 0.24, lp: 1500, a: 0.002, delay: d }); this.nb({ type: 'bandpass', f: 1100, dur: 0.09, g: 0.3, q: 1.4, a: 0.002, delay: d }); }); },
+  moo() { [0, 0.35].forEach((d, i) => { this.tone({ type: 'sawtooth', f: 165 + i * 24, f2: 118, dur: 1.0, g: 0.2, lp: 720, a: 0.12, delay: d }); }); for (let i = 0; i < 26; i++) this.nb({ type: 'lowpass', f: 260, dur: 0.09, g: 0.32, a: 0.002, delay: 0.2 + i * 0.13 + Math.random() * 0.05 }); },
+  pop() { this.tone({ type: 'sine', f: 260, f2: 980, dur: 0.09, g: 0.4, a: 0.002 }); },
+  geyser() { this.nb({ type: 'bandpass', f: 500, f2: 3400, dur: 1.5, g: 0.55, q: 0.6, a: 0.05 }); this.tone({ type: 'sine', f: 240, f2: 1500, dur: 0.7, g: 0.12 }); },
+  splat() { this.nb({ type: 'lowpass', f: 2200, f2: 300, dur: 0.2, g: 0.85, a: 0.001 }); this.tone({ type: 'sine', f: 330, f2: 90, dur: 0.16, g: 0.4 }); [0.12, 0.19, 0.27].forEach(d => this.nb({ type: 'bandpass', f: 900, dur: 0.05, g: 0.25, delay: d })); },
+  munch() { [0, 0.17, 0.34, 0.51].forEach(d => { this.nb({ type: 'bandpass', f: 1500, f2: 600, dur: 0.09, g: 0.4, q: 1.2, delay: d }); }); this.tone({ type: 'triangle', f: 660, f2: 990, dur: 0.24, g: 0.14, delay: 0.72 }); },
+  bomb() { this.nb({ type: 'lowpass', f: 2600, f2: 60, dur: 1.0, g: 1, a: 0.001 }); this.tone({ type: 'sine', f: 120, f2: 28, dur: 0.8, g: 0.8, a: 0.001 }); },
+  alarm() { for (let i = 0; i < 16; i++) this.tone({ type: 'square', f: i % 2 ? 2300 : 1900, dur: 0.045, g: 0.08, delay: i * 0.055 }); },
+  glass() { this.nb({ type: 'highpass', f: 3000, dur: 0.5, g: 0.7, a: 0.001 }); for (let i = 0; i < 14; i++) this.tone({ type: 'triangle', f: 2400 + Math.random() * 3800, dur: 0.14, g: 0.09, delay: Math.random() * 0.7 }); this.bomb(); },
+  balloon() { this.nb({ type: 'bandpass', f: 500, dur: 0.1, g: 0.9 }); for (let i = 0; i < 30; i++) this.tone({ type: 'sawtooth', f: 210 + Math.sin(i * 1.3) * 90, dur: 0.07, g: 0.13, lp: 900, delay: 0.1 + i * 0.06 }); },
+  ufo() { for (let i = 0; i < 22; i++) this.tone({ type: 'sine', f: i % 2 ? 940 : 640, f2: i % 2 ? 640 : 940, dur: 0.09, g: 0.12, delay: i * 0.09 }); },
+  stomp() { this.tone({ type: 'sine', f: 130, f2: 34, dur: 0.4, g: 0.9, a: 0.001 }); this.nb({ type: 'lowpass', f: 900, f2: 100, dur: 0.3, g: 0.8, a: 0.001 }); },
+  hup(i = 0) { this.sample('hup', 0.9, 1 + i * 0.06); this.tone({ type: 'sine', f: 240, f2: 760, dur: 0.4, g: 0.14 }); },
+  // recorded-style crowd (built offline from a few hundred synthetic voices); falls back to filtered noise until it has loaded
+  sample(k, g = 1, rate = 1, delay = 0) { const b = MUSIC.buf(k); if (!b || !this.ctx) return false; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = g; s.connect(v); v.connect(this.master); s.start(c.currentTime + delay); return true; },
+  crowdRoar(l = 1.5) { this.sample('roar', Math.min(1.1, 0.35 + l * 0.32)); this.cheer(l); },
+  boo() { this.sample('boo', 0.95) || this.nb({ type: 'lowpass', f: 420, dur: 1.6, g: 0.4, a: 0.2 }); },
   cheer(level = 1) {
     if (!this.ctx) return;
+    if (level >= 0.95 && level < 2.1) this.sample(level > 1.35 ? 'roar' : 'ooh', 0.3 + level * 0.22);
     const c = this.ctx, t = c.currentTime, g = this.crowdGain.gain, f = this.crowdFilter.frequency;
-    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.05 + 0.18 * level, t + 0.15); g.linearRampToValueAtTime(0.05, t + 1.2 + level * 1.5);
+    g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime((this.crowdBase || 0.05) + 0.12 * level, t + 0.15); g.linearRampToValueAtTime(this.crowdBase || 0.05, t + 1.2 + level * 1.5);
     f.cancelScheduledValues(t); f.setValueAtTime(f.value, t); f.linearRampToValueAtTime(900 + level * 400, t + 0.15); f.linearRampToValueAtTime(700, t + 2);
   },
 };
 
-// ===== cheer songs: a tiny step sequencer (each team's song plays while it bats) =====
-// notation: one token per eighth note, '-' holds the previous note, '.' is a rest, '|' is ignored
-const SONGS = {
-  // 東方神將隊: pentatonic flute melody over taiko
-  E: {
-    bpm: 132, lead: 'flute', bass: 'tri', kit: 'taiko',
-    mel: 'A4 - D5 - E5 - F#5 - | A5 - - - F#5 - E5 - | D5 - E5 - F#5 - B4 - | A4 - - - - - . . | A4 - D5 - E5 - F#5 - | B5 - A5 - F#5 - A5 - | E5 - F#5 E5 D5 - B4 - | D5 - - - - - . .',
-    bass: 'D2 . D2 A2 D2 . A2 D2 | D2 . D2 A2 D2 . A2 D2 | G2 . G2 D3 G2 . D3 G2 | A2 . A2 E3 A2 . E3 A2 | D2 . D2 A2 D2 . A2 D2 | B1 . B1 F#2 B1 . F#2 B1 | G2 . G2 D3 A2 . E3 A2 | D2 . D2 A2 D2 - - .',
-    drum: 'K . r k K r k r', fill: 'K k K k K K K r',
-  },
-  // 西方神祇隊: brass march over bass drum and snare
-  W: {
-    bpm: 144, lead: 'brass', bass: 'saw', kit: 'march',
-    mel: 'G4 - C5 - E5 - G5 - | A5 - G5 - E5 - C5 - | D5 - E5 - F5 - D5 - | G5 - - - - - . . | G4 - C5 - E5 - G5 - | C6 - B5 - A5 - G5 - | F5 - A5 - G5 - B4 - | C5 - - - - - . .',
-    bass: 'C2 . G2 . C2 . G2 . | F2 . C3 . A1 . E2 . | D2 . A2 . G1 . D2 . | G1 . D2 . G1 . B1 . | C2 . G2 . C2 . G2 . | A1 . E2 . F2 . C3 . | F2 . C3 . G2 . D3 . | C2 . G2 . C2 - - .',
-    drum: 'B h S h B B S h', fill: 'B . S S S S S S',
-  },
-};
+// ===== music: real rendered tracks (src/sounds.js), decoded when first needed =====
+// tracks: title, E / W (your side at bat), def (you are in the field), clutch, hr (the lap), gag (brawl), win, lose, c_<hero> (his own cheer song)
 const MUSIC = {
-  on: false, team: null, step: 0, nextT: 0, timer: null, gain: null, clutchOn: false, vol: 0.34, want: null, parsed: {}, enabled: true,
-  midi(n) { const m = /^([A-G])([#b]?)(-?\d)$/.exec(n); if (!m) return null; return 12 * (+m[3] + 1) + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] === '#' ? 1 : m[2] === 'b' ? -1 : 0); },
-  parse(id) {
-    if (this.parsed[id]) return this.parsed[id];
-    const S = SONGS[id], tok = s => s.split(/\s+/).filter(t => t && t !== '|');
-    const notes = line => { const t = tok(line), out = []; for (let i = 0; i < t.length; i++) { const m = this.midi(t[i]); if (m === null) { out.push(null); continue; } let d = 1; while (t[i + d] === '-') d++; out.push({ m, d }); } return out; };
-    const P = { mel: notes(S.mel), bass: notes(S.bass), drum: tok(S.drum), fill: tok(S.fill) };
-    P.len = P.mel.length;
-    return (this.parsed[id] = P);
-  },
+  enabled: true, want: null, cur: null, vol: 0.44, bufs: {}, busy: {}, lru: [], gain: null, base: null, clutchOn: false, once: null,
   ensure() {
     if (!SFX.ctx) return false;
-    if (!this.gain) { this.gain = SFX.ctx.createGain(); this.gain.gain.value = 0.0001; this.gain.connect(SFX.master); }
+    if (!this.gain) { this.gain = SFX.ctx.createGain(); this.gain.gain.value = this.vol; this.gain.connect(SFX.master); for (const k of ['roar', 'ooh', 'aww', 'boo', 'hup']) this.load(k); this.load('murmur').then(b => this.ambience(b)); }
     return true;
   },
-  unlock() { if (this.want && !this.on) this.play(this.want); },
-  play(team) {
-    this.want = team;
+  ambience(b) { if (!b || this.amb) return; const c = SFX.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + SND_LEN.murmur; g.gain.value = 0.34; s.connect(g); g.connect(SFX.master); s.start(0, 0.12); this.amb = g; if (SFX.crowdGain) SFX.crowdBase = 0.02; },
+  buf(k) { if (this.bufs[k]) return this.bufs[k]; if (SFX.ctx) this.load(k); return null; },
+  load(k) {
+    if (this.bufs[k]) return Promise.resolve(this.bufs[k]); if (this.busy[k]) return this.busy[k]; if (!SFX.ctx || typeof SND === 'undefined' || !SND[k]) return Promise.resolve(null);
+    const bin = atob(SND[k]), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i);
+    return (this.busy[k] = new Promise(res => { const done = b => { delete this.busy[k]; if (b) { this.bufs[k] = b; if (SND_LEN[k] > 8 && k !== 'murmur') { this.lru.push(k); while (this.lru.length > 9) { const o = this.lru.shift(); if (this.cur && this.cur.id === o) this.lru.push(o); else delete this.bufs[o]; } } } res(b); }; try { const p = SFX.ctx.decodeAudioData(a.buffer, done, () => done(null)); if (p && p.catch) p.catch(() => { }); } catch (e) { done(null); } }));
+  },
+  unlock() { if (this.want && !this.cur) { const w = this.want; this.want = null; this.play(w, this.once); } },
+  // o: { then: track to fall into after one time through }
+  play(id, o) {
+    if (this.clutchOn && (id.startsWith('c_') || id === 'E' || id === 'W' || id === 'def')) { this.base = id; id = 'clutch'; o = null; }
+    if (this.want === id && this.cur && this.cur.id === id) return; this.want = id; this.once = o || null;
     if (!this.enabled || !this.ensure()) return;
-    if (this.on && this.team === team) return;
-    const c = SFX.ctx, t = c.currentTime;
-    this.team = team; this.song = this.parse(team); this.step = 0; this.nextT = t + 0.35; this.on = true;
-    const g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(Math.max(0.0001, g.value), t); g.linearRampToValueAtTime(this.vol, t + 0.8);
-    if (!this.timer) this.timer = setInterval(() => this.tick(), 40);
+    this.load(id).then(b => {
+      if (this.want !== id || !b || !this.enabled || (this.cur && this.cur.id === id)) return; const c = SFX.ctx, t = c.currentTime; this.cutOff(0.22); const s = c.createBufferSource(), g = c.createGain(), L = SND_LEN[id];
+      s.buffer = b; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(id.startsWith('c_') ? 1.3 : 1, t + 0.05); s.connect(g); g.connect(this.gain);
+      if (!(o && o.then)) { s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + L; } else { const n = o.then; s.onended = () => { if (this.cur && this.cur.s === s) this.play(n); }; }
+      s.start(t + 0.03, 0.12); if (o && o.then) s.stop(t + 0.03 + L); this.cur = { id, s, g, t0: t + 0.03, L };
+    });
   },
-  setEnabled(on) {
-    this.enabled = on;
-    try { localStorage.setItem('hb_music', on ? '1' : '0'); } catch (e) { }
-    if (on) { if (this.want) { const w = this.want; this.want = null; this.play(w); } }
-    else { const w = this.want; this.stop(); this.want = w; }
-  },
-  stop() {
-    this.want = null; this.on = false; this.clutchOn = false;
-    if (this.gain && SFX.ctx) { const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0.0001, t + 0.5); }
-    clearInterval(this.timer); this.timer = null;
-  },
-  clutch(on) { this.clutchOn = !!on; },
-  pause(p) { if (!this.gain || !SFX.ctx) return; const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(p ? 0.0001 : this.vol, t + 0.25); },
-  duck(sec = 2) { if (!this.gain || !SFX.ctx || !this.on) return; const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(this.vol * 0.2, t + 0.15); g.setValueAtTime(this.vol * 0.2, t + sec); g.linearRampToValueAtTime(this.vol, t + sec + 1); },
-  tick() {
-    if (!this.on || !SFX.ctx || SFX.ctx.state !== 'running') return;
-    const c = SFX.ctx, S = this.song, st = 60 / (SONGS[this.team].bpm * (this.clutchOn ? 1.12 : 1)) / 2;
-    if (this.nextT < c.currentTime - 0.3) this.nextT = c.currentTime + 0.05; // tab was asleep
-    while (this.nextT < c.currentTime + 0.18) { this.playStep(this.step, this.nextT, st); this.step = (this.step + 1) % S.len; this.nextT += st; }
-  },
-  playStep(i, t, st) {
-    const S = this.song, def = SONGS[this.team], up = this.clutchOn ? 2 : 0, bar = Math.floor(i / 8), k = i % 8;
-    const n = S.mel[i]; if (n) this.lead(def.lead, n.m + up, t, n.d * st);
-    const b = S.bass[i]; if (b) this.bassNote(def.bass, b.m + up, t, Math.min(b.d, 2) * st);
-    const d = (bar % 8 === 7 ? S.fill : S.drum)[k]; if (d && d !== '.') this.drum(d, t);
-    if (i === 0) this.drum(def.kit === 'taiko' ? 'G' : 'C', t);
-    if (this.clutchOn) { if (k % 2 === 0) this.drum('X', t); if (def.kit === 'march') this.drum('h', t + st / 2); else this.drum('r', t + st / 2); }
-  },
-  hz: m => 440 * Math.pow(2, (m - 69) / 12),
-  env(g, t, a, peak, dur, rel = 0.06) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + a); g.gain.setValueAtTime(peak, t + Math.max(a, dur - rel)); g.gain.exponentialRampToValueAtTime(0.0001, t + dur + rel); },
-  lead(kind, m, t, dur) {
-    const c = SFX.ctx, f = this.hz(m), g = c.createGain(), d = Math.max(0.08, dur * 0.92);
-    if (kind === 'flute') {
-      const o = c.createOscillator(); o.type = 'triangle'; o.frequency.setValueAtTime(f, t);
-      const lfo = c.createOscillator(), lg = c.createGain(); lfo.frequency.value = 5.5; lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(f * 0.006, t + Math.min(0.25, d)); lfo.connect(lg); lg.connect(o.frequency);
-      const o2 = c.createOscillator(); o2.type = 'sine'; o2.frequency.setValueAtTime(f * 2, t); const g2 = c.createGain(); g2.gain.value = 0.18; o2.connect(g2); g2.connect(g);
-      o.connect(g); this.env(g, t, 0.03, 0.2, d); g.connect(this.gain);
-      for (const x of [o, o2, lfo]) { x.start(t); x.stop(t + d + 0.1); }
-      SFX.nb({ type: 'bandpass', f: 2400, dur: 0.06, g: 0.025, q: 1.5, delay: Math.max(0, t - c.currentTime) });
-    } else { // brass: two detuned saws through an opening filter
-      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 2; lp.frequency.setValueAtTime(700, t); lp.frequency.exponentialRampToValueAtTime(2800, t + 0.05); lp.frequency.exponentialRampToValueAtTime(1600, t + 0.25);
-      for (const det of [-7, 7]) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o.detune.value = det; o.connect(lp); o.start(t); o.stop(t + d + 0.1); }
-      lp.connect(g); this.env(g, t, 0.025, 0.11, d); g.connect(this.gain);
-    }
-  },
-  bassNote(kind, m, t, dur) {
-    const c = SFX.ctx, o = c.createOscillator(), g = c.createGain(), lp = c.createBiquadFilter();
-    o.type = kind === 'saw' ? 'sawtooth' : 'triangle'; o.frequency.setValueAtTime(this.hz(m), t);
-    lp.type = 'lowpass'; lp.frequency.value = kind === 'saw' ? 520 : 900;
-    o.connect(lp); lp.connect(g); this.env(g, t, 0.01, kind === 'saw' ? 0.2 : 0.3, Math.max(0.08, dur * 0.8), 0.05); g.connect(this.gain);
-    o.start(t); o.stop(t + dur + 0.1);
-  },
-  drum(k, t) {
-    const c = SFX.ctx, out = this.gain;
-    const thump = (f0, f1, dur, gain) => { const o = c.createOscillator(), g = c.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + 0.02); };
-    const noise = (type, f, dur, gain, q = 1) => { const s = c.createBufferSource(); s.buffer = SFX.noise; const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = q; const g = c.createGain(); g.gain.setValueAtTime(gain, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(fl); fl.connect(g); g.connect(out); s.start(t, Math.random() * 1.5); s.stop(t + dur + 0.02); };
-    switch (k) {
-      case 'K': thump(105, 46, 0.4, 0.9); noise('lowpass', 380, 0.12, 0.35); break;       // big taiko
-      case 'k': thump(190, 110, 0.16, 0.5); break;                                         // small taiko
-      case 'r': noise('highpass', 3200, 0.03, 0.22); thump(1700, 1500, 0.02, 0.08); break; // rim
-      case 'G': thump(82, 70, 1.6, 0.25); noise('bandpass', 420, 1.0, 0.08, 6); break;     // gong at the top of the loop
-      case 'B': thump(120, 44, 0.28, 0.9); break;                                          // bass drum
-      case 'S': noise('bandpass', 1900, 0.13, 0.5, 0.8); thump(200, 160, 0.07, 0.25); break; // snare
-      case 'h': noise('highpass', 7600, 0.035, 0.16); break;                               // hi-hat
-      case 'C': noise('highpass', 5200, 0.9, 0.12); break;                                 // crash
-      case 'X': for (let j = 0; j < 3; j++) { const s = c.createBufferSource(); s.buffer = SFX.noise; const fl = c.createBiquadFilter(); fl.type = 'bandpass'; fl.frequency.value = 1300 + j * 300; const g = c.createGain(); const tj = t + j * 0.012; g.gain.setValueAtTime(0.28, tj); g.gain.exponentialRampToValueAtTime(0.0001, tj + 0.07); s.connect(fl); fl.connect(g); g.connect(out); s.start(tj, Math.random()); s.stop(tj + 0.09); } break; // crowd clap
-    }
-  },
+  cutOff(sec) { const k = this.cur; if (!k) return; this.cur = null; const t = SFX.ctx.currentTime; try { k.s.onended = null; k.g.gain.cancelScheduledValues(t); k.g.gain.setValueAtTime(k.g.gain.value, t); k.g.gain.linearRampToValueAtTime(0.0001, t + sec); k.s.stop(t + sec + 0.05); } catch (e) { } },
+  stop() { this.want = null; this.clutchOn = false; this.base = null; if (SFX.ctx) this.cutOff(0.5); },
+  setEnabled(on) { this.enabled = on; try { localStorage.setItem('hb_music', on ? '1' : '0'); } catch (e) { } if (on) { const w = this.want; this.want = null; if (w) this.play(w); } else if (SFX.ctx) this.cutOff(0.2); },
+  clutch(on) { on = !!on; if (on === this.clutchOn) return; if (on) { this.base = this.want; this.clutchOn = true; if (this.base) this.play('clutch'); } else { this.clutchOn = false; if (this.want === 'clutch' && this.base) this.play(this.base); } },
+  ramp(v, sec) { if (!this.gain || !SFX.ctx) return; const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + sec); },
+  pause(p) { this.ramp(p ? 0.0001 : this.vol, 0.25); if (this.amb) { const t = SFX.ctx.currentTime; this.amb.gain.cancelScheduledValues(t); this.amb.gain.linearRampToValueAtTime(p ? 0.0001 : 0.34, t + 0.25); } },
+  duck(sec = 2) { if (!this.gain || !SFX.ctx) return; const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(this.vol * 0.35, t + 0.12); g.setValueAtTime(this.vol * 0.35, t + sec); g.linearRampToValueAtTime(this.vol, t + sec + 0.8); },
+  // where the song is right now, in eighth notes (for the sing-along words); null when no cheer song is playing
+  lyric() { const k = this.cur; if (!k || !k.id.startsWith('c_') || !SFX.ctx) return null; const y = LYRICS[k.id.slice(2)], t = SFX.ctx.currentTime - k.t0; if (!y || t < 0) return null; return { y, id: k.id, n: (t % k.L) / y.st }; },
 };

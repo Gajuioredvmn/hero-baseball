@@ -9,7 +9,7 @@
 ## 操作
 
 - **打擊**：球進本壘板那一刻按下螢幕。打中時畫面變慢、出現力氣條；手指按住往左右滑決定打向左外野或右外野，往上滑打高飛球、往下滑打滾地球，放開手指那一刻決定力氣。
-- **投球**：先選球種，再從螢幕下方往上畫出球路，放開手指的位置就是進壘點。球會照畫的形狀跑，能彎多少看球種和投手的變化能力；球速看投手能力和球種。
+- **投球**：先選球種，再從螢幕下方往上畫出球路，放開手指的位置就是進壘點；也可以直接按住球種往上畫，一筆完成。球會照畫的形狀跑，能彎多少看球種和投手的變化能力；球速看投手能力和球種。
 - **必殺技**：必殺槽集滿後點「必殺」，照著符號畫一筆就能發動。
 - **守備**：野手會自己追球；接到球時點畫面上的壘包決定傳哪一壘。
 - **跑壘**：點「衝！」或「退回」指揮跑者；投手出手前點右下角小鑽石上的壘包可以盜壘。
@@ -25,7 +25,9 @@ cp dist/index.html index.html                   # 根目錄的 index.html 就是
 - `src/*.js` 依 `build.py` 裡的 `ORDER` 串接成一個 IIFE；`src/head.html`、`src/body.html`、`src/style.css` 是頁面骨架與樣式。
 - 自製 WebGL2 繪圖（卡通描邊的 3D 角色與球場；角色與武器模型以 Meshy 製作），不依賴外部函式庫；音效是 Web Audio 即時合成。
 - `src/crowd.js`、`src/stands.js` 是觀眾、看台與場外景色；`src/show.js` 是繞場等演出；`src/gags.js` 是球場怪事；`src/props.js` 是道具。
+- `src/speed.js` 是球本身和速度感（拉長的球、彗星尾、集中線、追球鏡頭）；`src/emotes.js` 是頭上的漫畫符號、眼淚和三種終場小劇場；`src/mesh.js` 裡的 `clearWeapon` 讓武器不穿過身體。
+- `src/fonts.css` 是由 `tools_font/subset.py` 從 Potta One 與 Chiron GoRound TC（皆為 SIL OFL 授權）取出遊戲用到的字；改了畫面文字後要重跑一次。
 - `tools_audio/` 是配樂、應援曲與觀眾聲的作曲和合成程式（Python：numpy、scipy、pyworld、pypinyin、espeakng-loader，外加 ffmpeg）：依序執行 `music.py`、`cheers.py 0 1`、`crowd.py`、`pack.py`，產生 `src/sounds.js`。
 - `test/` 是開發用的測試腳本：Playwright 截圖、模擬玩家操作的機器人、無頭的電腦對打模擬（檢查平衡）。
 
-純原創美術與音效，沒有使用受版權保護的素材。
+純原創美術與音效；字型採 SIL Open Font License。

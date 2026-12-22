@@ -1,8 +1,8 @@
 // headless fast simulation of full CPU games for logic/balance testing
 const canvas = document.getElementById('gl');
 canvas.width = 64; canvas.height = 64; R.W = R.H = 64; R.cssW = 390; R.cssH = 780;
-glInit(canvas); glPrograms(); postPrograms(); glParticlesInit(); glRibbonInit(); buildStadium();
-FX.init(); UI.init();
+glInit(canvas); glPrograms(); postPrograms(); toonPrograms(); glParticlesInit(); glRibbonInit(); buildStadium();
+FX.init(); SPD.init(); UI.init();
 ballEvent = (b, ev) => { if (b === FLD.ball && ev === 'hr') tryRobHR(b); };
 const q = new URLSearchParams(location.search);
 const games = +q.get('games') || 3, inn = +q.get('inn') || 9;
@@ -15,7 +15,7 @@ const stats = { games: 0, runs: [0, 0], hits: 0, hr: 0, k: 0, bb: 0, outs: {}, k
 const origFlash = UI.flashCall.bind(UI);
 stats.byHero = {};
 UI.flashCall = (t, c) => { stats.labels[t] = (stats.labels[t] || 0) + 1; const B = G && G.batter; if (B) { const h = stats.byHero[B.hero.name] = stats.byHero[B.hero.name] || {}; h[t] = (h[t] || 0) + 1; } };
-UI.banner = () => {}; UI.gag = () => {}; UI.sceneStart = () => {}; UI.sceneEnd = () => {}; UI.toast = () => {}; UI.specialBanner = () => { stats.specials++; };
+UI.portrait = UI.face = UI.sticker = () => ''; UI.gameOver = UI.pauseFace = UI.fillTeamFaces = () => {}; UI.banner = () => {}; UI.gag = () => {}; UI.sceneStart = () => {}; UI.sceneEnd = () => {}; UI.toast = () => {}; UI.specialBanner = () => { stats.specials++; };
 FX.text3d = () => {}; FX.dmgNum = () => {}; FX.impact = () => {}; FX.mittPop = () => {}; FX.homeRun = () => {}; FX.sfxWord = () => {}; FX.shockDom = () => {};
 const origOut = GAME_API.addOut;
 let maxPlayT = 0;

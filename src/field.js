@@ -403,7 +403,7 @@ function attemptCatch(f, b, dove) {
     b.vel = [b.vel[0] * -0.25 + gauss() * 2, Math.abs(b.vel[1]) * 0.3 + 1, b.vel[2] * -0.25 + gauss() * 2];
     if (b.state === 'fly') b.landed = true;
     b.state = 'loose'; b.error = true;
-    FX.text3d(b.pos, '失誤!', '#ffd25a');
+    FX.text3d(b.pos, '失誤!', '#ffd25a'); EMO.show(f, 'sweat', 1.6); EMO.show(G.fld.pos.P, 'vein', 1.6, 0.4);
     UI.say(`失誤！${f.hero.name}沒接好，球彈開了！`, 1);
     if (sp > 22) { damage(f, Math.round(sp * 0.5), 'ball', b.pos); }
     FLD.predT = 0; assignDefense(false);
@@ -425,6 +425,7 @@ function secureCatch(f, b, how) {
     SFX.mitt(); if (!how) FX.text3d(b.pos, '接殺!', '#ffffff');
   } else SFX.mitt(0.6);
   if (how) { // highlight-reel play
+    EMO.show(f, 'spark', 1.5, 0.1);
     FX.text3d(vadd(f.pos, [0, 2.6 + f.lift, 0]), how === 'rob' ? '沒收全壘打!!' : '美技!', '#ffe07a', true);
     SFX.cheer(how === 'rob' ? 2.2 : 1.4); ST.cheerTarget = 1;
     if (G && !G.autoAll) { G.slowT = Math.max(G.slowT || 0, how === 'rob' ? 1.3 : 0.9); FX.hitstop = Math.max(FX.hitstop, 0.08); FX.shake = Math.max(FX.shake, 0.3); }

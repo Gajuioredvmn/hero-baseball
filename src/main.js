@@ -5,6 +5,11 @@ const MAIN = {
   boot() {
     const canvas = document.getElementById('gl');
     if (!glInit(canvas)) { document.getElementById('nogl').hidden = false; document.getElementById('loading').hidden = true; return; }
+    // the flags, boards and signs are painted with the game's own lettering: wait for it (a moment, and never for long)
+    const F = document.fonts; let ready = 0; const go = () => { if (!ready++) this.boot1(canvas); };
+    if (F && F.load) { Promise.all(['HB Pop', 'HB Round'].map(n => F.load(`40px "${n}"`, '英'))).then(go, go); setTimeout(go, 3000); } else go();
+  },
+  boot1(canvas) {
     glPrograms(); postPrograms(); toonPrograms(); glParticlesInit(); glRibbonInit();
     buildStadium();
     this.resize();
@@ -14,8 +19,7 @@ const MAIN = {
     meshLoadAll().then(() => this.boot2());
   },
   boot2() {
-    FX.init(); INPUT.init(); UI.init();
-    this.makeBallTex();
+    FX.init(); SPD.init(); INPUT.init(); UI.init();
     ballEvent = (b, ev) => this.onBallEvent(b, ev);
     this.setupDemo();
     document.getElementById('loading').hidden = true;
@@ -26,7 +30,7 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, tryRobHR, fielderList, animatePlayer };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -39,25 +43,28 @@ const MAIN = {
     R.W = W; R.H = H; R.cssW = innerWidth; R.cssH = innerHeight; R.dpr = W / innerWidth;
     postResize();
   },
-  makeBallTex() { // a round white ball with red stitches and an ink rim
-    const c = mkCanvas(64, 64), g = c.getContext('2d');
-    g.fillStyle = '#241420'; g.beginPath(); g.arc(32, 32, 31, 0, TAU); g.fill();
-    g.fillStyle = '#c9c2d6'; g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.fill();
-    g.save(); g.beginPath(); g.arc(32, 32, 26, 0, TAU); g.clip(); g.fillStyle = '#ffffff'; g.beginPath(); g.arc(27, 27, 27, 0, TAU); g.fill();
-    g.strokeStyle = '#e0342c'; g.lineWidth = 3.4; for (const x of [2, 62]) { g.beginPath(); g.arc(x, 32, 19, 0, TAU); g.stroke(); } g.restore();
-    this.ballTex = glTexture(c, 0, 0, { linear: true, mips: true });
-  },
-  setupDemo() {
-    const ids = ['wukong', 'zeus', 'thor', 'nezha', 'kitsune', 'heracles', 'tengu', 'medusa'];
-    this.demo = ids.map((id, i) => {
-      const p = new Player(HERO[id], HERO[id].team === 'E' ? 0 : 1);
-      const a = i / ids.length * TAU;
-      p.pos = [Math.sin(a) * 2.6, 0, -10.5 + Math.cos(a) * 2.6];
-      p.yaw = Math.atan2(p.pos[0], p.pos[2] + 10.5);
-      p.setAnim(HERO[id].delivery ? 'pstand' : 'bat');
-      p.sprite.visible = true;
-      return p;
+  // the cover shoot: a star and two others pose for the reader, a new issue every nine seconds
+  setupDemo() { this.issues = []; this.issue('wukong'); },
+  issue(id) {
+    const any = a => a[Math.floor(Math.random() * a.length)], star = id ? HERO[id] : any(HEROES.filter(h => !this.issues.includes(h.id))), foe = any(HEROES.filter(h => h.team !== star.team && !h.delivery)), pal = any(HEROES.filter(h => h !== star && h !== foe && !h.delivery));
+    this.issues.push(star.id); if (this.issues.length > 15) this.issues.shift();
+    this.coverT = 0; this.coverSide = Math.random() < 0.5 ? 1 : -1;
+    this.demo = [star, foe, pal].map((h, i) => {
+      const p = new Player(h, h.team === 'E' ? 0 : 1), left = h.delivery ? h.throws === 'L' : h.bats === 'L', s = i === 1 ? this.coverSide : -this.coverSide;
+      p.pos = i ? [s * 0.95, 0, -12.1] : [0, 0, -10.5]; p.yaw = (h.delivery ? 0.35 : 0.5) * (left ? -1 : 1) - (i ? s * 0.18 : 0);
+      p.rest = h.delivery ? 'pstand' : 'bat'; p.cue = [2.6, 4.9, 6.3][i]; p.setAnim(p.rest); p.sprite.visible = true; return p;
     });
+    UI.freshCover(star.id);
+  },
+  coverTick(dt) {
+    this.coverT += dt; if (this.coverT > 9 && !document.getElementById('scrTitle').hidden) { this.issue(); return; }
+    this.swinger = null;
+    for (const p of this.demo) {
+      const D = !!p.hero.delivery, dur = D ? 1.2 : 0.46, t = this.coverT - p.cue, k = t >= 0 && t < dur + 0.75 ? (D ? 'pitch' : 'swing') : p.rest;
+      if (p.anim.k !== k) { p.from = p.sprite.pose; p.setAnim(k, { dur, hide: D }); if (k === 'swing') this.swinger = p; }
+      if (k === 'swing') this.swinger = p;
+      animatePlayerDemo(p, dt);
+    }
   },
   startGame(opts) {
     this.paused = false;
@@ -81,7 +88,7 @@ const MAIN = {
     document.getElementById('hud').hidden = true;
     UI.clearBaseBtns(); UI.closePad();
     for (const t of FX.texts) t.el.remove(); FX.texts = [];
-    for (const p of this.demo) p.sprite.visible = true;
+    this.issue();
     UI.show('scrTitle');
   },
   onBallEvent(b, ev) {
@@ -97,9 +104,9 @@ const MAIN = {
     const asp = R.cssW / R.cssH;
     const vfovFor = (hfov, vmin, vmax) => clamp(2 * Math.atan(Math.tan(hfov * DEG / 2) / asp) / DEG, vmin, vmax);
     if (!G) { // title orbit
-      this.titleT += 1 / 60;
-      const a = this.titleT * 0.08;
-      return { eye: [Math.sin(a) * 8.5, 2.3 + Math.sin(this.titleT * 0.13) * 0.4, -10.5 + Math.cos(a) * 8.5], tgt: [0, 1.25, -10.5], fov: vfovFor(44, 32, 50), focus: [8.5, 4], snap: 1 };
+      const u = clamp(this.coverT / 9, 0, 1), e = 1 - (1 - u) * (1 - u), wide = asp > 1.1, D = lerp(4.9, 4.25, e), fov = wide ? 34 : 46, sc = this.demo[0].hero.look.scale || 1;
+      const h = Math.tan(fov * DEG / 2) * D, x = Math.sin(u * 2.2 - 0.9) * 0.35 * this.coverSide, ty = 0.72 * Math.max(0.8, sc) + h * (wide ? 0.02 : 0.2); // the star stands under the title, or beside it on a wide screen
+      return { eye: [x - (wide ? h * asp * 0.16 : 0), 1.15, -10.5 + D], tgt: [-(wide ? h * asp * 0.16 : 0), ty, -10.5], fov, focus: [D, 1.8], hard: true };
     }
     const mode = this.viewMode();
     const B = G.batter;
@@ -137,6 +144,7 @@ const MAIN = {
       const tgt = vlerp([bp[0] * 0.5, 1.6, -6], b.pos, 0.8);
       return { eye, tgt, fov: vfovFor(60, 46, 70), focus: [Math.min(60, vdist(eye, b.pos)), 40], snap: 14 };
     }
+    if (mode === 'chase') return SPD.chaseCam(vfovFor);
     if (mode === 'bat') {
       // low, close view from behind the plate on the batter's side: the batter is big and his stance reads in profile
       const side = B && B.hero.bats === 'L' ? -1 : 1; // RHB stands at -x
@@ -174,16 +182,17 @@ const MAIN = {
     if (G.cut) return 'cut' + G.cut.i; // every shot of a cut is its own camera (snaps)
     if (G.scene) return 'scene' + G.scene.name + (G.scene.key ? G.scene.key() : G.scene.shot || 0);
     if (G.introT > 0 && G.phase === 'batterUp' && G.batter) return 'intro';
-    if (G.gagCam && G.phase === 'play') return 'gag' + G.gagCam.id;
+    if (G.gagCam && (G.phase === 'play' || G.gagCam.res)) return 'gag' + G.gagCam.id;
     if (G.launchCam > 0 && G.phase === 'play') return 'launch';
     if (G.camHold > 0 && G.camPrev && G.phase === 'play') return G.camPrev;
+    if (G.chase && G.phase === 'play') return 'chase';
     return G.camMode;
   },
   updateCam(dt) {
     const d = this.desiredCam();
     const c = this.cam;
     const vm = this.viewMode();
-    const rate = d.snap && this.lastMode !== vm ? 1 : 1 - Math.exp(-dt * (d.snap ? 9 : vm === 'field' && this.lastMode === 'launch' ? 2.2 : 3.2));
+    const rate = d.hard || (d.snap || (this.lastMode === 'pitch' && vm === 'field')) && this.lastMode !== vm ? 1 : 1 - Math.exp(-dt * (d.snap ? 9 : vm === 'field' && this.lastMode === 'launch' ? 2.2 : 3.2));
     if (vm !== this.lastMode) this.prevMode = this.lastMode;
     this.lastMode = vm;
     c.eye = vlerp(c.eye, d.eye, rate); c.tgt = vlerp(c.tgt, d.tgt, rate); c.fov = lerp(c.fov, d.fov, rate);
@@ -191,7 +200,7 @@ const MAIN = {
     let eye = c.eye;
     if (FX.shake > 0) { const s = FX.shake * 0.15; eye = vadd(eye, vadd(vscale(R.camRight, gauss() * s), vscale(R.camUp, gauss() * s))); }
     this.aimZoom = lerp(this.aimZoom || 1, G && G.phase === 'aim' ? 0.84 : 1, 1 - Math.exp(-dt * 12));
-    glSetCamera(eye, c.tgt, c.fov * (1 - 0.09 * FX.punch) * this.aimZoom * DEG, R.cssW / R.cssH);
+    glSetCamera(eye, c.tgt, (c.fov * (1 - 0.09 * FX.punch) * this.aimZoom + SPD.fov) * DEG, R.cssW / R.cssH);
   },
 
   // ---------------- loop ----------------
@@ -213,7 +222,7 @@ const MAIN = {
     if (G && !this.paused) {
       const steps = this.auto ? Math.max(1, Math.round(this.speed)) : 1;
       for (let i = 0; i < steps; i++) { G.update(this.auto ? 1 / 30 : dt); if (G && G.phase === 'play') ABIL.update(this.auto ? 1 / 30 : dt * G.timeScale * G.slowmo); }
-    } else if (!G) for (const p of this.demo) animatePlayerDemo(p, dt);
+    } else if (!G) this.coverTick(dt);
     ST.cheer = lerp(ST.cheer, ST.cheerTarget, 1 - Math.exp(-dt * 3)); ST.cheerTarget = Math.max(0, ST.cheerTarget - dt * 0.25);
     this.tick(dt);
     FX.update(dt);
@@ -231,7 +240,7 @@ const MAIN = {
     const out = [];
     if (G) {
       // batting view = the catcher's eyes: leave the catcher and umpire out so nobody stands beside the batter
-      const batCam = this.viewMode() === 'bat', C = G.fld && G.fld.pos.C;
+      const vm = this.viewMode(), batCam = vm === 'bat' || vm === 'intro' || (vm === 'chase' && (G.chase.up || R.camPos[2] > -2)), C = G.fld && G.fld.pos.C;
       for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !(batCam && p === C)) out.push(p); }
       if (G.ump && !batCam) out.push(G.ump);
     }
@@ -293,39 +302,28 @@ const MAIN = {
     toonBegin(POST.main.w, POST.main.h);
     for (const p of players) { p.sprite.gray = p.petrify > 0 ? 1 : 0; toonDraw(p.sprite, E, POST.main.h); }
     SHOW.draw(POST.main.h);
-    beginSprites();
-    // ball
     if (ballVisible && !(G.phase === 'flight' && G.pitch && G.pitch.junk)) this.drawBall();
     FX.zoneFrame = batView && ['pre', 'windup', 'flight'].includes(G.phase) ? (G.batter && G.batter.hero.passive.id === 'tinyZone' ? 0.6 : 1) : 0;
     FX.draw();
     postEnd();
   },
   drawBall() {
-    const gl = R.gl, pr = PROG.sprite, b = FLD.ball;
-    gl.useProgram(pr.p);
-    gl.bindTexture(gl.TEXTURE_2D, this.ballTex);
-    const draw = (pos, sz, tint) => {
-      gl.uniform3f(pr.u.uPos, pos[0], pos[1], pos[2]); gl.uniform2f(pr.u.uSize, sz, sz); gl.uniform2f(pr.u.uAnchor, 0.5, 0.5);
-      gl.uniform4f(pr.u.uUVRect, 0, 0, 1, 1); gl.uniform4fv(pr.u.uTint, tint || [1, 1, 1, 1]); gl.uniform3f(pr.u.uFlash, 0.15, 0.15, 0.15); gl.uniform3f(pr.u.uEnv, 1, 1, 1); gl.uniform1f(pr.u.uDither, 0);
-      gl.bindVertexArray(R.quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    };
-    const dist = vdist(R.camPos, b.pos);
-    const sz = clamp(0.2 * (dist / 12), 0.2, this.visMode === 'field' ? 1.15 : 0.6) * (b.size || 1);
-    const p = G.pitch;
+    const b = FLD.ball, p = G.pitch, H = POST.main.h;
+    if (b.state === 'held' && (this.visMode === 'bat' || this.visMode === 'chase' || (b.holder && b.holder.sprite && !b.holder.sprite.visible))) return; // in a mitt nobody can see
     if (G.phase === 'flight' && p && p.clones) { // clone pitch: the pack looks identical (true sight dims the fakes)
-      for (const c of p.clones) if (p.t / c.T <= 1.02) draw(clonePos(p, c, p.t), sz, p.trueSight ? [1, 1, 1, 0.3] : null);
-      draw(b.pos, sz, p.trueSight ? [0.6, 1, 0.6, 1] : null);
+      for (const c of p.clones) if (p.t / c.T <= 1.02) SPD.drawBall(clonePos(p, c, p.t), H, p.trueSight ? [0.42, 0.42, 0.5] : null);
+      SPD.drawBall(b.pos, H, p.trueSight ? [0.6, 1, 0.6] : null);
     }
-    else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) draw(b.pos, sz);
+    else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) SPD.drawBall(b.pos, H);
     const ph = FLD.phantomBall;
-    if (ph && !ph.dead) draw(ph.pos, sz);
+    if (ph && !ph.dead) SPD.drawBall(ph.pos, H);
   },
 };
 function animatePlayerDemo(p, dt) {
   p.anim.t += dt; p.animT += dt;
-  p.sprite.pos = p.pos; p.sprite.yaw = p.yaw; p.sprite.scale = p.hero.look.scale || 1;
-  const f = Math.floor(p.anim.t * ANIM_FPS);
-  const key = p.anim.k + ':' + f;
-  if (key !== p.poseKeyRaw) { p.poseKeyRaw = key; p.sprite.look._t = p.animT; p.sprite.pose = playerPose(p, p.animT); p.sprite.poseKey = key; }
+  const sp = p.sprite; sp.pos = p.pos; sp.yaw = p.yaw; sp.scale = p.hero.look.scale || 1; sp.sq = p.anim.k === 'swing' && !p.hero.archer ? swingSq(clamp(p.anim.t / p.anim.dur, 0, 1)) : [1, 1];
+  sp.look._t = p.animT; let P = playerPose(p, p.anim.k === 'pitch' ? p.anim.t : p.animT);
+  if (p.from && p.anim.t < 0.22) P = lerpPose(p.from, P, smooth(p.anim.t / 0.22)); else p.from = null; // no jump between one pose and the next
+  sp.pose = P; sp.poseKey = p.anim.k + ':' + Math.floor(p.animT * 60);
 }
 if (!window.__noBoot) window.addEventListener('load', () => MAIN.boot());

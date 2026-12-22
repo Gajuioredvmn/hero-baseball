@@ -151,11 +151,11 @@ const WPN3D = {
   club: { lo: -0.12, hi: 0.88, w: 0.85 }, hammer: { lo: -0.14, hi: 0.72, w: 0.78 }, spear: { lo: -0.3, hi: 1.02, w: 0.6 },
 };
 // rigid frame (3 rows of a 3x4 matrix) for a weapon with its shaft along dir; lead = the side that meets the ball
-function weaponMatrix(g, dir, W, mir, lenK) {
+function weaponMatrix(g, dir, W, mir, lenK, slide = 0) {
   const U = vnorm(dir), m = mir ? -1 : 1;
   let T = [-U[2] * m - 0.6 * m * Math.abs(U[1]), 0, U[0] * m]; T = vsub(T, vscale(U, vdot(T, U))); T = vlen(T) < 1e-3 ? [-m, 0, 0] : vnorm(T);
   const X = vcross(T, U), ax = W.edge ? T : X, az = W.edge ? X : T, len = (W.hi - W.lo) * lenK, wd = (W.hi - W.lo) * W.w * (1 + (lenK - 1) * 0.4);
-  const o = vmad(g, U, W.lo * (1 + (lenK - 1) * 0.3));
+  const o = vmad(g, U, W.lo * (1 + (lenK - 1) * 0.3) + slide);
   return [0, 1, 2].map(k => [ax[k] * wd, U[k] * len, az[k] * wd, o[k]]);
 }
 
@@ -188,20 +188,23 @@ function toonDraw(sp, env, H, opt = {}) {
   gl.uniform3f(u.uOrg, sp.pos[0], y, sp.pos[2]); gl.uniform3f(u.uRot, Math.cos(sp.yaw), Math.sin(sp.yaw), s); gl.uniform2f(u.uSq, sp.sq[0], sp.sq[1]);
   gl.uniform3fv(u.uEnv, env); gl.uniform3f(u.uTint, sp.tint[0], sp.tint[1], sp.tint[2]); gl.uniform3f(u.uFlash, sp.flash, sp.flash, sp.flash); gl.uniform1f(u.uGray, sp.gray || 0);
   // ---- pose
+  if (!look._ws) look._ws = { P: null, t: 0 };
   const J0 = solveSkeleton(P, look), J = Object.assign({}, J0); let mp = null;
   if (m) {
-    mp = meshPose(m, P, J0);
+    mp = meshPose(m, P, J0, look);
     for (const k of ['R', 'L']) { const S = k === 'R' ? 'Right' : 'Left', h = m.byName[S + 'Hand'], f = m.byName[S + 'Foot']; J['ha' + k] = mp.hand[k]; J['el' + k] = mp.p[m.byName[S + 'ForeArm']]; if (f !== undefined) J['ft' + k] = [mp.p[f][0], Math.max(0, mp.p[f][1] - 0.1), mp.p[f][2]]; }
   }
   // ---- held things
   const M = look._mat, dyn = TOON.dyn, props = []; dyn.n = 0;
   let P2 = P; if (P.ball) { const k = vlen(vsub(P.ball, J0.haR)) < vlen(vsub(P.ball, J0.haL)) ? 'R' : 'L'; P2 = Object.assign({}, P, { ball: vadd(P.ball, vsub(J['ha' + k], J0['ha' + k])) }); }
+  sp.wpn = null;
   if (P.bat) {
-    const g = mp && mp.grip ? mp.grip : P.bat.hand === 'both' ? vlerp(J.haR, J.haL, 0.5) : P.bat.hand === 'L' ? J.haL : J.haR, dir = vnorm(P.bat.dir), t = look.bat && look.bat.t, W = WPN3D[t], pm = W && meshProp('w_' + t), lk = look.batLen || 1;
+    const g = mp && mp.grip ? mp.grip : P.bat.hand === 'both' ? vlerp(J.haR, J.haL, 0.5) : P.bat.hand === 'L' ? J.haL : J.haR, dir = mp && mp.dir ? mp.dir : vnorm(P.bat.dir), t = look.bat && look.bat.t, W = WPN3D[t], pm = W && meshProp('w_' + t), lk = look.batLen || 1, sl = mp ? mp.slide : 0;
+    sp.wpn = { g, dir, sl, P }; // where it really is this frame (the swing's sweep follows it)
     if (pm && pm.ready) {
-      let g2 = g; if (P.bat.plant > 0) g2 = vmad(g, dir, -P.bat.plant * (g[1] + dir[1] * W.lo * lk - 0.01) / Math.max(0.3, dir[1])); const low = Math.min(g2[1] + dir[1] * W.hi * lk, g2[1] + dir[1] * W.lo); if (low < 0.005) g2 = [g2[0], g2[1] - low + 0.01, g2[2]]; // planted on the ground, never through it
-      props.push([toonBuffers(pm), weaponMatrix(g2, dir, W, P.mir, lk)]);
-    } else tpBat(g, dir, matCol(M.bat), 0.86 * lk);
+      let g2 = g; if (P.bat.plant > 0) g2 = vmad(g, dir, -P.bat.plant * (g[1] + dir[1] * W.lo * lk - 0.01) / Math.max(0.3, dir[1])); const low = Math.min(g2[1] + dir[1] * (W.hi * lk + sl), g2[1] + dir[1] * (W.lo + sl)); if (low < 0.005) g2 = [g2[0], g2[1] - low + 0.01, g2[2]]; // planted on the ground, never through it
+      props.push([toonBuffers(pm), weaponMatrix(g2, dir, W, P.mir, lk, sl)]);
+    } else tpBat(vmad(g, dir, sl), dir, matCol(M.bat), 0.86 * lk);
   }
   if (P.bow) { const prop = look.bowProp ? meshProp(look.bowProp) : null, B = bowParts(J, P.bow, look, prop), F = B.F; tpParts(B.parts); if (prop && prop.ready) props.push([toonBuffers(prop), [0, 1, 2].map(k => [-F.X[k], F.U[k], F.T[k], F.grip[k]])]); }
   if (m) {

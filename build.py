@@ -1,5 +1,5 @@
 import sys, os
-ORDER = ['math.js','gl.js','stadium.js','post.js','pixel.js','models.js','mesh.js','toon.js','crowd.js','stands.js','props.js','anim.js','heroes.js','fx.js','sounds.js','audio.js','physics.js','field.js','abilities.js','ai.js','input.js','game.js','show.js','gags.js','ui.js','main.js']
+ORDER = ['math.js','gl.js','stadium.js','post.js','pixel.js','models.js','mesh.js','toon.js','crowd.js','stands.js','props.js','anim.js','heroes.js','fx.js','speed.js','sounds.js','audio.js','physics.js','field.js','abilities.js','ai.js','input.js','game.js','show.js','emotes.js','gags.js','ui.js','main.js']
 def build(entry=None, out='dist/index.html', extra=None):
     src = ''
     for f in ORDER:
@@ -9,7 +9,7 @@ def build(entry=None, out='dist/index.html', extra=None):
             src += f'\n// ---- {f} ----\n' + open(p, encoding='utf-8').read()
     if extra:
         for e in extra: src += f'\n// ---- {e} ----\n' + open(e, encoding='utf-8').read()
-    css = open('src/style.css', encoding='utf-8').read() if os.path.exists('src/style.css') else ''
+    css = ''.join(open(f, encoding='utf-8').read() for f in ('src/fonts.css', 'src/style.css') if os.path.exists(f))
     body = open('src/body.html', encoding='utf-8').read() if os.path.exists('src/body.html') else '<canvas id="gl"></canvas>'
     head = open('src/head.html', encoding='utf-8').read() if os.path.exists('src/head.html') else '<title>英雄棒球大戰</title>'
     html = head + '\n<style>\n' + css + '\n</style>\n' + body + '\n<script>\n(function(){\n"use strict";\n' + src + '\n})();\n</script>\n'

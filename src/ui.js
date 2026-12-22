@@ -1,20 +1,39 @@
 // ===== ui.js : DOM overlay, menus, HUD =====
 const $ = s => document.querySelector(s);
+// a comic burst: n spikes, inner radius r, drawn behind whatever it sits in
+function burstSvg(n, r, fill, fill2, seed = 7) {
+  let q = seed; const rn = () => (q = (q * 16807) % 2147483647) / 2147483647, pts = (k, m) => { const o = []; for (let i = 0; i < n * 2; i++) { const a = (i + (rn() - 0.5) * 0.5) / (n * 2) * TAU, d = (i % 2 ? r * (0.94 + rn() * 0.1) : 0.9 + rn() * 0.1) * k; o.push((100 + Math.cos(a) * 100 * d).toFixed(1) + ' ' + (50 + Math.sin(a) * 50 * d * m).toFixed(1)); } return o.join(' '); };
+  const o = pts(1, 1); q = seed + 5; return `<svg class="burst" viewBox="0 0 200 100" preserveAspectRatio="none" aria-hidden="true"><polygon points="${o}" fill="${fill}" stroke="#1d1020" stroke-width="5" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>${fill2 ? `<polygon points="${pts(0.8, 0.94)}" fill="${fill2}"/>` : ''}</svg>`;
+}
+const PT = (t, cls = '') => `<b class="pt ${cls}" data-t="${t}">${t}</b>`;
+const COVERS = { // [headline, what the star says]
+  wukong: ['全壘打砸中摩天輪', '俺老孫\n只用了一成力！'], nezha: ['哪吒六隻手怎麼分', '六隻手也\n只准拿一根！'], bajie: ['豬八戒減肥成功', '騙你的\n我在縮小腹'], wujing: ['大家好像忘了他', '……\n我今天也有上場'],
+  houyi: ['太陽怎麼只剩一顆', '射歪了\n也算好球吧？'], fujin: ['風袋破洞全場吹飛', '誰把風袋\n拿去裝便當？'], kintaro: ['他家的熊報名選秀', '熊說牠\n守得比我好'], susanoo: ['一刀兩球誰來賠', '球切成兩半\n算幾分？'],
+  tengu: ['天狗的鼻子打到球', '碰到鼻子\n算觸身球吧！'], kitsune: ['投手又對她臉紅了', '球自己\n飛過來的呀'], issun: ['身高終於破十公分', '往下看！\n我在這裡！'], urashima: ['浦島釣到一壘手', '盒子不能開！\n不能開！'],
+  zeus: ['宙斯的鬍子保養術', '停電真的\n不是我害的'], loki: ['五顆球哪顆是真的', '真的那顆\n在我口袋'], hades: ['冥界隊正在缺球員', '要來我家打球嗎\n很涼喔'], heracles: ['頭上獅子可以洗嗎', '第十三件苦差事\n洗球衣'],
+  hermes: ['二壘壘包被偷走了', '只是順手\n全部順手'], athena: ['她的暗號比考試難', '照我的戰術\n已經贏了'], achilles: ['護踝大特價到今天', '打哪都行\n別打腳踝！'], odin: ['烏鴉偷看暗號被抓', '我只用\n一隻眼看球'],
+  apollo: ['太陽太大請戴墨鏡', '我不是耀眼\n是真的在發光'], medusa: ['主審看傻變成石頭', '看球就好\n別看我'], thor: ['鎚子過不了安檢', '球太小\n鎚子太大'], chronos: ['這一局打了三百年', '等我一下\n一百年就好'],
+};
+const BLURBS = ['豬八戒把板凳坐垮了', '一寸法師掉進手套找不到', '沙悟淨：大家好像忘了我', '別冊附錄 紙雷神之鎚', '本期隨書贈送 香蕉皮一片', '野狗第九度叼走比賽用球', '牛群又衝進球場', '地鼠偷走二壘壘包', '主審又被球打到頭', '讀者投票 最想被誰的球砸到', '特別企劃 24 位神明的午餐'];
 const UI = {
   opts: { team: 'E', innings: 3, diff: 'normal', first: 1 },
   portraits: {}, hintT: 0, strokeCtx: null, baseBtns: [], mode: null,
   init() {
     // menus
     $('#btnPlay').onclick = () => { SFX.init(); SFX.click(); this.show('scrSetup'); this.fillTeamFaces(); };
-    $('#btnRoster').onclick = () => { SFX.init(); SFX.click(); this.show('scrRoster'); this.renderRoster('E'); };
+    $('#btnRoster').onclick = () => { SFX.init(); SFX.click(); this.show('scrRoster'); this.renderRoster(this.rosTeam || 'E'); };
     $('#btnHow').onclick = () => { SFX.init(); SFX.click(); this.show('scrHow'); this.howFrom = 'scrTitle'; };
     $('#setupBack').onclick = () => this.show('scrTitle');
     $('#rosterBack').onclick = () => this.show('scrTitle');
     $('#howBack').onclick = () => this.show(this.howFrom || 'scrTitle');
-    document.querySelectorAll('.teamcard').forEach(b => b.onclick = () => { SFX.click(); this.opts.team = b.dataset.team; document.querySelectorAll('.teamcard').forEach(x => x.classList.toggle('on', x === b)); });
+    document.querySelectorAll('[data-burst]').forEach((b, i) => { const [n, r, a, c] = b.dataset.burst.split(','); b.insertAdjacentHTML('afterbegin', burstSvg(+n, +r, a, c, 11 + i * 7)); });
+    document.querySelectorAll('.seg button').forEach((b, i) => b.insertAdjacentHTML('beforeend', `<svg class="ring" viewBox="0 0 100 50" preserveAspectRatio="none" aria-hidden="true"><path vector-effect="non-scaling-stroke" d="${['M58 4C22 1 3 12 5 27c2 17 36 21 58 18 24-3 35-14 31-26C90 7 64 1 40 6', 'M40 5C14 8 1 20 6 32c6 13 40 15 60 11 22-4 33-16 27-26C86 5 58 2 30 9'][i % 2]}"/></svg>`));
+    document.querySelectorAll('.teamcard').forEach(b => b.onclick = () => { SFX.click(); SFX.punch && SFX.punch(); this.opts.team = b.dataset.team; document.querySelectorAll('.teamcard').forEach(x => x.classList.toggle('on', x === b)); });
     document.querySelector('.teamcard.e').classList.add('on');
     document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => { SFX.click(); seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); const k = seg.dataset.opt; this.opts[k] = k === 'diff' ? b.dataset.v : +b.dataset.v; }));
-    document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b)); this.renderRoster(b.dataset.t); });
+    document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { SFX.click(); this.renderRoster(b.dataset.t); });
+    $('#cdClose').onclick = () => this.closeCard(); $('#cardView').onclick = e => { if (e.target === e.currentTarget) this.closeCard(); };
+    $('#cdPrev').onclick = () => this.stepCard(-1); $('#cdNext').onclick = () => this.stepCard(1); $('#cdSong').onclick = () => this.cardSong(); $('.cdArt').onclick = () => { if (this.card) { this.card.act = 0; SFX.init(); SFX.swing(); } };
     $('#btnStart').onclick = () => { SFX.init(); SFX.click(); MAIN.startGame(this.opts); };
     $('#pauseBtn').onclick = () => { SFX.click(); MAIN.pause(true); };
     $('#btnResume').onclick = () => { SFX.click(); MAIN.pause(false); };
@@ -27,10 +46,16 @@ const UI = {
     $('#btnAgain').onclick = () => { SFX.click(); MAIN.startGame(this.opts); };
     $('#btnHome').onclick = () => { MAIN.toTitle(); };
     $('#skillBtn').onclick = () => this.openPad();
-    document.querySelectorAll('#pitchMenu button').forEach(b => b.onclick = () => {
-      SFX.click(); this.pitchType = b.dataset.t; this.showPitchMenu(true);
-      if (!this.seenDrawHint || this.seenDrawHint < 2) { this.seenDrawHint = (this.seenDrawHint || 0) + 1; this.hint('從下往上畫出球路，手指放開處就是進壘點', 2.4); }
+    // a tap picks the pitch; pressing a pitch and dragging up from it picks it and draws the path in one go
+    document.querySelectorAll('#pitchMenu button').forEach(b => {
+      const pick = () => {
+        SFX.click(); this.pitchType = b.dataset.t; this.showPitchMenu(true);
+        if (!this.seenDrawHint || this.seenDrawHint < 2) { this.seenDrawHint = (this.seenDrawHint || 0) + 1; this.hint('按住球種往上畫出球路，手指放開處就是進壘點', 2.4); }
+      };
+      b.onpointerdown = e => { this.pitchType = b.dataset.t; INPUT.onDown(e); pick(); };
+      b.onclick = e => { if (e.detail === 0) pick(); }; // from a keyboard
     });
+    for (const [ev, f] of [['pointermove', 'onMove'], ['pointerup', 'onUp'], ['pointercancel', 'onUp']]) $('#pitchMenu').addEventListener(ev, e => INPUT[f](e)); // where the pointer cannot be handed over
     $('#padCancel').onclick = () => this.closePad();
     $('#cutSkip').onclick = () => { if (G && G.cut) { SFX.click(); G.advanceCut(true); } };
     document.querySelectorAll('#mini .mb').forEach(b => b.onclick = () => this.miniTap(+b.dataset.b));
@@ -40,9 +65,17 @@ const UI = {
     try { const q = localStorage.getItem('hb_q'); if (q) { R.quality = q; $('#btnQuality').textContent = '畫質：' + (q === 'high' ? '高' : '低'); } } catch (e) { }
   },
   show(id, overlay) {
+    if (id === 'scrTitle') this.logoIn(); if (id === 'scrPause') this.pauseFace();
     for (const s of document.querySelectorAll('.screen')) { if (s.id === id) s.hidden = false; else if (!overlay || s.id !== 'scrPause') s.hidden = true; }
   },
-  hideScreens() { for (const s of document.querySelectorAll('.screen')) s.hidden = true; },
+  hideScreens() { for (const s of document.querySelectorAll('.screen')) s.hidden = true; this.closeCard(); },
+  // every visit to the cover is a new issue, and a new one comes out every few seconds
+  freshCover(id) {
+    const el = k => document.querySelector('.blurb.' + k), c = COVERS[id]; el('v').textContent = c[0] + '！'; el('s').textContent = c[1]; el('q').textContent = BLURBS[Math.floor(Math.random() * BLURBS.length)];
+    const w = $('.blurbs'); w.classList.remove('in'); void w.offsetWidth; w.classList.add('in');
+  },
+  logoIn() { const l = $('.logo'); l.classList.remove('in'); void l.offsetWidth; l.classList.add('in'); },
+  pauseFace() { const i = $('.pzTop img'); if (!i.src) { const sp = makeHeroSprite(UMP_HERO); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.umpFoul(1); i.src = this.sticker(toonPicture(sp, 150, 150, { yaw: 0.2, tall: 1.75, cy: 0.8 }), 6).toDataURL(); } },
 
   // ---------- portraits ----------
   portrait(h, ppm = 36, front = true) {
@@ -56,41 +89,64 @@ const UI = {
     const px = Math.round(ppm * 4.2);
     return (this.portraits[key] = toonPicture(sp, px, px, { yaw: (front ? 0.45 : 1.2) * (h.bats === 'L' && !h.delivery ? -1 : 1), tall: 1.72, cy: 0.79 }).toDataURL());
   },
+  // die-cut sticker: crop to what is drawn, white border, thin ink edge
+  sticker(cv, bd = 6, size = 0) {
+    const w = cv.width, h = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, h).data; let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) if (d[(y * w + x) * 4 + 3] > 60) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 <= x0) return cv; const sw = x1 - x0 + 2, sh = y1 - y0 + 2, m = Math.max(sw, sh), S = size || m + bd * 3, k = (S - bd * 3) / m, o = mkCanvas(S, S), g = o.getContext('2d'), dx = (S - sw * k) / 2, dy = S - bd * 1.500 - sh * k, put = (t, a, b) => t.drawImage(cv, x0, y0, sw, sh, dx + a, dy + b, sw * k, sh * k);
+    const ring = (r, col) => { const c = mkCanvas(S, S), q = c.getContext('2d'); for (let i = 0; i < 20; i++) put(q, Math.cos(i / 20 * TAU) * r, Math.sin(i / 20 * TAU) * r); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, S, S); g.drawImage(c, 0, 0); };
+    ring(bd * 1.400, '#1d1020'); ring(bd, '#ffffff'); put(g, 0, 0); return o;
+  },
+  face(h) { // head and shoulders, as a sticker
+    const k = 'face' + h.id; if (this.portraits[k]) return this.portraits[k];
+    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = Object.assign(POSE.stand(0), { root: [0, 0.43, 0], hPitch: -0.04 });
+    const cv = toonPicture(sp, 150, 150, { yaw: 0.42, tall: 1.900, cy: 0.86 }), c = mkCanvas(cv.width, cv.height), g = c.getContext('2d'); g.drawImage(cv, 0, 0); g.globalCompositeOperation = 'destination-in'; g.beginPath(); g.ellipse(c.width / 2, c.height * 0.36, c.width * 0.47, c.height * 0.355, 0, 0, TAU); g.fill(); // cut round the shoulders
+    return (this.portraits[k] = this.sticker(c, 7, 168).toDataURL());
+  },
   portraitCanvas(h) { // cheering, for the big screen
     const k = 'cv' + h.id; if (this.portraits[k]) return this.portraits[k];
     const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.fistPump(0.3); return (this.portraits[k] = toonPicture(sp, 190, 190, { yaw: 0.35, tall: 1.75, cy: 0.8 }));
   },
   fillTeamFaces() {
-    const pick = { E: ['wukong', 'susanoo', 'nezha', 'kitsune'], W: ['zeus', 'heracles', 'thor', 'athena'] };
+    const pick = { E: ['susanoo', 'wukong', 'nezha'], W: ['thor', 'zeus', 'athena'] };
     for (const t of ['E', 'W']) {
       const el = document.querySelector(`.teamcard.${t.toLowerCase()} .tc-faces`);
       if (el.childElementCount) continue;
-      for (const id of pick[t]) { const img = new Image(); img.src = this.portrait(HERO[id], 24); img.alt = HERO[id].name; el.appendChild(img); }
+      for (const id of pick[t]) { const img = new Image(); img.src = this.portrait(HERO[id], 56); img.alt = HERO[id].name; el.appendChild(img); }
     }
   },
-  symbolSvg(key, col = '#f2cf73') {
+  symbolSvg(key, col = '#d8241c') {
     const pts = SYMBOLS[key];
     const d = pts.map((p, i) => (i ? 'L' : 'M') + (3 + p[0] * 22).toFixed(1) + ' ' + (3 + p[1] * 22).toFixed(1)).join(' ');
-    return `<svg viewBox="0 0 28 28" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+    return `<svg viewBox="0 0 28 28" aria-hidden="true"><path d="${d}" fill="none" stroke="${col}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   },
   renderRoster(team) {
-    const list = $('#rosterList');
-    list.innerHTML = '';
+    this.rosTeam = team; document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x.dataset.t === team));
+    const list = $('#rosterList'); list.innerHTML = ''; const c = team === 'E' ? ['#ff8a3a', '#e5301f'] : ['#4f9bff', '#1f5be0']; list.style.setProperty('--b1', c[0]); list.style.setProperty('--b2', c[1]);
     for (const h of HEROES.filter(x => x.team === team)) {
-      const st = h.stats;
-      const isP = !!h.delivery;
-      const bars = isP ? [['球速', (st.velo - 120) / 4], ['控球', st.ctrl], ['變化', st.brk], ['體力', st.sta / 11], ['守備', st.fld]] : [['力量', st.pow], ['巧打', st.con], ['速度', st.spd], ['守備', st.fld], ['肩力', st.arm]];
-      const el = document.createElement('div');
-      el.className = 'hero';
-      el.innerHTML = `<div class="por"><img alt="${h.name}" src="${this.portrait(h, 30)}"></div>
-        <div class="info"><div class="hn"><b>${h.name}</b><span>#${h.num} · ${POS_NAME[h.pos]} · ${isP ? (h.throws === 'L' ? '左投' : '右投') : (h.bats === 'L' ? '左打' : '右打')}</span></div>
-        <span class="tag">${h.myth}</span>
-        <div class="bio">${h.bio}</div>
-        <div class="stats">${bars.map(([n, v]) => `<div class="st">${n}<i><b style="width:${clamp(v, 0, 10) * 10}%"></b></i></div>`).join('')}</div>
-        <div class="ab">${this.symbolSvg(h.active.sym)}<div><div class="an"><span class="k">${isP ? '魔球' : '必殺'}</span>${h.active.name}</div><div class="ad">${h.active.desc}</div></div></div>
-        <div class="ab pas"><svg viewBox="0 0 28 28" aria-hidden="true"><circle cx="14" cy="14" r="9" fill="none" stroke="#9ad0ff" stroke-width="2.4"/></svg><div><div class="an"><span class="k">被動</span>${h.passive.name}</div><div class="ad">${h.passive.desc}</div></div></div></div>`;
-      list.appendChild(el);
+      const b = document.createElement('button'); b.className = 'bc'; b.innerHTML = `<span class="bcA"><img alt="" src="${this.portrait(h, 44)}"></span><b class="bcNum">${h.num}</b><span class="bcN">${h.name}</span><span class="bcP">${POS_NAME[h.pos]}・${h.myth}</span>`;
+      b.onclick = () => { SFX.click(); this.openCard(h); }; list.appendChild(b);
     }
+  },
+  // one card, taken out of the binder: the hero on it moves
+  openCard(h) {
+    const st = h.stats, isP = !!h.delivery, V = $('#cardView'), c = h.team === 'E' ? ['#ff8a3a', '#e5301f'] : ['#4f9bff', '#1f5be0']; V.style.setProperty('--b1', c[0]); V.style.setProperty('--b2', c[1]);
+    const bars = isP ? [['球速', (st.velo - 120) / 4], ['控球', st.ctrl], ['變化', st.brk], ['體力', st.sta / 11], ['守備', st.fld]] : [['力量', st.pow], ['巧打', st.con], ['速度', st.spd], ['守備', st.fld], ['肩力', st.arm]];
+    $('.cdNum').textContent = h.num; $('.cdPos').textContent = `${POS_NAME[h.pos]}・${isP ? (h.throws === 'L' ? '左投' : '右投') : (h.bats === 'L' ? '左打' : '右打')}`;
+    $('.cdBody').innerHTML = `<div class="cdName">${h.name}<small>${h.myth}${STANCE_NAME[h.id] ? '・' + STANCE_NAME[h.id] : ''}</small></div><p class="cdBio">${h.bio}</p>
+      <div class="cdStat">${bars.map(([n, v]) => `<div>${n}<i style="--v:${clamp(v, 0.6, 10) * 10}%"></i></div>`).join('')}</div>
+      <div class="cdAb">${this.symbolSvg(h.active.sym)}<div><b><small>${isP ? '魔球' : '必殺'}</small>${h.active.name}</b><p>${h.active.desc}</p></div></div>
+      <div class="cdAb pas"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v20M5 9l18 10M23 9 5 19" stroke="#1f5be0" stroke-width="3" stroke-linecap="round"/></svg><div><b><small>天賦</small>${h.passive.name}</b><p>${h.passive.desc}</p></div></div>`;
+    const sp = makeHeroSprite(h); sp.yaw = 0; sp.scale = 1; this.card = { h, sp, t: 0, act: -1, acc: 1 }; V.hidden = false; const k = $('.cvCard'); k.scrollTop = 0; k.style.animation = 'none'; void k.offsetWidth; k.style.animation = ''; if (this.song) this.cardSong(true);
+  },
+  closeCard() { if (!this.card) return; this.card = null; $('#cardView').hidden = true; if (this.song) this.cardSong(true); },
+  stepCard(d) { if (!this.card) return; const L = HEROES.filter(x => x.team === this.card.h.team), i = L.indexOf(this.card.h); SFX.click(); this.openCard(L[(i + d + L.length) % L.length]); },
+  cardSong(stop) { const b = $('#cdSong'); if (stop || this.song) { this.song = null; b.textContent = '♪ 聽應援曲'; b.classList.remove('red'); MUSIC.play('title'); return; } if (!this.card) return; SFX.init(); this.song = this.card.h.id; b.textContent = '■ 停下來'; b.classList.add('red'); MUSIC.play('c_' + this.song); },
+  cardFrame(dt) {
+    const c = this.card; if (!c) return; c.t += dt; if (c.act >= 0) c.act += dt; c.acc += dt; if (c.acc < 1 / 18) return; c.acc = 0;
+    const h = c.h, isP = !!h.delivery, dur = isP ? 1.500 : 0.95; let P; if (c.act > dur) c.act = -1; c.sp.look._t = c.t + 10;
+    if (c.act >= 0) P = isP ? pitchDelivery(h.delivery, clamp(c.act / 1.200, 0, 1)) : h.archer ? bowShoot(clamp(c.act / 0.8, 0, 1)) : batSwing(h.stance || {}, clamp(c.act / 0.62, 0, 1), 0.1, 0); else if (isP) { P = POSE.stand(c.t); P.glove = 'L'; P.hR = [0.12, 0.46, 0.19]; P.hL = [-0.12, 0.46, 0.19]; } else P = batStance(h.stance || {}, c.t);
+    const left = isP ? h.throws === 'L' : h.bats === 'L'; if (left) P = mirrorPose(P); c.sp.pose = P;
+    const im = toonPicture(c.sp, 180, 180, { yaw: (isP ? 0.35 : 0.5) * (left ? -1 : 1), tall: 1.900, cy: 0.83 }), g = $('.cdArt canvas').getContext('2d'); g.clearRect(0, 0, 360, 360); g.drawImage(im, 0, 0);
   },
 
   // ---------- HUD ----------
@@ -101,14 +157,13 @@ const UI = {
     const t0 = document.querySelector('#scorebar .t0 .tn'), t1 = document.querySelector('#scorebar .t1 .tn');
     t0.textContent = a.meta.short; t0.style.background = a.meta.color;
     t1.textContent = h.meta.short; t1.style.background = h.meta.color;
-    this.updateHud(); this.updateGauges();
+    this.hudN = null; this.updateHud(); this.updateGauges(); if (!$('#hint img').src) $('#hint img').src = this.face(UMP_HERO);
   },
   updateHud() {
     if (!G) return;
     const [a, h] = G.teams;
-    document.querySelector('#scorebar .t0 .runs').textContent = a.runs;
-    document.querySelector('#scorebar .t1 .runs').textContent = h.runs;
-    document.querySelector('#scorebar .inn .arrow').textContent = G.half ? '▼' : '▲';
+    [a, h].forEach((T, i) => { const el = document.querySelector(`#scorebar .t${i} .runs`), v = String(T.runs); if (el.textContent !== v) { el.textContent = v; if (this.hudN) { for (const [e, c] of [[el, 'flip'], [$('#scorebar'), 'swing']]) { e.classList.remove(c); void e.offsetWidth; e.classList.add(c); } } } }); this.hudN = 1;
+    $('#scorebar .up').classList.toggle('on', !G.half); $('#scorebar .dn').classList.toggle('on', !!G.half);
     document.querySelector('#scorebar .inn .num').textContent = G.inning;
     const rows = document.querySelectorAll('#scorebar .count .row');
     const set = (row, n) => row.querySelectorAll('i').forEach((el, i) => el.classList.toggle('on', i < n));
@@ -117,24 +172,21 @@ const UI = {
   updateGauges() {
     if (!G) return;
     const me = G.user >= 0 ? G.teams[G.user] : G.teams[0], op = G.user >= 0 ? G.teams[1 - G.user] : G.teams[1];
-    document.querySelector('#gaugeWrap .bar i').style.width = me.gauge + '%';
+    $('#gaugeWrap .gf').setAttribute('width', (me.gauge * 3).toFixed(0));
     $('#gaugeWrap').classList.toggle('full', me.gauge >= 100);
-    document.querySelector('#oppGauge .bar i').style.width = op.gauge + '%';
+    $('#oppGauge .gf').setAttribute('width', (op.gauge * 3).toFixed(0));
     $('#oppGauge').classList.toggle('full', op.gauge >= 100);
   },
   batterCard(B, P) {
-    const bc = $('#bcard'), pc = $('#pcard');
-    const bt = G.teams[B.side].meta, pt = G.teams[P.side].meta;
-    bc.querySelector('.nm').innerHTML = `<span style="color:${bt.color}">■</span>${B.hero.name}<small>#${B.hero.num}</small>`;
-    bc.querySelector('.sub').textContent = `${POS_NAME[B.hero.pos] || ''} · ${B.hero.bats === 'L' ? '左打' : '右打'}`;
-    bc.querySelector('.abl').textContent = `必殺：${heroActive(B, true).name}`;
-    pc.querySelector('.nm').innerHTML = `${P.hero.name}<small>#${P.hero.num}</small><span style="color:${pt.color}">■</span>`;
-    pc.querySelector('.sub').textContent = P.hero.delivery ? `魔球：${P.hero.active.name}` : '代打投手';
+    const bc = $('#bcard'), pc = $('#pcard'), put = (el, pl, sub) => { el.style.setProperty('--tc', G.teams[pl.side].meta.color); el.querySelector('.face').src = this.face(pl.hero); el.querySelector('.nm').innerHTML = `${pl.hero.name}<small>#${pl.hero.num}</small>`; el.querySelector('.sub').textContent = sub; };
+    put(bc, B, `${POS_NAME[B.hero.pos] || ''}・${B.hero.bats === 'L' ? '左打' : '右打'}・${heroActive(B, true).name}`);
+    put(pc, P, P.hero.delivery ? `魔球・${P.hero.active.name}` : '臨時上陣');
+    if (this.cardB !== B) { bc.classList.remove('in'); void bc.offsetWidth; bc.classList.add('in'); } if (this.cardP !== P) { pc.classList.remove('in'); void pc.offsetWidth; pc.classList.add('in'); }
     this.cardB = B; this.cardP = P;
   },
   banner(t1, t2, color, dur = 1.6) {
     const b = $('#banner');
-    b.querySelector('.b1').textContent = t1; b.querySelector('.b1').style.color = color || '#fff';
+    b.querySelector('.b1').innerHTML = PT(t1); b.style.setProperty('--bc', color || '#e5301f'); const lum = /^#(..)(..)(..)$/.exec(color || '#e5301f'), L = lum ? parseInt(lum[1], 16) * 0.3 + parseInt(lum[2], 16) * 0.59 + parseInt(lum[3], 16) * 0.11 : 0; b.querySelector('.pt').style.setProperty('--c', L > 150 ? '#ffffff' : '#ffd21c');
     b.querySelector('.b2').textContent = t2 || ''; b.querySelector('.b2').hidden = !t2;
     b.style.setProperty('--bd', dur + 's');
     b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
@@ -147,23 +199,21 @@ const UI = {
     b.classList.remove('on'); void b.offsetWidth; b.classList.add('on');
   },
   flashCall(text, color, cls, sub) {
-    const c = $('#call');
-    c.innerHTML = '';
-    const a = document.createElement('span'); a.className = 'c1'; a.textContent = text; c.appendChild(a);
-    if (sub) { const b2 = document.createElement('span'); b2.className = 'c2'; b2.textContent = sub; c.appendChild(b2); }
-    c.style.color = color || '#fff';
+    const c = $('#call'), K = { strike: ['#ffd21c', '#fff3a0', '#e5301f'], k: ['#e5301f', '#ff7b17', '#ffffff'], ball: ['#ffffff', '', '#1f5be0'], out: ['#1d1020', '#5a3a6a', '#ffffff'], hit: ['#35bd57', '#a8f070', '#ffffff'] }[cls] || ['#29b2f3', '#a8e8ff', '#ffffff'], sp = /^(\d+) km\/h$/.exec(sub || '');
+    c.innerHTML = `<div class="c1w">${burstSvg(cls === 'k' ? 18 : 14, cls === 'ball' ? 0.84 : 0.76, K[0], K[1], 3 + text.length * 5)}<b class="pt c1" data-t="${text}" style="--c:${K[2]};--k1:${K[2] === '#ffffff' ? '#1d1020' : '#ffffff'};--k2:${K[2] === '#ffffff' ? '#1d1020' : '#1d1020'};--s2:${K[2] === '#ffffff' ? '.1em' : '.24em'}">${text}</b></div>` + (sub ? `<div class="c2">${sp ? `球速 <b>${sp[1]}</b> km/h` : sub}</div>` : '');
+    if (cls === 'k') this.kAt = performance.now();
     c.className = cls || '';
     void c.offsetWidth; c.classList.add('on');
   },
   hrBanner(title, sub) {
     const el = $('#hrBanner');
-    el.querySelector('.hr1').textContent = title; el.querySelector('.hr2').textContent = sub;
+    el.querySelector('.hr1').innerHTML = [...title].map(c => PT(c)).join(''); el.querySelector('.hr1').classList.toggle('long', title.length > 3); el.querySelector('.hr2').textContent = sub;
     el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._hrT); this._hrT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, 2700);
   },
   // ---------- staged scenes, nonsense ----------
   gag(text) { // a hand-slapped sticker across the picture
-    if (!G || (G.autoAll && !MAIN.auto)) return; const el = $('#gagTag'); el.querySelector('b').textContent = text; el.style.top = $('#hrBanner').hidden ? '' : '46%'; el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    if (!G || (G.autoAll && !MAIN.auto)) return; const el = $('#gagTag'); el.querySelector('b').textContent = text; el.style.top = $('#hrBanner').hidden && performance.now() - (this.kAt || -9e9) > 1500 ? '' : '46%'; el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._ggT); this._ggT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, 2300);
   },
   sceneStart(S) { $('#hud').classList.add('cut'); this.hideHint(); this.hidePitchUI(); this.clearBaseBtns(); const h = $('#sceneHint'); h.textContent = S.hint || ''; h.hidden = !S.hint; },
@@ -201,10 +251,10 @@ const UI = {
       const P = s.p, B = s.b, tp = G.teams[P.side].meta, tb = G.teams[B.side].meta;
       vs.style.setProperty('--c1', tp.color); vs.style.setProperty('--c1d', tp.dark); vs.style.setProperty('--c2', tb.color); vs.style.setProperty('--c2d', tb.dark);
       const top = vs.querySelector('.top'), bot = vs.querySelector('.bot');
-      top.querySelector('img').src = this.portrait(P.hero, 40); top.querySelector('img').alt = P.hero.name;
-      bot.querySelector('img').src = this.portrait(B.hero, 40); bot.querySelector('img').alt = B.hero.name;
-      top.querySelector('.vsRole').textContent = `${tp.short}・投手`; top.querySelector('.vsName').textContent = P.hero.name;
-      bot.querySelector('.vsRole').textContent = `${tb.short}・打者`; bot.querySelector('.vsName').textContent = B.hero.name;
+      top.querySelector('img').src = this.portrait(P.hero, 60); top.querySelector('img').alt = P.hero.name;
+      bot.querySelector('img').src = this.portrait(B.hero, 60); bot.querySelector('img').alt = B.hero.name;
+      top.querySelector('.vsRole').textContent = `${tp.short}方投手`; top.querySelector('.vsName').textContent = P.hero.name;
+      bot.querySelector('.vsRole').textContent = `${tb.short}方打者`; bot.querySelector('.vsName').textContent = B.hero.name;
       vs.querySelector('.vsTheme').textContent = s.theme || '';
       for (const el of vs.querySelectorAll('.vsHalf, .vsTag, .vsV, .vsTheme')) { el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; }
     }
@@ -235,7 +285,7 @@ const UI = {
   },
   stamp(text, col) {
     const el = $('#stamp'), sp = el.querySelector('span');
-    sp.textContent = text; el.style.setProperty('--sc', col || '#ff4a32');
+    sp.textContent = text; el.style.setProperty('--sc', col || '#e5301f');
     el.hidden = false; sp.style.animation = 'none'; void sp.offsetWidth; sp.style.animation = '';
     clearTimeout(this._stT); this._stT = setTimeout(() => { el.hidden = true; }, 1750);
   },
@@ -244,7 +294,7 @@ const UI = {
     if (!kind) { el.hidden = true; return; }
     const W = WEATHER[kind];
     el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${W.icon}</svg>${W8label(true)}`;
-    el.style.color = W.chip; el.hidden = false;
+    el.hidden = false;
   },
   timing(dt, W) {
     const el = document.getElementById('timing');
@@ -257,7 +307,8 @@ const UI = {
     el.textContent = txt; el.className = 'on ' + cls;
     clearTimeout(this._tmT); this._tmT = setTimeout(() => { el.className = ''; }, 1300);
   },
-  hint(text, dur = 2) { const h = $('#hint'); h.textContent = text; h.classList.add('on'); this.hintT = dur; },
+  // the umpire's tips stay clear of what they talk about: under the strike zone at bat, above the diamond when throwing
+  hint(text, dur = 2, at) { const h = $('#hint'); h.dataset.at = at || (G && G.isUserOffense() ? 'bat' : 'pitch'); h.querySelector('span').textContent = text; h.classList.add('on'); this.hintT = dur; },
   hideHint() { $('#hint').classList.remove('on'); this.hintT = 0; },
   prePitch() {
     if (G.isUserDefense()) {
@@ -266,7 +317,7 @@ const UI = {
       if (!this.seenPitchHint || this.seenPitchHint < 3) { this.hint(this.pitchType ? '從下往上畫出球路，手指放開處就是進壘點' : '先選球種，再從下往上畫出球路', 2.6); this.seenPitchHint = (this.seenPitchHint || 0) + 1; }
     }
     if (G.isUserOffense()) {
-      if (!this.seenBatHint || this.seenBatHint < 3) { this.hint('球進本壘板那一刻按下螢幕，打中後滑動瞄準，在甜蜜點放開', 2.8); this.seenBatHint = (this.seenBatHint || 0) + 1; }
+      if (!this.seenBatHint || this.seenBatHint < 3) { this.hint('球一進本壘板就按住，瞄準再放開！', 2.8); this.seenBatHint = (this.seenBatHint || 0) + 1; }
     }
   },
   hidePitchUI() { $('#aim').hidden = true; this.showPitchMenu(false); },
@@ -280,9 +331,9 @@ const UI = {
     const el = $('#intro'), h = b.hero, meta = T.meta;
     el.style.setProperty('--tc', meta.color); el.style.setProperty('--td', meta.dark);
     el.querySelector('.inTeam').textContent = `${meta.name}　#${h.num}　${POS_NAME[h.pos] || h.pos}`;
-    el.querySelector('.inName').textContent = h.name;
+    el.querySelector('.inName').innerHTML = PT(h.name);
     el.querySelector('.inStance').textContent = STANCE_NAME[h.id] || '';
-    el.querySelector('.inSkill').textContent = `必殺：${h.active.name}`;
+    el.querySelector('.inSkill').textContent = `必殺技 ${h.active.name}`;
     clearTimeout(this._inT);
     el.hidden = false; el.classList.remove('on', 'off'); void el.offsetWidth; el.classList.add('on');
     this.hideHint();
@@ -291,10 +342,10 @@ const UI = {
   flashMenu() { const m = $('#pitchMenu'); m.classList.remove('flash'); void m.offsetWidth; m.classList.add('flash'); },
   showPower(on, sw) {
     const el = $('#powerBar'); el.hidden = !on;
-    if (on && sw) { const m = el.querySelector('.pbm'); m.style.left = ((sw.c - sw.w / 2) * 100).toFixed(1) + '%'; m.style.width = (sw.w * 100).toFixed(1) + '%'; this.sw = sw; }
+    if (on && sw) { const m = el.querySelector('.pbm'); m.setAttribute('x', ((sw.c - sw.w / 2) * 300).toFixed(1)); m.setAttribute('width', (sw.w * 300).toFixed(1)); el.querySelector('.pbS').style.left = (sw.c * 100).toFixed(1) + '%'; this.sw = sw; }
     if (on) this.setPower(0);
   },
-  setPower(v) { const el = $('#powerBar'); el.querySelector('.pbf').style.width = (v * 100).toFixed(1) + '%'; const sw = this.sw; el.classList.toggle('max', !!sw && Math.abs(v - sw.c) <= sw.w / 2); },
+  setPower(v) { const el = $('#powerBar'); el.querySelector('.pbf').setAttribute('width', (v * 300).toFixed(1)); el.querySelector('.pbBall').style.left = (v * 97.500 + 1).toFixed(1) + '%'; const sw = this.sw; el.classList.toggle('max', !!sw && Math.abs(v - sw.c) <= sw.w / 2); },
   timingWord(txt, cls) { const el = document.getElementById('timing'); if (!el) return; el.textContent = txt; el.className = 'on ' + cls; clearTimeout(this._tmT); this._tmT = setTimeout(() => { el.className = ''; }, 1100); },
   aimRect() {
     const el = document.querySelector('#aim .zone');
@@ -313,7 +364,7 @@ const UI = {
     const x0 = Math.min(a[0], b[0]), y0 = Math.min(a[1], b[1]), w = Math.abs(a[0] - b[0]), h = Math.abs(a[1] - b[1]);
     const z = aim.querySelector('.zone');
     z.style.left = x0 + 'px'; z.style.top = y0 + 'px'; z.style.width = w + 'px'; z.style.height = h + 'px';
-    const lab = aim.querySelector('.aimlabel'); lab.style.top = (y0 + h + 10) + 'px'; lab.style.left = (x0 + w / 2) + 'px';
+    const lab = aim.querySelector('.aimlabel'); lab.style.visibility = this.hintT > 0 || (this.strokePts && this.strokePts.length > 1) ? 'hidden' : ''; lab.style.top = (y0 + h + 10) + 'px'; lab.style.left = (x0 + w / 2) + 'px';
     this.zoneWorld = { hw, zc, hh };
   },
 
@@ -322,7 +373,7 @@ const UI = {
     this.mode = 'throw'; this.throwOpts = opts;
     const rec = (() => { let best = null; for (const o of opts) if (o.runner && o.margin > 0.1 && (!best || o.margin > best.margin)) best = o; return best ? best.base : -1; })();
     this.buildBaseBtns([0, 1, 2, 3].map(b => ({ base: b, label: ['傳本壘', '傳一壘', '傳二壘', '傳三壘'][b], rec: b === rec })), b => { SFX.click(); doThrow(f, b); });
-    this.hint('點壘包決定傳球', 1.4);
+    this.hint('點壘包決定傳球', 1.4, 'throw');
   },
   hideThrowSelect() { if (this.mode === 'throw') { this.mode = null; this.clearBaseBtns(); } },
   hideRunnerUI() { if (this.mode === 'run') { this.mode = null; this.clearBaseBtns(); } },
@@ -346,14 +397,14 @@ const UI = {
       const s = worldToScreen(vadd(basePos(b.base), [0, 0.3, 0]));
       let x = s[0], y = s[1];
       if (s[2] <= 0) { y = innerHeight - bot; }
-      x = clamp(x, 44, innerWidth - 44); y = clamp(y, top, innerHeight - bot);
+      const hw = b.el.offsetWidth / 2 + 6; x = clamp(x, hw, innerWidth - hw); y = clamp(y, top + 40, innerHeight - bot);
       b.el.style.left = x + 'px'; b.el.style.top = y + 'px';
     }
     // spread overlapping
     for (let i = 0; i < this.baseBtns.length; i++) for (let j = i + 1; j < this.baseBtns.length; j++) {
       const a = this.baseBtns[i].el, c = this.baseBtns[j].el;
       const ax = parseFloat(a.style.left), ay = parseFloat(a.style.top), cx = parseFloat(c.style.left), cy = parseFloat(c.style.top);
-      if (Math.abs(ax - cx) < 70 && Math.abs(ay - cy) < 46) { c.style.top = (cy + (cy >= ay ? 48 : -48)) + 'px'; }
+      if (Math.abs(ax - cx) < 92 && Math.abs(ay - cy) < 54) { c.style.top = (cy + (cy >= ay ? 56 : -56)) + 'px'; }
     }
   },
   runnerButtons() {
@@ -401,6 +452,7 @@ const UI = {
       const occ = FLD.runners.some(r => r.base === b);
       const st = FLD.runners.some(r => r.base === b - 1 && r.stealing);
       el.classList.toggle('occ', occ); el.classList.toggle('steal', st);
+      const r = FLD.runners.find(q => q.base === b), id = r ? r.pl.id : ''; if (el.dataset.w !== id) { el.dataset.w = id; el.innerHTML = r ? `<img alt="${r.pl.hero.name}" src="${this.face(r.pl.hero)}">` : ''; }
     }
   },
 
@@ -420,7 +472,7 @@ const UI = {
     const hero = ABIL.activeHero(G, G.user);
     this.padHero = hero;
     $('#pad').hidden = false; G.padOpen = true;
-    document.querySelector('#pad .padtitle').textContent = hero.hero.active.name;
+    document.querySelector('#pad .padtitle').textContent = hero.hero.active.name; $('#pad .padhead img').src = this.face(hero.hero);
     document.querySelector('#pad .padmsg').textContent = '';
     this.drawPad([]);
   },
@@ -431,21 +483,21 @@ const UI = {
     const sym = SYMBOLS[this.padHero.hero.active.sym];
     const m = W * 0.18, s = W - m * 2;
     g.lineCap = 'round'; g.lineJoin = 'round';
-    g.strokeStyle = 'rgba(242,207,115,0.35)'; g.lineWidth = 22; g.beginPath();
+    g.strokeStyle = 'rgba(214,30,20,0.26)'; g.lineWidth = 26; g.beginPath();
     sym.forEach((p, i) => { const x = m + p[0] * s, y = m + p[1] * s; i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.stroke();
-    g.strokeStyle = 'rgba(255,240,190,0.9)'; g.lineWidth = 3; g.setLineDash([6, 8]); g.stroke(); g.setLineDash([]);
-    const st = sym[0]; g.fillStyle = '#7affa0'; g.beginPath(); g.arc(m + st[0] * s, m + st[1] * s, 9, 0, TAU); g.fill();
-    if (pts.length > 1) { g.strokeStyle = '#ffffff'; g.lineWidth = 8; g.shadowColor = '#fff2c2'; g.shadowBlur = 14; g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.shadowBlur = 0; }
+    g.strokeStyle = 'rgba(200,20,12,0.9)'; g.lineWidth = 4; g.setLineDash([5, 10]); g.stroke(); g.setLineDash([]);
+    const st = sym[0]; g.fillStyle = '#c8140c'; g.beginPath(); g.arc(m + st[0] * s, m + st[1] * s, 15, 0, TAU); g.fill(); g.fillStyle = '#fff'; g.font = '20px "HB Pop", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('起', m + st[0] * s, m + st[1] * s + 1);
+    if (pts.length > 1) { g.fillStyle = '#1d1020'; let w = 6; for (let i = 1; i < pts.length; i++) { const a = pts[i - 1], b = pts[i], d = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.ceil(d / 2)); w += (clamp(17 - d * 0.5, 7, 17) - w) * 0.3; for (let k = 0; k <= n; k++) { g.beginPath(); g.arc(a[0] + (b[0] - a[0]) * k / n, a[1] + (b[1] - a[1]) * k / n, w / 2, 0, TAU); g.fill(); } } } // a loaded brush
   },
   padDone(pts) {
     const sym = this.padHero.hero.active.sym;
     const score = recognize(pts, sym);
     const msg = document.querySelector('#pad .padmsg');
     if (score >= 0.72) {
-      msg.style.color = 'var(--good)'; msg.textContent = '發動！';
+      msg.style.color = '#ffd21c'; msg.textContent = '發動！';
       setTimeout(() => { this.closePad(); if (ABIL.canUse(G, G.user)) ABIL.activate(G, G.user, score); }, 180);
     } else {
-      msg.style.color = 'var(--bad)'; msg.textContent = '形狀不太對，再畫一次';
+      msg.style.color = '#ffb0a0'; msg.textContent = '畫歪了，再畫一次';
       setTimeout(() => this.drawPad([]), 400);
     }
   },
@@ -458,7 +510,7 @@ const UI = {
     if (this._lyK !== key || el.hidden) { this._lyK = key; el.hidden = false; el.innerHTML = ''; const W = y.y.l[i]; W.forEach(([q, c], k) => { const s = document.createElement('i'), call = i >= 2; s.textContent = c + (call && (k === W.length - 1 || W[k + 1][0] === W[0][0] + 8) ? '！' : ''); if (call && q === W[0][0] + 8) s.style.marginLeft = '.35em'; el.appendChild(s); }); el.classList.toggle('call', i >= 2); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
     const L = y.y.l[i]; for (let k = 0; k < L.length; k++) { const on = y.n >= L[k][0] - 0.15; if (el.children[k].className !== (on ? 'on' : '')) el.children[k].className = on ? 'on' : ''; }
   },
-  frame(dt) { this.lyricFrame();
+  frame(dt) { this.lyricFrame(); this.cardFrame(dt);
     if (!G) return;
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hideHint(); }
     this.layoutAim();
@@ -466,12 +518,12 @@ const UI = {
     this.updateRunnerUI();
     this.updateMini();
     // cards
-    if (this.cardB) { $('#bcard .hp i').style.width = (this.cardB.hp / this.cardB.maxHp * 100) + '%'; }
-    if (this.cardP) { $('#pcard .hp i').style.width = (this.cardP.hp / this.cardP.maxHp * 100) + '%'; $('#pcard .sta i').style.width = (this.cardP.stamina * 100) + '%'; }
+    const hp = (sel, pl) => { const el = $(sel), k = clamp(pl.hp / pl.maxHp, 0, 1); el.firstElementChild.style.width = (k * 100).toFixed(0) + '%'; el.classList.toggle('mid', k <= 0.55 && k > 0.28); el.classList.toggle('low', k <= 0.28); };
+    if (this.cardB) hp('#bcard .hp', this.cardB); if (this.cardP) { hp('#pcard .hp', this.cardP); $('#pcard .sta i').style.width = (this.cardP.stamina * 100).toFixed(0) + '%'; const k = this.cardP.sK || 0, kb = $('#pcard .kc'); if (kb.dataset.n !== this.cardP.id + k) { kb.dataset.n = this.cardP.id + k; kb.innerHTML = '<i>K</i>'.repeat(Math.min(k, 10)); } }
     const showCards = ['batterUp', 'pre', 'windup', 'flight'].includes(G.phase) && !(G.introT > 0);
     $('#bcard').hidden = !showCards; $('#pcard').hidden = !showCards;
     const hud = $('#hud');
-    hud.classList.toggle('cut', !!(G.cut || G.scene));
+    hud.classList.toggle('cut', !!(G.cut || G.scene || G.padOpen)); hud.classList.toggle('introing', G.introT > 0 && G.phase === 'batterUp');
     $('#aim').style.visibility = G.cut || G.scene ? 'hidden' : '';
     // commentary: each line stays ~3 s, or 1.6 s when more are waiting
     if (this.sayCur) { this.sayCur.t += dt; if (this.sayCur.t > (this.sayQ && this.sayQ.length ? 1.6 : 3.2)) this.sayNext(); }
@@ -488,8 +540,7 @@ const UI = {
     if (cv.width !== innerWidth || cv.height !== innerHeight) { cv.width = innerWidth; cv.height = innerHeight; }
     g.clearRect(0, 0, cv.width, cv.height);
     if (this.strokePts && this.strokePts.length > 1) {
-      g.lineCap = 'round'; g.strokeStyle = 'rgba(255,255,255,0.85)'; g.lineWidth = 6; g.shadowColor = '#9ad0ff'; g.shadowBlur = 10;
-      g.beginPath(); this.strokePts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.shadowBlur = 0;
+      g.lineCap = g.lineJoin = 'round'; g.beginPath(); this.strokePts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); for (const [w, c] of [[17, '#1d1020'], [11, '#ffd21c'], [4, '#ffffff']]) { g.lineWidth = w; g.strokeStyle = c; g.stroke(); }
     }
     if (this.tapRing) {
       const r = this.tapRing; r.t += 1 / 60;
@@ -502,39 +553,39 @@ const UI = {
       const sx = clamp(A.dx / (innerWidth * 0.16), -1, 1), sy = clamp(-A.dy / (innerHeight * 0.1), -1, 1);
       const ang = (-90 + sx * 40) * DEG, len = 70 + A.power * 110;
       const ex = s[0] + Math.cos(ang) * len, ey = s[1] + Math.sin(ang) * len;
-      const col = sy > 0.35 ? '#ffd25a' : sy < -0.35 ? '#7ad0ff' : '#ffffff';
-      g.lineCap = 'round'; g.lineJoin = 'round';
-      g.strokeStyle = 'rgba(0,0,0,0.55)'; g.lineWidth = 11; g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(ex, ey); g.stroke();
-      g.strokeStyle = col; g.lineWidth = 6; g.beginPath(); g.moveTo(s[0], s[1]); g.lineTo(ex, ey); g.stroke();
-      const hx = Math.cos(ang), hy = Math.sin(ang);
-      g.fillStyle = col; g.beginPath(); g.moveTo(ex + hx * 16, ey + hy * 16); g.lineTo(ex - hy * 11, ey + hx * 11); g.lineTo(ex + hy * 11, ey - hx * 11); g.closePath(); g.fill();
-      const dir = sx < -0.33 ? '左外野' : sx > 0.33 ? '右外野' : '中間', kind = sy > 0.35 ? '高飛' : sy < -0.35 ? '滾地' : '平飛';
-      g.font = '900 16px "Noto Sans TC", system-ui, sans-serif'; g.textAlign = 'center';
-      g.lineWidth = 4; g.strokeStyle = 'rgba(0,0,0,0.8)'; g.strokeText(dir + '・' + kind, ex + hx * 34, ey + hy * 34);
-      g.fillStyle = col; g.fillText(dir + '・' + kind, ex + hx * 34, ey + hy * 34);
+      const col = sy > 0.35 ? '#ffd21c' : sy < -0.35 ? '#ff7b17' : '#ffffff', hx = Math.cos(ang), hy = Math.sin(ang), w0 = 5, w1 = 13; // a fat hand-drawn arrow
+      g.lineJoin = 'round'; g.beginPath(); g.moveTo(s[0] - hy * w0, s[1] + hx * w0); g.lineTo(ex - hy * w1, ey + hx * w1); g.lineTo(ex - hy * w1 * 2.300 - hx * 3, ey + hx * w1 * 2.300 - hy * 3); g.lineTo(ex + hx * 34, ey + hy * 34); g.lineTo(ex + hy * w1 * 2.300 - hx * 3, ey - hx * w1 * 2.300 - hy * 3); g.lineTo(ex + hy * w1, ey - hx * w1); g.lineTo(s[0] + hy * w0, s[1] - hx * w0); g.closePath();
+      g.lineWidth = 8; g.strokeStyle = '#1d1020'; g.stroke(); g.fillStyle = col; g.fill();
+      const dir = sx < -0.33 ? '左外野' : sx > 0.33 ? '右外野' : '中間', kind = sy > 0.35 ? '高飛' : sy < -0.35 ? '滾地' : '平飛', tx = clamp(ex + hx * 60, 74, innerWidth - 74), ty = Math.max(150, ey + hy * 60);
+      g.font = '26px "HB Pop", "HB Round", sans-serif'; g.textAlign = 'center'; g.lineWidth = 8; g.strokeStyle = '#1d1020'; g.strokeText(dir + kind, tx, ty); g.fillStyle = col; g.fillText(dir + kind, tx, ty);
     }
     // pitching: preview of the path the ball will follow
     if (G.pathPreview && G.phase === 'windup' && G.isUserDefense()) {
       const pts = G.pathPreview.map(worldToScreen).filter(q => q[2] > 0);
       if (pts.length > 1) {
-        g.setLineDash([3, 6]); g.lineCap = 'round'; g.lineWidth = 3; g.strokeStyle = 'rgba(255,245,210,0.85)';
-        g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); g.stroke(); g.setLineDash([]);
+        g.lineCap = 'round'; g.beginPath(); pts.forEach((q, i) => i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1])); for (const [w, c, d] of [[8, 'rgba(29,16,32,.55)', []], [4.500, '#ffd21c', [2, 11]]]) { g.lineWidth = w; g.strokeStyle = c; g.setLineDash(d); g.stroke(); } g.setLineDash([]);
         const e = pts[pts.length - 1]; g.fillStyle = 'rgba(255,245,210,0.9)'; g.beginPath(); g.arc(e[0], e[1], 4, 0, TAU); g.fill();
       }
     }
   },
+  // the morning paper
   gameOver(G) {
     $('#hud').hidden = true; this.clearBaseBtns(); this.closePad();
-    const [a, h] = G.teams;
-    const userWon = G.winner === G.user, tie = G.winner < 0;
-    $('#scrOver .ov-title').textContent = tie ? '平手' : (G.koWin ? (userWon ? '擊倒勝！' : '被擊倒了…') : (userWon ? '勝利！' : '敗北…'));
-    $('#scrOver .ov-score').innerHTML = `<div><small>${a.meta.name}</small><span style="color:${a.meta.color}">${a.runs}</span></div><div style="font-size:20px;color:var(--mute)">-</div><div><small>${h.meta.name}</small><span style="color:${h.meta.color}">${h.runs}</span></div>`;
-    const n = Math.max(G.innings, G.inning);
-    let t = '<table><tr><th></th>' + Array.from({ length: n }, (_, i) => `<th>${i + 1}</th>`).join('') + '<th>R</th><th>H</th></tr>';
-    for (const T of G.teams) t += `<tr><th style="color:${T.meta.color}">${T.meta.short}</th>` + Array.from({ length: n }, (_, i) => `<td>${T.line[i] === undefined ? (i < G.inning ? 'x' : '') : T.line[i]}</td>`).join('') + `<td><b>${T.runs}</b></td><td>${T.hits}</td></tr>`;
-    t += '</table>';
-    $('#scrOver .ov-line').innerHTML = t;
-    $('#scrOver .ov-stats').innerHTML = `擊倒數：${a.meta.short} ${a.kos}・${h.meta.short} ${h.kos}　全壘打：${G.hrCount}` + (G.koLog.length ? `<br>退場英雄：${G.koLog.join('、')}` : '');
+    const [a, h] = G.teams, W = G.winner < 0 ? null : G.teams[G.winner], L = W ? G.teams[1 - G.winner] : null, won = G.winner === G.user, d = Math.abs(a.runs - h.runs), pick = l => l[Math.floor(Math.random() * l.length)], ti = $('#scrOver .ov-title');
+    ti.textContent = !W ? '打到天亮！' : G.koWin ? '全部躺平！' : d >= 6 ? '痛宰！' : d === 1 ? '驚險過關！' : '拿下！'; ti.classList.toggle('lost', !!W && !won);
+    $('.nwSub').textContent = !W ? `${a.meta.name} ${a.runs}：${h.runs} ${h.meta.name}　主審：我要回家` : G.koWin ? `${W.meta.name}把${L.meta.name}打到湊不出六個人` : `${W.meta.name} ${Math.max(a.runs, h.runs)}：${Math.min(a.runs, h.runs)} ${L.meta.name}${won ? '' : '　你沒有看錯，是你輸了'}`;
+    const now = new Date(); $('.nwDate').innerHTML = `天曆 ${now.getMonth() + 1} 月 ${now.getDate()} 日<br>${pick(['晴時多雲偶有落雷', '局部地區掉烏龜', '降雨機率要問龍王', '紫外線：后羿等級'])}`;
+    // man of the match
+    const T0 = W || a; const M = bestOf(T0), what = [M.sHR && `${M.sHR} 發全壘打`, M.sH && `${M.sH} 支安打`, M.sRBI && `${M.sRBI} 分打點`, M.sK && `${M.sK} 次三振`, M.sKO && `打趴 ${M.sKO} 人`].filter(Boolean).slice(0, 3).join('、');
+    const cv = $('.nwPic'), g = cv.getContext('2d'); g.fillStyle = '#e8d9ae'; g.fillRect(0, 0, 300, 300); try { g.save(); g.translate(150, 165); for (let i = 0; i < 24; i++) { g.rotate(TAU / 24); g.fillStyle = i % 2 ? 'rgba(29,16,32,.13)' : 'rgba(29,16,32,0)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(300, -40); g.lineTo(300, 40); g.fill(); } g.restore(); g.drawImage(this.portraitCanvas(M.hero), -14, -8, 328, 328); const im = g.getImageData(0, 0, 300, 300), D = im.data; for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) { const o = (y * 300 + x) * 4, v = (D[o] * 0.35 + D[o + 1] * 0.5 + D[o + 2] * 0.15) / 255, u = ((x + y) % 5 - 2) / 5, w = ((x - y + 300) % 5 - 2) / 5, dot = Math.hypot(u, w) * 1.150, k = v > 0.9 ? 0 : v < 0.24 ? 1 : dot < (1 - v) * 0.74 ? 0.78 : 0; D[o] = 29 + (236 - 29) * (1 - k); D[o + 1] = 16 + (224 - 16) * (1 - k); D[o + 2] = 32 + (190 - 32) * (1 - k); } g.putImageData(im, 0, 0); } catch (e) { } // coarse newsprint screen
+    $('.nwBody figcaption').textContent = `本場最佳球員 ${M.hero.name}（${pick(['千里眼', '順風耳', '荷米斯快遞', '路過的烏鴉'])} 攝）`;
+    const GN = { dog: '野狗叼球', mole: '地鼠偷球', cows: '牛群衝場', banana: '有人踩到香蕉皮', bird: '鴿子被球打中', ufo: '飛碟來抓球', melon: '投手丟出西瓜', bun: '投手丟出肉包', bomb: '投手丟出炸彈', chicken: '投手丟出一隻雞', clock: '投手丟出鬧鐘', brawl: '兩隊大亂鬥', argue: '打者抗議', poop: '鳥糞從天而降', slippers: '看台丟拖鞋', board: '計分板被打壞', geyser: '水管爆炸', bonk: '野手互撞', batfly: '球棒脫手', blimp: '飛船被打中', umpHit: '主審被球打到', invader: '觀眾闖進場', duel: '壘上對毆', headshot: '傳球打到頭' }, lg = Object.entries(GAG.log || {}).filter(([k]) => GN[k]).sort((x, y) => y[1] - x[1]), n = lg.reduce((q, [, v]) => q + v, 0);
+    $('.nwText').innerHTML = `<b>${M.hero.name}</b>昨天${what ? `繳出 ${what}的成績` : '從頭到尾都站得很帥'}，賽後表示：「${pick(['我只是想早點下班', '剛好球自己撞過來', '這都要感謝我的早餐', '下一題', '其實我看不懂規則', '我媽有來看'])}。」` + (n ? `比賽因為${lg.slice(0, 2).map(([k]) => GN[k]).join('和')}等狀況中斷 ${n} 次，主審說他「已經習慣了」。` : '整場比賽居然沒有動物闖入，球迷紛紛要求退票。') + (L ? `${L.meta.name}總教練拒絕受訪，並把記者的椅子拿走了。` : '');
+    const N = Math.max(G.innings, G.inning); let t = '<table><tr><th></th>' + Array.from({ length: N }, (_, i) => `<th>${i + 1}</th>`).join('') + '<th>分</th><th>安</th></tr>';
+    for (const T of G.teams) t += `<tr><th style="color:${T.meta.color}">${T.meta.short}</th>` + Array.from({ length: N }, (_, i) => `<td>${T.line[i] === undefined ? (i < G.inning ? 'x' : '') : T.line[i]}</td>`).join('') + `<td><b>${T.runs}</b></td><td>${T.hits}</td></tr>`;
+    $('#scrOver .ov-line').innerHTML = t + '</table>';
+    $('.nwHurt').innerHTML = '<b>送醫名單</b>' + (G.koLog.length ? G.koLog.join('、') + `，共 ${G.koLog.length} 位。均無大礙，只是臉腫了。` : '今天沒有人被打飛，醫護室免費供應茶水。');
+    $('.nwAd').innerHTML = pick(['<b>蟠桃大特價</b>三千年一熟，今天剛好熟。買一送長生不老。', '<b>避雷針</b>宙斯牌。被雷打到雙倍奉還。', '<b>徵捕手</b>不怕痛、會相撲者佳。供膳宿、附熊。', '<b>龍宮旅行社</b>三天兩夜。回來時請自備假牙。', '<b>尋鎚啟事</b>拾獲者請勿嘗試拿起。索爾 敬上', '<b>豆腐吃到飽</b>牛魔王推薦。本店不賣牛肉。', '<b>縫衣針出租</b>可當劍、可當球棒。一寸法師針線行']);
     setTimeout(() => this.show('scrOver'), 1200);
   },
 };

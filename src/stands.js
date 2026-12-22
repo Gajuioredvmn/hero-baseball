@@ -24,7 +24,7 @@ function ledTexture(mode) {
   const T = { play: [['熱血沸騰', '#ffd23c'], ['英雄棒球大戰', '#ffffff'], ['打到對方跪下', '#ff6a5a'], ['加油加油加油', '#7ad0ff'], ['神仙打架中', '#ffd23c'], ['小心飛球', '#8affa0']], hr: [['HOME RUN!!', '#ffe14a'], ['全壘打！！', '#ff5a4a'], ['HOME RUN!!', '#ffffff'], ['飛出去啦！！', '#7affff']] }[mode];
   g.fillStyle = mode === 'hr' ? '#7a1030' : '#141a4a'; g.fillRect(0, 0, W, H);
   if (mode === 'hr') { g.fillStyle = '#a01838'; for (let x = -64; x < W; x += 64) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 32, 0); g.lineTo(x + 64, 0); g.lineTo(x + 32, H); g.fill(); } }
-  g.font = '900 46px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.font = '900 46px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = W / T.length; T.forEach(([t, c], i) => { g.lineWidth = 9; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineJoin = 'round'; g.strokeText(t, w * (i + 0.5), H / 2 + 2, w - 40); g.fillStyle = c; g.fillText(t, w * (i + 0.5), H / 2 + 2, w - 40); g.fillStyle = c; g.beginPath(); g.arc(w * i, H / 2, 7, 0, TAU); g.fill(); });
   const gl = R.gl; if (!LED.tex) LED.tex = glTexture(cv, 0, 0, { mips: true, repeat: true }); else { gl.bindTexture(gl.TEXTURE_2D, LED.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D); }
 }
@@ -37,7 +37,7 @@ function bannerAtlas() {
   const cv = mkCanvas(1024, 1024), g = cv.getContext('2d'); // 2 x 8 cells of 512 x 128
   BANNERS.forEach(([t, bg, fg], i) => {
     const x = (i >> 3) * 512, y = (i & 7) * 128; g.fillStyle = bg; g.fillRect(x, y, 512, 128); g.strokeStyle = fg; g.lineWidth = 7; g.strokeRect(x + 8, y + 9, 496, 110);
-    g.save(); g.translate(x + 256, y + 66); g.rotate((i % 3 - 1) * 0.018); g.font = '900 84px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(t, 0, 0, 452); g.restore();
+    g.save(); g.translate(x + 256, y + 66); g.rotate((i % 3 - 1) * 0.018); g.font = '900 84px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(t, 0, 0, 452); g.restore();
   });
   return glTexture(cv, 0, 0, { mips: true });
 }
@@ -48,7 +48,7 @@ const FLAGS = { list: [], vao: null, n: 0, tex: null };
 function flagAtlas() {
   const cv = mkCanvas(512, 512), g = cv.getContext('2d'); // 2 x 4 cells of 256 x 128... E left, W right
   const cell = (x, y, bg, fn) => { g.save(); g.beginPath(); g.rect(x, y, 256, 128); g.clip(); g.fillStyle = bg; g.fillRect(x, y, 256, 128); g.translate(x + 128, y + 64); fn(); g.restore(); };
-  const txt = (t, c, s = 96) => { g.fillStyle = c; g.font = `900 ${s}px "Noto Sans TC", "PingFang TC", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 6); };
+  const txt = (t, c, s = 96) => { g.fillStyle = c; g.font = `900 ${s}px "HB Pop", "HB Round", "PingFang TC", sans-serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, 0, 6); };
   cell(0, 0, '#e8301f', () => { g.fillStyle = '#ffd23c'; g.beginPath(); g.arc(0, 0, 52, 0, TAU); g.fill(); txt('東', '#c81e14', 78); });
   cell(0, 128, '#ffcf3a', () => { g.strokeStyle = '#d8261c'; g.lineWidth = 16; g.strokeRect(-116, -52, 232, 104); txt('必勝', '#d8261c', 88); });
   cell(0, 256, '#ffffff', () => { g.fillStyle = '#e8301f'; g.fillRect(-128, -64, 40, 128); g.fillRect(88, -64, 40, 128); txt('神拳', '#c81e14', 84); });
@@ -193,7 +193,7 @@ function townTexture() { // one repeat = one window bay
 const SIGNS = [['珍珠奶茶', '#fff', '#c8327a'], ['夜市', '#ffe14a', '#c8261c'], ['熱血高校', '#1c3a8a', '#fff'], ['雞排', '#ff8a1e', '#fff'], ['神明保險', '#2a8a4a', '#fff'], ['大眾澡堂', '#2a6ad8', '#fff'], ['拳擊館', '#1c1c2a', '#ffd23c'], ['麵', '#fff4d6', '#d8261c']];
 function signAtlas() {
   const cv = mkCanvas(512, 512), g = cv.getContext('2d');
-  SIGNS.forEach(([t, bg, fg], i) => { const x = (i >> 2) * 256, y = (i & 3) * 128; g.fillStyle = bg; g.fillRect(x, y, 256, 128); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(x + 9, y + 9, 238, 110); g.fillStyle = fg; g.font = '900 76px "Noto Sans TC", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 128, y + 68, 212); });
+  SIGNS.forEach(([t, bg, fg], i) => { const x = (i >> 2) * 256, y = (i & 3) * 128; g.fillStyle = bg; g.fillRect(x, y, 256, 128); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(x + 9, y + 9, 238, 110); g.fillStyle = fg; g.font = '900 76px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 128, y + 68, 212); });
   return glTexture(cv, 0, 0, { mips: true });
 }
 function buildTown() {
@@ -231,7 +231,7 @@ function buildTown() {
   }
   { // blimp with a painted belly
     const b = new Geo(), t2 = new Geo(); b.ball([0, 0, 0], [15, 5.2, 5.2], [1, 0.98, 0.94, 1], 20, 12); b.ball([0, 0, 0], [10.2, 5.32, 5.32], [0.95, 0.3, 0.25, 1], 20, 12); b.box([0, -5.6, 0], [3.2, 1, 1.2], [0.3, 0.4, 0.7, 1]); for (const q of [[0, 1], [0, -1], [1, 0], [-1, 0]]) b.box([-13, q[0] * 3.6, q[1] * 3.6], [2.4, q[0] ? 2 : 0.25, q[1] ? 2 : 0.25], [1, 0.78, 0.24, 1]);
-    const cv = mkCanvas(512, 128), g2 = cv.getContext('2d'); g2.clearRect(0, 0, 512, 128); g2.font = '900 92px "Noto Sans TC", "PingFang TC", sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.lineWidth = 14; g2.strokeStyle = '#7a1420'; g2.strokeText('熱血轉播', 256, 66); g2.fillStyle = '#ffe14a'; g2.fillText('熱血轉播', 256, 66);
+    const cv = mkCanvas(512, 128), g2 = cv.getContext('2d'); g2.clearRect(0, 0, 512, 128); g2.font = '900 92px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.lineWidth = 14; g2.strokeStyle = '#7a1420'; g2.strokeText('熱血轉播', 256, 66); g2.fillStyle = '#ffe14a'; g2.fillText('熱血轉播', 256, 66);
     for (const s of [-1, 1]) t2.quad([-7.6 * s, -1.9, 5.5 * s], [7.6 * s, -1.9, 5.5 * s], [7.6 * s, 1.9, 5.5 * s], [-7.6 * s, 1.9, 5.5 * s], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
     const P = t => { const a = t * 0.045 + 0.4; return [[Math.sin(a) * 78, 62 + Math.sin(t * 0.5) * 1.6, -176 - Math.cos(a) * 26], Math.cos(a) >= 0 ? 0.1 * Math.sin(a) : PI + 0.1 * Math.sin(a)]; };
     ST.blimp = { P, hit: 0 }; // hit by a home run: it farts its way down behind the stands, and is back a couple of half innings later

@@ -58,6 +58,7 @@ const FX = {
       this.sfxWord(s[0], s[1], ['啪！', '鏘！', '鏘！！', '鏘——！！'][tier], 't' + tier);
       if (tier >= 1) this.shockDom(s[0], s[1], 't' + tier);
     }
+    if (tier >= 2) { const e = document.getElementById('invert'); if (e) { e.classList.remove('on'); void e.offsetWidth; e.classList.add('on'); } }
     buzz([12, 24, 45, [70, 40, 120]][tier]);
   },
   // ---------- batter auras (each hero's own presence while at bat) ----------
@@ -172,13 +173,9 @@ const FX = {
     if (!this.layer) return;
     const el = document.createElement('div');
     el.className = 'sfxw ' + cls; el.textContent = txt;
-    const fs = { t0: 26, t1: 38, t2: 54, t3: 72, m1: 30, m2: 46 }[cls] || 40;
-    const w = txt.length * fs * 0.95;
-    x = clamp(x + dx, w / 2 + 10, innerWidth - w / 2 - 10);
-    y = clamp(y + dy, fs * 1.4 + 60, innerHeight - 40);
-    el.style.left = x.toFixed(1) + 'px'; el.style.top = y.toFixed(1) + 'px';
-    el.style.setProperty('--rot', rrange(-14, 6).toFixed(1) + 'deg');
-    this.layer.appendChild(el);
+    el.style.setProperty('--rot', rrange(-14, 6).toFixed(1) + 'deg'); this.layer.appendChild(el);
+    const w = el.offsetWidth, h = el.offsetHeight; // keep the whole word on the screen
+    el.style.left = clamp(x + dx, w / 2 + 14, Math.max(w / 2 + 14, innerWidth - w / 2 - 14)).toFixed(1) + 'px'; el.style.top = clamp(y + dy, h * 1.35 + 60, innerHeight - 40).toFixed(1) + 'px';
     setTimeout(() => el.remove(), 1400);
   },
   shockDom(x, y, cls) {
@@ -193,7 +190,10 @@ const FX = {
   drawLines(dt) {
     const cv = this.impCv, g = this.impCtx; if (!cv || !g) return;
     const L = this.lines;
-    if (!L) { if (this.impDirty) { g.clearRect(0, 0, cv.width, cv.height); this.impDirty = false; } return; }
+    if (!L) {
+      if (SPD.focus > 0.04 && G) { const dpr = Math.min(1.5, window.devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr); if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; } g.clearRect(0, 0, W, H); SPD.overlay(g, W, H, dpr); this.impDirty = true; return; }
+      if (this.impDirty) { g.clearRect(0, 0, cv.width, cv.height); this.impDirty = false; } return;
+    }
     L.t += dt;
     const k = L.t / L.life;
     const dpr = Math.min(2, window.devicePixelRatio || 1), W = Math.round(innerWidth * dpr), H = Math.round(innerHeight * dpr);
@@ -324,6 +324,7 @@ const FX = {
     for (let i = 0; i < 5; i++) this.emit({ x: p[0], y: p[1] + 1, z: p[2], vx: Math.cos(i * 1.3) * 1.2, vy: 1.5, vz: Math.sin(i * 1.3) * 1.2, life: 1.8, size: 0.16, r: 1, g: 0.95, b: 0.3, drag: 0.5 });
   },
   onPitchRelease(p, P0) {
+    SPD.release(p, P0);
     this.trail = []; this.batTrail = null;
     if (p.special === 'sunArrow') { this.shake = 0.25; POST.flash = 0.15; POST.flashCol = [1, 0.7, 0.3]; }
     if (p.special === 'thunderZig') { POST.flash = 0.25; POST.flashCol = [0.7, 0.8, 1]; SFX.thunder(); }
@@ -439,6 +440,7 @@ const FX = {
     }
   },
   update(dt) {
+    SPD.update(dt);
     const step = arr => {
       for (let i = arr.length - 1; i >= 0; i--) {
         const p = arr[i];
@@ -472,16 +474,9 @@ const FX = {
       t.el.style.transform = `translate(${s[0].toFixed(1)}px, ${s[1].toFixed(1)}px) translate(-50%,-50%) scale(${(1 + Math.max(0, 0.25 - t.t) * 2).toFixed(2)})`;
       t.el.style.opacity = (1 - Math.max(0, (t.t - t.life * 0.6) / (t.life * 0.4))).toFixed(2);
     }
-    // ball trail
-    const b = FLD.ball;
-    const clonePitch = G && G.phase === 'flight' && G.pitch && G.pitch.clones && !G.pitch.trueSight;
-    const moving = (b.state === 'pitch' || b.state === 'fly' || b.state === 'loose' || b.state === 'throw') && b.visible !== false && !clonePitch; // a trail would give the real ball away
-    const bp = b.pos;
-    const BT = b.state === 'fly' && this.batTrail;
-    if (moving && bp) { this.trail.push(vcopy(bp)); if (this.trail.length > (BT ? BT.len : 18)) this.trail.shift(); }
+    const b = FLD.ball, bp = b.pos, BT = b.state === 'fly' && this.batTrail;
     if (G && G.phase === 'aim' && G.aim) { const pw = G.aim.power; for (let i = 0; i < 2; i++) this.emit({ x: b.pos[0] + gauss() * 0.08, y: b.pos[1] + gauss() * 0.08, z: b.pos[2] + gauss() * 0.08, vx: gauss() * 0.5, vy: gauss() * 0.5 + 0.3, vz: gauss() * 0.5, life: 0.25, size: 0.15 + pw * 0.35, r: 1, g: 0.9 - pw * 0.3, b: 0.5 - pw * 0.3, soft: true }); }
-    if (BT && b.visible !== false) for (let i = 0; i < BT.sparkle; i++) this.emit({ x: bp[0] + gauss() * 0.15, y: bp[1] + gauss() * 0.15, z: bp[2] + gauss() * 0.15, vx: gauss() * 0.6, vy: gauss() * 0.6, vz: gauss() * 0.6, life: rrange(0.3, 0.6), size: 0.35, r: BT.col[0], g: BT.col[1], b: BT.col[2], soft: true, drag: 1 });
-    else if (this.trail.length) this.trail.shift();
+    if (BT && b.visible !== false && MAIN.visMode !== 'chase') for (let i = 0; i < BT.sparkle; i++) this.emit({ x: bp[0] + gauss() * 0.15, y: bp[1] + gauss() * 0.15, z: bp[2] + gauss() * 0.15, vx: gauss() * 0.6, vy: gauss() * 0.6, vz: gauss() * 0.6, life: rrange(0.3, 0.6), size: 0.35, r: BT.col[0], g: BT.col[1], b: BT.col[2], soft: true, drag: 1 });
     // special pitch particles
     if (G && G.phase === 'flight' && G.pitch && G.pitch.special) {
       const sp = G.pitch.special, p = b.pos;
@@ -495,24 +490,28 @@ const FX = {
     }
     if (b.arrow && b.state === 'fly' && b.visible !== false) { const v = vlen(b.vel) || 1, f = b.arrow === 'fire'; for (let i = 0; i < (f ? 3 : 1); i++) { const q = vmad(b.pos, b.vel, -rand() * 0.6 / v); this.emit({ x: q[0], y: q[1], z: q[2], life: f ? 0.35 : 0.25, size: f ? 0.45 : 0.12, r: 1, g: f ? 0.45 : 0.85, b: f ? 0.1 : 0.4, soft: true }); } }
     if (b.hot && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], vy: 1, life: 0.4, size: 0.5, r: 1, g: 0.5, b: 0.15, soft: true });
-    if (b.glow && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], life: 0.2, size: 1.2, r: b.glow[0], g: b.glow[1], b: b.glow[2], soft: true });
+    if (b.glow && MAIN.visMode !== 'chase' && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], life: 0.2, size: 1.2, r: b.glow[0], g: b.glow[1], b: b.glow[2], soft: true });
     if (b.tornado && b.state === 'fly') for (let i = 0; i < 2; i++) { const a = rand() * TAU; this.emit({ x: b.pos[0] + Math.cos(a) * 0.8, y: b.pos[1] + gauss() * 0.4, z: b.pos[2] + Math.sin(a) * 0.8, vx: -Math.sin(a) * 3, vz: Math.cos(a) * 3, life: 0.4, size: 0.1, r: 0.85, g: 1, b: 0.9 }); }
     if (this.sand > 0 && rand() < 0.5) this.emit({ x: rrange(-40, 40), y: 0.2, z: rrange(-90, 0), vx: rrange(-1, 1), vy: 0.3, life: 1.5, size: 1.4, r: 0.85, g: 0.7, b: 0.45, a: 0.35, soft: true });
     // auras on players
     if (G) for (const T of G.teams) for (const id in T.players) { const pl = T.players[id]; if (pl.aura) { pl.aura.t += dt; if (pl.aura.t > 3) pl.aura = null; else if (pl.sprite.visible && rand() < 0.7) { const c = pl.aura.col; this.emit({ x: pl.pos[0] + gauss() * 0.3, y: 0.2 + rand() * 1.4, z: pl.pos[2] + gauss() * 0.3, vy: 2, life: 0.5, size: 0.08, r: c[0], g: c[1], b: c[2] }); } } }
   },
-  // the comic-book sweep a bat leaves behind: a broad crescent that thins out toward its tail
+  // the comic-book sweep a bat leaves behind: a broad crescent that thins out toward its tail.
+  // It is drawn through the places the weapon really was, frame by frame.
   swingArcs(tri) {
-    if (!G || !G.batter) return;
-    const B = G.batter, a = B.anim, h = B.hero; if (a.k !== 'swing' || h.archer || !B.sprite.visible) return;
-    const t1 = clamp(a.t / (a.dur || 0.36), 0, 1), end = 0.8; if (t1 < 0.38 || t1 > end + 0.18) return;
-    const hd = Math.min(t1, end), tl = Math.max(0.36, t1 - 0.2), fade = t1 > 0.66 ? clamp(1 - (t1 - 0.66) / 0.3, 0, 1) : 1; if (hd - tl < 0.01) return;
-    const c = (AURA[h.id] || { c: [1, 0.9, 0.5] }).c, W = h.look.bat && WPN3D[h.look.bat.t], len = (W ? W.hi : 0.86) * (B.sprite.look.batLen || 1), N = 16; let pi = null, po = null, pm = null, pk = 0;
+    const B = G ? G.batter : MAIN.swinger; if (!B) return;
+    const a = B.anim, h = B.hero, sp = B.sprite; if (a.k !== 'swing' || h.archer || !sp.visible || !sp.wpn) { this.arc = null; return; }
+    const t1 = clamp(a.t / (a.dur || 0.36), 0, 1), W = h.look.bat && WPN3D[h.look.bat.t], len = (W ? W.hi : 0.86) * (sp.look.batLen || 1);
+    if (!this.arc || this.arc.id !== h.id || t1 < this.arc.t) this.arc = { id: h.id, t: -1, p: [] };
+    const A = this.arc; if (t1 > A.t + 0.004) { A.t = t1; A.p.push({ t: t1, g: vmad(sp.wpn.g, sp.wpn.dir, sp.wpn.sl), d: sp.wpn.dir }); if (A.p.length > 40) A.p.shift(); }
+    const end = 0.8; if (t1 < 0.38 || t1 > end + 0.18) return;
+    const hd = Math.min(t1, end), tl = Math.max(0.36, t1 - 0.2), fade = t1 > 0.66 ? clamp(1 - (t1 - 0.66) / 0.3, 0, 1) : 1; if (hd - tl < 0.01 || A.p.length < 2) return;
+    const at_ = t => { let i = 1; while (i < A.p.length - 1 && A.p[i].t < t) i++; const p = A.p[i - 1], q = A.p[i], k = clamp((t - p.t) / (q.t - p.t || 1), 0, 1), r = rotVec(p.d, q.d); return [vlerp(p.g, q.g, k), vrot(p.d, vscale(r, k))]; };
+    const c = (AURA[h.id] || { c: [1, 0.9, 0.5] }).c, N = 20; let pi = null, po = null, pm = null, pk = 0;
     for (let i = 0; i <= N; i++) {
-      const u = i / N; let P = batSwing(h.stance || {}, tl + (hd - tl) * u, a.up || 0, a.pre || 0); if (h.bats === 'L') P = mirrorPose(P);
-      const g = P.bat.hand === 'both' ? vlerp(P.hR, P.hL, 0.5) : P.bat.hand === 'L' ? P.hL : P.hR, w = (0.1 + 0.55 * u);
-      const at = q => B.sprite.localToWorld(vmad(g, P.bat.dir, len * q)), o = at(1.04), m = at(1.04 - w * 0.35), n = at(1.04 - w), k = u * fade;
-      if (po) { const A = [1, 1, 0.94, 0.92 * pk], A2 = [1, 1, 0.94, 0.92 * k], C = [c[0], c[1], c[2], 0.6 * pk], C2 = [c[0], c[1], c[2], 0.6 * k], Z = [c[0], c[1], c[2], 0], Z2 = Z;
+      const u = i / N, [g, d] = at_(tl + (hd - tl) * u), w = (0.12 + 0.6 * u);
+      const at = q => sp.localToWorld(vmad(g, d, len * q)), o = at(1.05), m = at(1.05 - w * 0.38), n = at(1.05 - w), k = u * fade;
+      if (po) { const A = [1, 1, 0.94, 0.95 * pk], A2 = [1, 1, 0.94, 0.95 * k], C = [c[0], c[1], c[2], 0.66 * pk], C2 = [c[0], c[1], c[2], 0.66 * k], Z = [c[0], c[1], c[2], 0], Z2 = Z;
         tri(po, pm, o, A, A, A2); tri(pm, m, o, A, A2, A2); tri(pm, pi, m, C, Z, C2); tri(pi, n, m, Z, Z2, C2); }
       pi = n; po = o; pm = m; pk = k;
     }
@@ -522,26 +521,9 @@ const FX = {
     const glow = FX._rv || (FX._rv = { v: new Float32Array(RIB.max * 7), n: 0 }), solid = FX._rs || (FX._rs = { v: new Float32Array(RIB.max * 7), n: 0 });
     glow.n = solid.n = 0; let cur = glow; // glow is added to the picture, solid is painted over it
     const pushTri = (a, b, c, ca, cb, cc) => { const verts = cur.v; for (const [p, col] of [[a, ca], [b, cb], [c, cc]]) { if (cur.n >= RIB.max) return; const o = cur.n * 7; verts[o] = p[0]; verts[o + 1] = p[1]; verts[o + 2] = p[2]; verts[o + 3] = col[0]; verts[o + 4] = col[1]; verts[o + 5] = col[2]; verts[o + 6] = col[3]; cur.n++; } };
-    const strip = (pts, w0, col) => {
-      for (let i = 1; i < pts.length; i++) {
-        const a = pts[i - 1], b = pts[i];
-        const d = vnorm(vsub(b, a));
-        const toCam = vnorm(vsub(R.camPos, b));
-        const side = vnorm(vcross(d, toCam));
-        const wa = w0 * (i - 1) / pts.length, wb = w0 * i / pts.length;
-        const ca = [col[0], col[1], col[2], col[3] * (i - 1) / pts.length], cb = [col[0], col[1], col[2], col[3] * i / pts.length];
-        const a1 = vmad(a, side, wa), a2 = vmad(a, side, -wa), b1 = vmad(b, side, wb), b2 = vmad(b, side, -wb);
-        pushTri(a1, a2, b1, ca, ca, cb); pushTri(a2, b2, b1, ca, cb, cb);
-      }
-    };
     cur = solid;
     this.swingArcs(pushTri);
-    if (this.trail.length > 2) {
-      const sp = G && G.pitch && G.phase === 'flight' ? G.pitch.special : null;
-      const BT = FLD.ball.state === 'fly' && this.batTrail;
-      const col = sp ? (SPECIAL_COLORS[sp] || [1, 1, 1]).concat([0.9]) : BT ? BT.col : [1, 1, 1, 0.55];
-      strip(this.trail, sp ? 0.12 : BT ? BT.w : 0.05, col);
-    }
+    SPD.draw(pushTri);
     const line3 = (a, b, w, col) => { const d = vnorm(vsub(b, a)); const toCam = vnorm(vsub(R.camPos, a)); const side = vscale(vnorm(vcross(d, toCam)), w); pushTri(vadd(a, side), vsub(a, side), vadd(b, side), col, col, col); pushTri(vsub(a, side), vsub(b, side), vadd(b, side), col, col, col); };
     if (this.zoneFrame) {
       const sc = this.zoneFrame, zc = (ZONE.bot + ZONE.top) / 2, hh = (ZONE.top - ZONE.bot) / 2 * sc, hw = ZONE.x * (sc < 1 ? 0.75 : 1);

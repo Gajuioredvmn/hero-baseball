@@ -3,8 +3,9 @@ const SHOW = {
   actors: [], bubbles: [], confetti: 0, _acc: 0,
   // actor: { m: prop name | fn(a), pos, yaw, scale, rot, sq, life, upd(a, dt), shadow, small: no enlarging in wide shots }
   add(a) { a = Object.assign({ pos: [0, 0, 0], yaw: 0, scale: 1, t: 0, life: 3 }, a); this.actors.push(a); return a; },
-  clear() { this.actors = []; for (const b of this.bubbles) b.el.remove(); this.bubbles = []; this.confetti = 0; },
+  clear() { this.actors = []; for (const b of this.bubbles) b.el.remove(); this.bubbles = []; this.confetti = 0; EMO.clear(); },
   update(dt) {
+    EMO.update(dt);
     for (let i = this.actors.length - 1; i >= 0; i--) { const a = this.actors[i]; a.t += dt; if (a.upd) a.upd(a, dt); if (a.t >= a.life || a.dead) { if (a.end) a.end(a); this.actors.splice(this.actors.indexOf(a), 1); } }
     if (this.confetti > 0 && R.camPos) { // paper streamers drifting down in front of the lens
       this.confetti -= dt; this._acc += dt * 46; const C = [[1, 0.24, 0.2], [1, 0.84, 0.2], [0.2, 0.55, 1], [0.3, 0.85, 0.45], [1, 0.5, 0.75], [1, 1, 1]];
@@ -21,6 +22,7 @@ const SHOW = {
   },
   // called after the camera has moved
   layout() {
+    EMO.layout();
     for (const b of this.bubbles) {
       const w = b.who, p = w.sprite ? [w.pos[0], w.pos[1] + w.lift + 1.42 * (w.sprite.scale || 1) * (w.sprite.vis || 1), w.pos[2]] : vadd(w.pos, [0, (w.h || 1.5) * wideScale(w.pos), 0]), s = worldToScreen(p);
       const off = s[2] <= 0 || (w.sprite && !w.sprite.visible); b.el.style.opacity = off ? 0 : 1; if (off) continue;

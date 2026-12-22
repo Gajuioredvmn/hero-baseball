@@ -82,6 +82,18 @@ const SFX = {
     this.nb({ type: 'bandpass', f: 900, f2: 1300, dur: 2.8, g: 0.22, q: 0.6, a: 0.25 });
   },
   mitt(v = 1) { this.nb({ type: 'lowpass', f: 600, dur: 0.07, g: 0.5 * v }); this.tone({ type: 'sine', f: 220, f2: 90, dur: 0.08, g: 0.3 * v }); },
+  // the pitch coming in: the hiss climbs until it reaches the plate, then drops away as it goes past
+  pitchFly(kmh, T) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, k = clamp((kmh - 110) / 50, 0, 1), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.noise; s.loop = true;
+    f.type = 'bandpass'; f.Q.value = 1.1 + k; f.frequency.setValueAtTime(500 + 200 * k, t); f.frequency.exponentialRampToValueAtTime(1700 + 1500 * k, t + T); f.frequency.exponentialRampToValueAtTime(420, t + T + 0.13);
+    g.gain.setValueAtTime(0.02, t); g.gain.exponentialRampToValueAtTime(0.06 + 0.05 * k, t + T * 0.5); g.gain.exponentialRampToValueAtTime(0.3 + 0.45 * k, t + T); g.gain.exponentialRampToValueAtTime(0.0001, t + T + 0.16);
+    s.connect(f); f.connect(g); g.connect(this.master); s.start(t, Math.random()); s.stop(t + T + 0.2);
+    if (k > 0.6) this.tone({ type: 'sawtooth', f: 90, f2: 240, dur: T + 0.05, g: 0.05 * k, a: T * 0.8, lp: 700 });
+  },
+  batFly(ev = 40, la = 15, tier = 1) { // tearing away from the bat
+    const k = clamp((ev - 25) / 25, 0, 1); this.nb({ type: 'bandpass', f: 3600, f2: la > 27 ? 900 : 520, dur: 0.5 + 0.25 * k, g: 0.16 + 0.3 * k, q: 1.3, a: 0.006 });
+    if (tier >= 1) this.tone({ type: 'sine', f: 2100 + 500 * k, f2: la > 27 ? 900 : 420, dur: 0.55 + 0.2 * k, g: 0.05 + 0.05 * k, a: 0.01 });
+  },
   whoosh(v = 1) { this.nb({ type: 'bandpass', f: 700, f2: 2600, dur: 0.22, g: 0.18 * v, q: 1.4 }); },
   swing() { this.nb({ type: 'bandpass', f: 500, f2: 1800, dur: 0.14, g: 0.22, q: 1.2 }); },
   out() { this.tone({ type: 'square', f: 330, f2: 220, dur: 0.18, g: 0.06, lp: 1400 }); },

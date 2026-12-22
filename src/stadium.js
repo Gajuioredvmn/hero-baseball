@@ -128,7 +128,7 @@ function wallTexture() {
   g.fillStyle = '#0f8f86'; g.fillRect(0, 0, W, H); g.fillStyle = '#0c7d76'; for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 64, H);
   const ads = [['天庭快遞', '#e8301f', '#fff1c9'], ['雷霆電力', '#1f56e0', '#ffe36b'], ['龍宮海鮮', '#ffffff', '#0e7a8a'], ['冥府保險', '#5a2a9a', '#ffe14a'], ['月宮年糕', '#ffd23c', '#a8241c'], ['蜂蜜酒館', '#ff8a1e', '#ffffff'], ['筋斗雲航空', '#ffffff', '#e8301f'], ['奧林帕斯健身', '#16309a', '#ffd23c'], ['九尾茶屋', '#e84a8a', '#ffffff'], ['神鍛鐵工', '#2a2a3a', '#ff9a3c']];
   const n = 14, w = W / n; g.textAlign = 'center'; g.textBaseline = 'middle';
-  for (let i = 0; i < n; i++) { const [t, bg, fg] = ads[i % ads.length], x = i * w + 14; g.fillStyle = bg; g.fillRect(x, 15, w - 28, H - 22); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(x + 6, 21, w - 40, H - 34); g.fillStyle = fg; g.font = '900 54px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif'; g.fillText(t, x + w / 2 - 14, 55, w - 60); }
+  for (let i = 0; i < n; i++) { const [t, bg, fg] = ads[i % ads.length], x = i * w + 14; g.fillStyle = bg; g.fillRect(x, 15, w - 28, H - 22); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(x + 6, 21, w - 40, H - 34); g.fillStyle = fg; g.font = '900 54px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.fillText(t, x + w / 2 - 14, 55, w - 60); }
   g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 10); g.fillStyle = '#0a4f4a'; g.fillRect(0, 10, W, 4);
   return c;
 }
@@ -371,7 +371,7 @@ function buildLandmarks() {
     // centre bay: lintels, plaque, big roof
     S.box(F.at([0, y0 + 17, 0]), [6.6, 0.7, 0.8], jade, F.rot);
     S.box(F.at([0, y0 + 19.6, 0]), [6.9, 0.8, 0.9], red, F.rot);
-    plaques.push({ F, c: [0, y0 + 14.6, 0.95], w: 4.6, h: 2.4, tex: textTexture(160, 84, '#1c3a8a', '#ffd25a', '東天門', 'bold 46px "Noto Serif TC", serif') });
+    plaques.push({ F, c: [0, y0 + 14.6, 0.95], w: 4.6, h: 2.4, tex: textTexture(160, 84, '#1c3a8a', '#ffd25a', '東天門', 'bold 46px "HB Pop", "HB Round", serif') });
     S.box(F.at([0, y0 + 14.6, 0.5]), [2.6, 1.5, 0.35], [0.85, 0.65, 0.22, 1], F.rot);
     const top = geoRoof(S, F, y0 + 20.4, 9.5, 2.8, tileY, redD);
     Gw.box(F.at([0, top + 1.1, 0]), [0.5, 0.8, 0.5], gold, F.rot);
@@ -506,7 +506,7 @@ function buildScoreboard() {
   ST.meshes.push(ST.scoreMesh);
   drawScoreboard(null);
 }
-const SCFONT = (px, w = 900) => `${w} ${px}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
+const SCFONT = (px, w = 900) => `${w} ${px}px "HB Pop", "HB Round", "PingFang TC", sans-serif`;
 // what the big screen shows: null = the line score; { k: 'hr' | 'ko' | 'msg', ... } takes over for a while; ST.broken = smashed by a home run
 function scoreShow(m, sec) { ST.scoreMode = m ? Object.assign({ t: 0, sec: sec || 4, next: 0 }, m) : null; if (!m) drawScoreboard(G); }
 function scoreTick(dt) {
@@ -580,8 +580,9 @@ function drawStadium() {
   }
   drawMovers(pr);
   drawFlags(); drawCrowd();
-  // the backstop net goes last, see-through
-  pr = PROG.mesh; gl.useProgram(pr.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(pr.u.uSee, 0.26); gl.uniform1f(pr.u.uEmis, 0.4);
+  // the backstop net goes last, see-through; it only makes sense from inside the park: seen from above it is a scribble over the grass
+  const C = R.camPos, inPark = Math.hypot(C[0], C[2]) < boundaryR(Math.atan2(C[0], -C[2])), see = inPark ? 0.26 * clamp((9 - C[1]) / 3, 0, 1) : 0; if (see < 0.01) return;
+  pr = PROG.mesh; gl.useProgram(pr.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(pr.u.uSee, see); gl.uniform1f(pr.u.uEmis, 0.4);
   for (const m of ST.meshes) if (m.net) { gl.bindTexture(gl.TEXTURE_2D, m.tex); glDrawMesh(m.mesh); }
   gl.uniform1f(pr.u.uSee, 0); gl.depthMask(true); gl.disable(gl.BLEND);
 }

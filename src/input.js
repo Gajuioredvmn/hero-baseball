@@ -179,7 +179,7 @@ const INPUT = {
     this.mode = null;
   },
   evalPitch() {
-    const P = this.pts; if (P.length < 4) return;
+    const P = this.pts; if (P.length < 4 || pathLen(P) < 16) return; // only a tap
     const s = P[0], e = P[P.length - 1];
     if (s[1] - e[1] < innerHeight * 0.1) { UI.hint('由下往上畫出球路', 1.5); return; }
     const type = UI.pitchType;

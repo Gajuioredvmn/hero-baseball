@@ -10,7 +10,7 @@ function lerpPose(a, b, t) {
     else if (Array.isArray(va)) o[k] = va.map((x, i) => x + (vb[i] - x) * t);
     else if (k === 'bat' && va && vb) { // hands: a one-handed hold and a two-handed grip melt into each other (two = how much the other hand is on)
       const ta = va.hand === 'both' ? 1 : va.two || 0, tb = vb.hand === 'both' ? 1 : vb.two || 0, tw = ta + (tb - ta) * t, one = va.hand !== 'both' && (vb.hand === 'both' || t < 0.5) ? va.hand : vb.hand;
-      o[k] = { hand: tw > 0.999 || one === 'both' ? 'both' : one, two: tw, plant: (va.plant || 0) + ((vb.plant || 0) - (va.plant || 0)) * t, dir: vnorm(va.dir.map((x, i) => x + (vb.dir[i] - x) * t)) };
+      o[k] = { hand: tw > 0.999 || one === 'both' ? 'both' : one, two: tw, sl: (va.sl || 0) + ((vb.sl || 0) - (va.sl || 0)) * t, plant: (va.plant || 0) + ((vb.plant || 0) - (va.plant || 0)) * t, dir: vnorm(va.dir.map((x, i) => x + (vb.dir[i] - x) * t)) };
     }
     else o[k] = t < 0.5 ? va : vb;
   }
@@ -158,9 +158,9 @@ const STANCE = {
   },
   // 哪吒: on his toes like a fencer; now and then the fire-tipped spear makes one full turn over his head
   spin(t, p) {
-    const h = Math.abs(Math.sin(t * 5)) * 0.02, k = hold(t, 3.6, 0.95, 0.2), a = (t % 3.6) / 0.95 * TAU * 1.5;
+    const h = Math.abs(Math.sin(t * 5)) * 0.02, k = hold(t, 3.6, 1.05, 0.16), a = (t % 3.6) / 1.05 * TAU * 2;
     Object.assign(p, { root: [0.02, 0.385 + h, 0], fR: [0.17, 0.05 + h * 0.4, -0.05], fL: [-0.2, 0.06 + h * 0.8, 0.07] }, two([0.23, 0.66, 0.1], VN(0.62, 0.62, -0.42)));
-    return blendTo(p, { hR: [0.32, 0.86, 0.1], hL: [-0.28, 0.56, 0.16], bat: { hand: 'R', dir: VN(Math.cos(a), 0.22, Math.sin(a)) } }, k);
+    const q = blendTo(p, { hR: [0.4, 0.62, 0.06], eR: [0.55, 0.45, -0.1], hL: [-0.28, 0.56, 0.16], bat: { hand: 'R', dir: VN(0.1, 0, 0) } }, k), A = 2.2 + a; if (k > 0) q.bat.dir = VN(0.16 + 0.46 * (1 - k), Math.sin(A) * k + 0.62 * (1 - k), Math.cos(A) * k - 0.42 * (1 - k)); return q;
   },
   // 須佐之男: iai. Deep, silent, blade hidden behind the hip, only the eyes move
   iai(t, p) {
@@ -176,7 +176,7 @@ const STANCE = {
   upright(t, p) {
     const k = hold(t, 5.5, 2.3), b = Math.sin(t * 1.6) * 0.006;
     Object.assign(p, { root: [0.02, 0.405 + b, 0], pitch: 0.06, fR: [0.13, 0.05, -0.03], fL: [-0.14, 0.05, 0.03] }, two([0.24, 0.68 + b, 0.08], VN(0.12, 0.98, -0.12)));
-    return blendTo(p, { cYaw: 0.2, look: 0.7, hL: [-0.42, 0.72, 0.16], hR: [-0.06, 0.66, 0.2], eR: [0.3, 0.4, 0.4], bat: { hand: 'L', dir: VN(-0.06, 1, 0.04) } }, k);
+    return blendTo(p, { cYaw: 0.2, look: 0.7, hL: [-0.42, 0.72, 0.16], hR: [-0.06, 0.66, 0.2], eR: [0.3, 0.4, 0.4], bat: { hand: 'L', dir: VN(-0.06, 1 - 0.75 * Math.sin(k * PI), 0.04 + 1.5 * Math.sin(k * PI)) } }, k);
   },
   // 孫悟空: staff across the shoulders, rolling his hips; then he plants it, one knee up, fist on his hip, chin out at the pitcher
   yoke(t, p) {
@@ -192,13 +192,13 @@ const STANCE = {
   // 一寸法師: calls his shot like the Babe, then hops into the set-up
   point(t, p) {
     const k = hold(t, 5, 1.9), h = Math.abs(Math.sin(t * 5.5)) * 0.018;
-    p.root[1] += h; Object.assign(p, two([0.24, 0.7 + h, 0.07], VN(0.25, 0.92, -0.25)));
-    return blendTo(p, { root: [0, 0.42, 0], pitch: -0.08, cYaw: 0.5, yaw: 0.2, look: 1, hR: [-0.28, 0.84, 0.2], eR: [0.1, 0.5, 0.5], hL: [-0.23, 0.44, -0.02], eL: [-0.6, 0.55, -0.2], fist: 'both', bat: { hand: 'R', dir: VN(-0.9, 0.42, 0.05) } }, k);
+    p.root[1] += h; Object.assign(p, two([0.27, 0.6 + h, 0.1], VN(0.35, 0.86, -0.3)));
+    return blendTo(p, { root: [0, 0.42, 0], pitch: -0.08, cYaw: 0.5, yaw: 0.2, look: 1, hR: [-0.28, 0.84, 0.2], eR: [0.1, 0.5, 0.5], hL: [-0.23, 0.44, -0.02], eL: [-0.6, 0.55, -0.2], fist: 'both', bat: { hand: 'R', dir: VN(-0.9, 0.42, 0.05 + 1.6 * Math.sin(k * PI)) } }, k);
   },
   // 浦島太郎: the priest's stance, à la 落合博滿: loose arms, rod upright out in front, swaying like a float on the water
   fish(t, p) {
     const b = Math.sin(t * 1.5);
-    return Object.assign(p, { root: [0.02 + b * 0.012, 0.405, 0], roll: b * 0.03, pitch: 0.03, yaw: 0.15, cYaw: -0.05, look: 0.42, fR: [0.15, 0.05, -0.03], fL: [-0.16, 0.05, 0.02] }, two([0.05 + b * 0.025, 0.6, 0.31], VN(0.06 - b * 0.1, 0.99, 0.05)));
+    return Object.assign(p, { root: [0.02 + b * 0.012, 0.405, 0], roll: b * 0.03, pitch: 0.03, yaw: 0.15, cYaw: -0.05, look: 0.42, fR: [0.15, 0.05, -0.03], fL: [-0.16, 0.05, 0.02] }, two([0.08 + b * 0.025, 0.56, 0.31], VN(-0.12 - b * 0.1, 0.72, 0.66)));
   },
   // 黑帝斯: coiled low behind the shoulder, bident drawn back like a scythe
   low(t, p) {
@@ -218,7 +218,7 @@ const STANCE = {
   // 雅典娜: phalanx guard: spear levelled at the pitcher over the shoulder, front arm measuring the distance
   javelin(t, p) {
     const b = Math.sin(t * 2) * 0.012;
-    return Object.assign(p, { root: [0.05, 0.365 + b * 0.5, 0], pitch: 0.06, yaw: 0.1, cYaw: 0, look: 0.62, hR: [0.33, 0.82 + b, 0.02], eR: [0.7, 0.72, -0.2], hL: [-0.4, 0.7 - b, 0.12], bat: { hand: 'R', dir: VN(-0.98, -0.02 + b, 0.12) }, fR: [0.21, 0.05, -0.05], fL: [-0.22, 0.05, 0.05] });
+    return Object.assign(p, { root: [0.05, 0.365 + b * 0.5, 0], pitch: 0.06, yaw: 0.1, cYaw: 0, look: 0.62, hR: [0.3, 0.6 + b, 0.2], eR: [0.75, 0.5, -0.2], hL: [-0.4, 0.62 - b, 0.12], bat: { hand: 'R', dir: VN(-0.95, 0.1 + b, 0.3) }, fR: [0.21, 0.05, -0.05], fL: [-0.22, 0.05, 0.05] });
   },
   // 阿基里斯: sprinter in the blocks, leaning in, bat laid back, front heel tapping
   charge(t, p) {
@@ -280,7 +280,9 @@ const LOAD = {
   high: Object.assign({ pitch: -0.1 }, two([0.32, 0.92, -0.08], VN(0.2, 0.25, -0.95))),
   tiptoe: { fL: [-0.1, 0.1, 0.05] },
   charge: Object.assign({ pitch: 0.3, hPitch: -0.22 }, two([0.3, 0.64, -0.03], VN(0.82, 0.4, -0.42))),
-  smash: Object.assign({ pitch: -0.12, root: [0.08, 0.4, -0.02] }, two([0.31, 0.92, -0.08], VN(0.35, 0.6, -0.72))),
+  smash: { pitch: -0.12, root: [0.08, 0.4, -0.02], hR: [0.42, 0.8, -0.08], eR: [0.75, 0.6, -0.25], hL: [-0.34, 0.66, 0.2], eL: [-0.5, 0.45, -0.1], fist: 'both', bat: { hand: 'R', dir: VN(0.62, 0.68, -0.4) } },
+  staff: two([0.3, 0.56, 0.02], VN(0.9, 0.06, -0.42)),
+  point: two([0.3, 0.6, 0.04], VN(0.6, 0.6, -0.5)),
   pendulum: { fL: [0.02, 0.17, 0.08], root: [0.08, 0.4, 0] },
   snake: { roll: 0.14, root: [0.08, 0.37, 0] },
 };
@@ -318,22 +320,22 @@ function batSwing(st, t, up = 0, pre = 0) {
   const base0 = batStance(st, 0), L0 = batLoad(st, base0), y = contactY(up), deep = st.style === 'sumo' || st.style === 'iai' || st.style === 'low' || st.style === 'charge' ? 0.03 : 0;
   // contact: front leg braced, back heel up and knee driving at the plate, head down on the ball, hips open ahead of the chest
   const C = lookAt(Object.assign({}, base0, { root: [-0.06, 0.352 - deep, 0.05], yaw: 0.62, cYaw: 0.28, pitch: 0.2, roll: -0.05, hRoll: 0, hPitch: 0.16, look: 0.12, eR: [0.25, 0.3, 0.2], eL: [-0.4, 0.42, 0.3], fist: undefined,
-    fR: [0.15, 0.11, -0.06], fL: [-0.3, 0.05, 0.12], kR: [0.1, 0.26, 0.8], kL: [-0.6, 0.25, 0.5], expr: 'shout' }, two([-0.02, y, 0.32], VN(-0.08, up * 0.25 - 0.06, 1))));
+    fR: [0.15, 0.11, -0.06], fL: [-0.3, 0.05, 0.12], kR: [0.1, 0.26, 0.8], kL: [-0.6, 0.25, 0.5], expr: 'shout' }, two([-0.02, y, 0.32], VN(-0.08, up * 0.25 - 0.06, 1), { sl: 1 })));
   const F0 = FINISH[st.style] || [{}, {}];
   // follow: the barrel keeps going round to the pull side and starts to rise
-  const F = lookAt(Object.assign({}, C, { root: [-0.08, 0.375 - deep, 0.04], yaw: 1.0, cYaw: 0.75, pitch: 0.1, hPitch: 0.04, look: 0.5, eR: [0, 0.4, 0.5], eL: [-0.6, 0.45, -0.2], fR: [0.13, 0.14, -0.05], kR: [0, 0.28, 0.8] }, two([-0.31, 0.62 + up * 0.08, 0.08], VN(-0.5, 0.2 + up * 0.25, -0.85)), F0[0]));
+  const F = lookAt(Object.assign({}, C, { root: [-0.08, 0.375 - deep, 0.04], yaw: 1.0, cYaw: 0.75, pitch: 0.1, hPitch: 0.04, look: 0.5, eR: [0, 0.4, 0.5], eL: [-0.6, 0.45, -0.2], fR: [0.13, 0.14, -0.05], kR: [0, 0.28, 0.8] }, two([-0.31, 0.62 + up * 0.08, 0.08], VN(-0.5, 0.2 + up * 0.25, -0.85), { sl: 1 }), F0[0]));
   // finish: chest to the pitcher, up on the back toe, hands high over the front shoulder, bat wrapped down the back
-  const E = lookAt(Object.assign({}, F, { root: [-0.08, 0.4, 0.03], yaw: 1.1, cYaw: 0.8, pitch: 0.02, roll: 0, look: 0.85, eR: undefined, eL: undefined, fR: [0.1, 0.15, -0.04], expr: 'normal' }, two([-0.27, 0.8, -0.02], VN(0.35, 0.55, -0.75)), F0[1]));
+  const E = lookAt(Object.assign({}, F, { root: [-0.08, 0.4, 0.03], yaw: 1.1, cYaw: 0.8, pitch: 0.02, roll: 0, look: 0.85, eR: undefined, eL: undefined, fR: [0.1, 0.15, -0.04], expr: 'normal' }, two([-0.27, 0.8, -0.02], VN(0.35, 0.55, -0.75), { sl: 0.8 }), F0[1]));
   // the front foot plants while the hands stay back; then the hips open ahead of the shoulders and the bat comes through flat
   const stride = Object.assign({}, lerpPose(L0, C, 0.2), { hR: L0.hR, hL: L0.hL, bat: L0.bat, cYaw: L0.cYaw - 0.05, fL: C.fL, kL: C.kL, yaw: L0.yaw + 0.05 });
-  const launch = Object.assign({}, lerpPose(L0, C, 0.6), { yaw: 0.5, cYaw: lerp(L0.cYaw, C.cYaw, 0.35), fL: C.fL }, two([0.22, 0.6, 0.18], VN(0.78, 0.12, -0.6)));
-  const lag = Object.assign({}, lerpPose(L0, C, 0.82), { yaw: C.yaw, cYaw: 0, fL: C.fL }, two([0.12, 0.54 + up * 0.04, 0.3], VN(0.86, 0.0, 0.5)));
+  const launch = Object.assign({}, lerpPose(L0, C, 0.6), { yaw: 0.5, cYaw: lerp(L0.cYaw, C.cYaw, 0.35), fL: C.fL }, two([0.22, 0.6, 0.18], VN(0.78, 0.12, -0.6), { sl: 1 }));
+  const lag = Object.assign({}, lerpPose(L0, C, 0.82), { yaw: C.yaw, cYaw: 0, fL: C.fL }, two([0.12, 0.54 + up * 0.04, 0.3], VN(0.86, 0.0, 0.5), { sl: 1 }));
   // extension just past contact: both arms long through the ball
-  const ext = Object.assign({}, lerpPose(C, F, 0.35), { fL: C.fL }, two([-0.2, y + 0.04, 0.27], VN(-0.86, 0.04 + up * 0.25, 0.5)));
+  const ext = Object.assign({}, lerpPose(C, F, 0.35), { fL: C.fL }, two([-0.2, y + 0.04, 0.27], VN(-0.86, 0.04 + up * 0.25, 0.5), { sl: 1 }));
   for (const p of [stride, launch, lag, ext]) lookAt(p);
-  const pull = Object.assign({}, lerpPose(ext, F, 0.55), two([-0.29, y + 0.08, 0.17], VN(-0.95, 0.12 + up * 0.25, -0.28)));
+  const pull = Object.assign({}, lerpPose(ext, F, 0.55), two([-0.29, y + 0.08, 0.17], VN(-0.95, 0.12 + up * 0.25, -0.28), { sl: 1 }));
   const start = pre > 0 ? lerpPose(base0, L0, Math.min(1, pre)) : base0;
-  return keyPose([[0, start], [0.2, L0], [0.32, stride], [0.41, launch, 'in'], [0.46, lag, 'lin'], [0.5, C, 'lin'], [0.56, ext, 'lin'], [0.63, pull, 'lin'], [0.72, F, 'out'], [1, E]], t);
+  const out = Object.assign({}, keyPose([[0, start], [0.2, L0], [0.32, stride], [0.41, launch, 'in'], [0.46, lag, 'lin'], [0.5, C, 'lin'], [0.56, ext, 'lin'], [0.63, pull, 'lin'], [0.72, F, 'out'], [1, E]], t)); out.quick = t > 0.33 && t < 0.8 ? 1 : 0; return out;
 }
 // cartoon squash and stretch through the swing: [width, height]
 function swingSq(t) {

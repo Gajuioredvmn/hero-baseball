@@ -15,11 +15,11 @@
 
   <div id="hud" hidden>
     <div id="pitchMenu" hidden>
-      <button data-t="FB"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M24 40V11M14 20 24 10l10 10"/></svg></i><b>直球</b></button>
-      <button data-t="SL"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M15 40c0-16 3-24 17-28M22 9l12 2-4 12"/></svg></i><b>滑球</b></button>
-      <button data-t="CB"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M14 38C12 16 24 4 31 13c5 7-2 14-6 21M20 27l4 9 9-5"/></svg></i><b>曲球</b></button>
-      <button data-t="CH"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M24 41v-5M24 30v-5M24 19V9M15 17l9-9 9 9"/></svg></i><b>變速</b></button>
-      <button data-t="SF"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M18 40V17c0-10 12-10 12 0v18M22 28l8 9 8-9"/></svg></i><b>指叉</b></button>
+      <button data-t="FB"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M24 40V11M14 20 24 10l10 10"/></svg></i><em class="eyes"><i></i><i></i><i></i></em><b>直球</b></button>
+      <button data-t="SL"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M15 40c0-16 3-24 17-28M22 9l12 2-4 12"/></svg></i><em class="eyes"><i></i><i></i><i></i></em><b>滑球</b></button>
+      <button data-t="CB"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M14 38C12 16 24 4 31 13c5 7-2 14-6 21M20 27l4 9 9-5"/></svg></i><em class="eyes"><i></i><i></i><i></i></em><b>曲球</b></button>
+      <button data-t="CH"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M24 41v-5M24 30v-5M24 19V9M15 17l9-9 9 9"/></svg></i><em class="eyes"><i></i><i></i><i></i></em><b>變速</b></button>
+      <button data-t="SF"><i class="pmB"><svg viewBox="0 0 48 48"><path d="M18 40V17c0-10 12-10 12 0v18M22 28l8 9 8-9"/></svg></i><em class="eyes"><i></i><i></i><i></i></em><b>指叉</b></button>
     </div>
     <div id="powerBar" hidden>
       <div class="pbS"><b>甜蜜點</b></div>
@@ -51,6 +51,12 @@
       <svg class="gBat" viewBox="-5 -5 310 54" preserveAspectRatio="none" aria-hidden="true"><use href="#batShape" fill="#1d1020" stroke="#1d1020" stroke-width="9"/><use href="#batShape" fill="#7d5a3a"/><g clip-path="url(#batClip)"><rect class="gf" x="0" y="0" width="0" height="44"/><path d="M0 14H300" stroke="#fff" stroke-opacity=".5" stroke-width="5"/></g></svg>
       <button id="skillBtn" disabled><svg class="skF" viewBox="0 0 120 120" aria-hidden="true"><path d="M60 2c6 14 16 12 18 0 6 12 14 14 24 6-1 12 3 18 15 20-9 8-9 16 1 24-13 1-18 8-14 20-12-3-20 1-22 13-9-7-17-5-22 6-5-11-13-13-22-6-2-12-10-16-22-13 4-12-1-19-14-20 10-8 10-16 1-24 12-2 16-8 15-20 10 8 18 6 24-6 2 12 12 14 18 0Z" fill="#ff7b17" stroke="#1d1020" stroke-width="4" stroke-linejoin="round"/><path d="M60 18c5 9 11 8 14 1 4 8 9 9 16 4-1 8 2 12 10 14-6 6-6 11 1 17-9 1-12 6-9 14-9-2-14 1-16 9-6-5-11-4-16 4-5-8-10-9-16-4-2-8-7-11-16-9 3-8 0-13-9-14 7-6 7-11 1-17 8-2 11-6 10-14 7 5 12 4 16-4 3 7 9 8 14-1Z" fill="#ffd21c"/></svg><svg class="skB" viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-ball"/></svg><span>必殺</span></button>
     </div>
+    <div id="tools" hidden>
+      <button id="btnBoard" class="tool"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M8 11h48v43H8z" fill="#c98a4b" stroke="#1d1020" stroke-width="3.500" stroke-linejoin="round"/><path d="M13 16h38v33H13z" fill="#2f7a55"/><path d="M32 45 21 34 32 23l11 11Z" fill="none" stroke="#fff" stroke-width="2.600" stroke-linejoin="round"/><path d="M17 20l5 5m0-5-5 5M41 40l5 5m0-5-5 5" stroke="#ffd21c" stroke-width="2.800" stroke-linecap="round"/><path d="M24 11V6h16v5" fill="#d9d2dc" stroke="#1d1020" stroke-width="3" stroke-linejoin="round"/></svg><span>戰術</span></button>
+      <button id="btnBunt" class="tool"><svg viewBox="0 0 64 64" aria-hidden="true"><g transform="translate(0 22) scale(.21 .42)"><use href="#batShape" fill="#1d1020" stroke="#1d1020" stroke-width="16"/><use href="#batShape" fill="#d99a50"/></g><use href="#ico-ball" x="34" y="3" width="23" height="23"/><path d="M39 45l-3 9M46 46v10M53 45l4 8" stroke="#1d1020" stroke-width="3.500" stroke-linecap="round"/></svg><span>短打</span></button>
+    </div>
+    <div id="ring" hidden><svg viewBox="-60 -60 120 120" aria-hidden="true"><circle class="rg0" r="24"/><circle class="rg1" r="24"/></svg><b></b></div>
+    <div id="sides" hidden><i class="l"><b>三壘側</b></i><i class="r"><b>一壘側</b></i></div>
     <div id="hint"><img alt=""><span></span></div>
     <div id="timing"></div>
     <div id="caption" aria-live="polite"><b class="cpL"><svg viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-mic"/></svg></b><span class="cpT"></span></div>
@@ -122,8 +128,23 @@
         <div class="opt"><span>打幾局</span><div class="seg" data-opt="innings"><button data-v="1">1 局<small>趕時間</small></button><button data-v="3" class="on">3 局<small>剛剛好</small></button><button data-v="9">9 局<small>拚到底</small></button></div></div>
         <div class="opt"><span>難　度</span><div class="seg" data-opt="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
         <div class="opt"><span>攻　守</span><div class="seg" data-opt="first"><button data-v="1" class="on">先攻</button><button data-v="0">後攻</button></div></div>
-        <button id="btnStart" class="burstBtn" data-burst="14,0.780,#e5301f,#ff7b17"><span class="pt" data-t="送出！">送出！</span></button>
+        <div class="lnGo"><button class="tag" id="btnLineup">排先發<br>名單</button><button id="btnStart" class="burstBtn" data-burst="14,0.780,#e5301f,#ff7b17"><span class="pt" data-t="送出！">送出！</span></button></div>
       </div>
+    </div>
+  </section>
+
+  <section id="scrBoard" class="screen dim" hidden>
+    <div class="bdWrap">
+      <div class="bdHead"><h2>戰術板</h2><span class="bdSub"></span><button class="tag" id="bdReset" hidden>恢復原本</button><button class="tag red" id="bdClose">回場上 ▶</button></div>
+      <div class="bdBoard">
+        <svg class="bdLines" viewBox="0 0 360 330" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="#fff" stroke-linecap="round" stroke-linejoin="round"><path d="M180 292 18 118M180 292 342 118" stroke-width="3" stroke-opacity=".6"/><path d="M14 122C60 8 300 8 346 122" stroke-width="3.500" stroke-opacity=".6" stroke-dasharray="46 3 70 5 30 2"/><path d="M180 288 282 188 180 92 78 188Z" stroke-width="4" stroke-opacity=".85" stroke-dasharray="80 3 120 4 60 2"/><path d="M181 291 283 190 182 90 76 187Z" stroke-width="1.500" stroke-opacity=".45"/><circle cx="180" cy="184" r="17" stroke-width="2.500" stroke-opacity=".6"/><path d="M272 188l10-9 10 9-10 9ZM170 92l10-9 10 9-10 9ZM68 188l10-9 10 9-10 9Z" fill="#fff" fill-opacity=".8" stroke="none"/></g></svg>
+        <div class="bdMen"></div>
+      </div>
+      <p class="bdNote"></p>
+      <div class="bdOrder" hidden></div>
+      <div class="bdBench"><span>板凳</span><div class="bdSit"></div></div>
+      <div class="bdActs"></div>
+      <div class="bdAsk" hidden><p></p><div><button class="slab red" id="bdYes">換！</button><button class="slab" id="bdNo">再想想</button></div></div>
     </div>
   </section>
 
@@ -149,15 +170,19 @@
       <div class="alHead"><button class="tag back" id="howBack">◀ 返回</button><h2>棒球隊新生手冊</h2></div>
       <div class="howgrid">
         <div class="hcard"><h3>打擊</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#8fdc5c"/><path d="M0 74h220v36H0z" fill="#f2ad66"/><path d="M96 88h28v8l-14 9-14-9z" fill="#fff" stroke="#1d1020" stroke-width="3"/><path d="M110 24 84 66M110 24l0 44M110 24l26 42" stroke="#fff" stroke-width="3" stroke-dasharray="2 7" stroke-linecap="round"/><use href="#ico-ball" x="93" y="50" width="34" height="34"/><path d="M176 98c-10-20-16-34-6-38 5-2 9 4 12 12V40c0-10 14-10 14 0v22c12-2 20 4 20 14v24" fill="#ffd9b8" stroke="#1d1020" stroke-width="3.500" stroke-linejoin="round"/><path d="M178 30l-7-9M189 25V13M200 30l7-9" stroke="#e5301f" stroke-width="4" stroke-linecap="round"/></svg>
-          <p>球進本壘板那一刻<b>按下螢幕</b>。打擊框會自己鎖定來球，好球壞球都打得到，只看時機。</p><p>打中時畫面變慢、跳出<b>球棒力氣條</b>。手指按住不放：左右滑決定方向，往上滑打高飛、往下滑打滾地；在發光的<b>甜蜜點放開</b>最有力。甜蜜點打出的平飛球和滾地球是會撞傷人的<b>殺人球</b>。每位英雄的甜蜜點位置、大小和速度都不一樣。</p></div>
+          <p>球進本壘板那一刻<b>按下螢幕</b>。打擊框會自己鎖定來球，好球壞球都打得到，只看時機。</p><p>打中時畫面變慢、跳出<b>球棒力氣條</b>。手指按住不放：左右滑決定方向，往上滑打高飛、往下滑打滾地；在發光的<b>甜蜜點放開</b>最有力。甜蜜點打出的平飛球和滾地球是會撞傷人的<b>殺人球</b>。每位英雄的甜蜜點位置、大小和速度都不一樣。</p><p><b>壞球打得到，但打不遠</b>。沉住氣等好球，四個壞球就能走上一壘。</p></div>
+        <div class="hcard"><h3>短打</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#8fdc5c"/><path d="M110 104 6 34M110 104 214 34" stroke="#fff" stroke-width="4"/><path d="M110 0v110" stroke="#fff" stroke-width="3" stroke-dasharray="7 7"/><g transform="translate(54 58) scale(.36 .5)"><use href="#batShape" fill="#1d1020" stroke="#1d1020" stroke-width="12"/><use href="#batShape" fill="#d99a50"/></g><use href="#ico-ball" x="146" y="22" width="28" height="28"/><path d="M138 62c4-6 8-10 14-13" fill="none" stroke="#e5301f" stroke-width="5" stroke-linecap="round"/></svg>
+          <p>打擊前點左下角的<b>短打</b>，球到的那一刻點螢幕<b>左半邊或右半邊</b>，球就往那邊滾。很適合把壘上的隊友往前送。兩好球時短打界外算三振。</p></div>
         <div class="hcard"><h3>投球</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#8fdc5c"/><rect x="88" y="14" width="44" height="50" fill="#fff" fill-opacity=".45" stroke="#1d1020" stroke-width="3"/><path d="M110 104C40 84 60 30 122 40" fill="none" stroke="#1d1020" stroke-width="10" stroke-linecap="round"/><path d="M110 104C40 84 60 30 122 40" fill="none" stroke="#ffd21c" stroke-width="5" stroke-linecap="round"/><use href="#ico-ball" x="108" y="26" width="28" height="28"/></svg>
-          <p>先選<b>球種</b>，再從螢幕下方<b>往上畫出球路</b>，手指放開的地方就是進壘點。盡量畫得誇張一點！</p><p>能彎多大看投手的「變化」，能拐幾個彎看「控球」。標<b>招牌</b>的是他的拿手球種，會多彎三成。彎越大越耗體力，球速由投手能力和球種決定。</p></div>
+          <p>先選<b>球種</b>，再從螢幕下方<b>往上畫出球路</b>，手指放開的地方就是進壘點。盡量畫得誇張一點！</p><p>能彎多大看投手的「變化」，能拐幾個彎看「控球」。標<b>招牌</b>的是他的拿手球種，會多彎三成。彎越大越耗體力，球速由投手能力和球種決定。</p><p>球種上的<b>眼睛</b>是打者看慣的程度，三顆就是被<b>看穿</b>，快換別種球；快慢交錯最難打。壘上有人時別畫得太低太偏，捕手會<b>漏接</b>。</p></div>
         <div class="hcard"><h3>必殺技</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#ffd21c"/><rect x="76" y="8" width="68" height="96" fill="#fff2a8" stroke="#1d1020" stroke-width="3"/><path d="M92 32h36L92 78h36" fill="none" stroke="#e5301f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 30l30 14M16 60h32M22 90l30-12M200 30l-30 14M204 60h-32M198 90l-30-12" stroke="#1d1020" stroke-width="4" stroke-linecap="round"/></svg>
           <p>好球、安打、出局、受傷都會累積必殺槽。球棒裝滿後點<b>必殺</b>，照著符咒畫一筆就能發動。</p><p>打擊時要在投手出手前發動。投球時發動後，照常選球種、畫球路，丟出去的就是魔球。</p></div>
-        <div class="hcard"><h3>守備</h3><p>野手會自己追球。接到球時時間會變慢，點畫面下方的<b>四個壘包</b>決定傳哪裡，會跳的紅色壘包是最好的選擇；不點就自動傳。</p></div>
-        <div class="hcard"><h3>跑壘</h3><p>跑者會自己判斷。球打出去後，畫面下方的壘包會出現跑者的臉和<b>衝！</b>或<b>退回</b>，點一下就能指揮。右上角的小球場看得到球、跑者和野手在哪裡。投手出手前，點右下角小球場的壘包可以盜壘。</p></div>
-        <div class="hcard"><h3>殺人棒球</h3><p>每位英雄都有體力。觸身球、強襲球、衝撞和必殺技都會扣血，扣光就<b>被擊倒退場</b>，換替補上。場上能打的不到 6 人就直接輸掉。</p></div>
-        <div class="hcard"><h3>比賽事件</h3><p><b>宿敵對決</b>：有過節的神明碰面會先放話，雙方必殺槽加 20%。<b>覺醒</b>：被球砸過、或隊友被擊倒，下一個打席會爆發。<b>關鍵時刻</b>：滿壘或最終局落後，全場沸騰。<b>天候異變</b>：暴雨、雷雨、強風、濃霧、大雪（滾地球會越滾越大顆）、魚雨（小心踩到魚），每次持續半局。</p></div>
+        <div class="hcard"><h3>守備</h3><p>野手會自己追球。球快要漏掉時會出現圈圈，<b>兩圈重疊的那一刻點螢幕</b>，就能撲到球，或跳起來沒收全壘打。</p><p>接到球時時間會變慢，點畫面下方的<b>四個壘包</b>決定傳哪裡，會跳的紅色壘包是最好的選擇；不點就自動傳。</p></div>
+        <div class="hcard"><h3>跑壘</h3><p>跑者會自己判斷來不來得及，沒把握就留在壘上。想賭一把，點畫面下方有他的臉的<b>衝！</b>；看情況不對就點<b>退回</b>。右上角的小球場看得到球、跑者和野手在哪裡。</p><p>高飛球被接住後，飛得夠深，三壘跑者會自己跑回來得分；差一點點的，由你決定要不要<b>衝！</b></p></div>
+        <div class="hcard"><h3>盜壘與牽制</h3><p>打擊前點右下角小球場的下一個壘包，跑者就會<b>盜壘</b>，下面會寫有幾成把握。投手牽制時，<b>馬上點螢幕</b>就能撲回壘包。</p><p>換你投球時，跑者要是<b>抖個不停又離壘很遠</b>，就是想跑，點他就能<b>牽制</b>。同一個打者面前第三次牽制還沒抓到，算投手犯規，跑者全部進一個壘。</p></div>
+        <div class="hcard"><h3>戰術板</h3><p>投球前點<b>戰術</b>：代打、代跑、換投手、對調守位、全隊往前或往後站、故意保送。對方飛毛腿站上三壘時往前站，比較守得住本壘，但也容易被打穿；往後站是防長打。<b>急救箱</b>能幫一個人補 40 點體力。換下來的人這場不能再上場。</p><p>開打前按<b>排先發名單</b>，可以自己決定打序、守位和先發投手。站到不習慣的位置比較容易漏接。</p></div>
+        <div class="hcard"><h3>殺人棒球</h3><p>每位英雄都有體力。觸身球、強襲球、衝撞和必殺技都會扣血，扣光就<b>被擊倒退場</b>，換替補上。體力剩不到三成就會<b>受傷</b>：跑得慢、打不遠、球速也掉。場上能打的不到 6 人就直接輸掉。</p></div>
+        <div class="hcard"><h3>比賽事件</h3><p><b>宿敵對決</b>：有過節的神明碰面會先放話，雙方必殺槽加 20%。<b>覺醒</b>：被球砸過、或隊友被擊倒，下一個打席會爆發。<b>關鍵時刻</b>：滿壘或最終局落後，雙方都卯足全力，球更快、也打得更遠。<b>天候異變</b>：暴雨、雷雨、強風、濃霧、大雪（滾地球會越滾越大顆）、魚雨（小心踩到魚），每次持續半局。</p><p>延長賽每個半局從<b>二壘有人</b>開始。9 局的比賽打完五局差 15 分、打完七局差 10 分，就提前結束。</p></div>
         <div class="hcard"><h3>球場怪事</h3><p>野狗叼球（搶輸了會咬屁股）、牛群把野手載走、湖中女神問你掉的是哪顆球、食人花、壘包長腳逃走、投手的媽媽打電話來……四十多種狀況都會<b>真的影響比賽</b>。打中鴿子的話，小心牠的親戚來報仇。觸身球還可能引發兩隊大亂鬥。</p></div>
         <div class="hcard"><h3>應援曲與繞場</h3><p>每位英雄上場都有自己的應援曲，歌詞會跟著亮。打出全壘打會繞場慶祝，<b>點一下</b>可以跳過。嫌吵可以在暫停時關掉音樂。</p></div>
       </div>
@@ -182,7 +207,9 @@
       <h2 class="ov-title"></h2>
       <div class="nwSub"></div>
       <div class="nwBody"><figure><canvas class="nwPic" width="300" height="300"></canvas><figcaption></figcaption></figure><div class="nwText"></div></div>
+      <div class="nwRec"></div>
       <div class="ov-line"></div>
+      <details class="nwBox2"><summary>個人成績表</summary><div class="bxT"></div></details>
       <div class="nwRow"><div class="nwBox nwHurt"></div><div class="nwBox nwAd"></div></div>
       <div class="menu"><button id="btnAgain" class="burstBtn" data-burst="14,0.800,#e5301f,#ff7b17"><span class="pt" data-t="再來一場！">再來一場！</span></button><button class="tag" id="btnHome">◀ 回封面</button></div>
     </div>

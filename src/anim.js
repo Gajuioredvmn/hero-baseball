@@ -268,6 +268,16 @@ function bowShoot(t, up = 0) {
   P.bow = { hand: 'L', dir: vnorm([d[0], d[1] + up * 0.12, d[2]]), draw: 0, arrow: false }; P.expr = 'shout';
   return P;
 }
+// squared round to bunt: chest to the pitcher, knees soft, one hand up the barrel, the bat laid flat across the plate at the height of the ball
+function buntPose(t, y = 0.6, hit = 0) {
+  const b = Math.sin(t * 5) * 0.004, h = clamp(y, 0.52, 0.76) - 0.05, back = 0.05 * hit, d = VN(-0.1, 0.05 - 0.06 * hit, 1), L = [-0.29 + back, h + b, 0.09];
+  return { root: [-0.03 + back * 0.4, 0.335 + b, 0.02], pitch: 0.2, roll: 0, yaw: 0.78, cYaw: 0.42, hPitch: 0.05, hYaw: -0.12, hRoll: 0, fR: [0.12, 0.05, 0.13], fL: [-0.12, 0.05, -0.12], kR: [-0.3, 0.28, 0.45], kL: [-0.6, 0.28, 0.1],
+    hL: L, hR: [L[0] + d[0] * 0.3 - 0.015, L[1] + d[1] * 0.3 - 0.035, L[2] + d[2] * 0.3], eL: [-0.1, 0.3, -0.4], eR: [0.1, 0.25, 0.5], fist: 'both', expr: hit ? 'shout' : 'normal', bat: { hand: 'L', dir: d } };
+}
+// 后羿 lays his bow across instead
+function bowBunt(t, y = 0.6, hit = 0) {
+  const P = buntPose(t, y, hit), d = VN(-1, 0.02, 0.12); delete P.bat; P.hL = [-0.3 + 0.05 * hit, clamp(y, 0.52, 0.76) - 0.02, 0.36]; P.hR = [-0.12, 0.42, 0.02]; P.bow = { hand: 'L', dir: d, draw: 0, arrow: false, cant: 1.45 }; return P;
+}
 // the load he sinks into while the pitch is on its way: weight back, front knee up and in, shoulders wound past the hips, hands back
 const LOAD = {
   sumo: { root: [0.07, 0.29, -0.02], fL: [-0.26, 0.2, 0.05], kL: [-0.9, 0.55, 0.4] },

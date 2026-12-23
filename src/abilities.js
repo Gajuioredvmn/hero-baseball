@@ -16,7 +16,7 @@ const ABIL = {
     const hero = this.activeHero(G, side);
     if (!hero) return false;
     const a = heroActive(hero, G.half === side);
-    T.gauge = 0; UI.updateGauges();
+    T.gauge = 0; UI.updateGauges(); T.bunt = false;
     T.armed = { id: a.id, kind: G.half === side ? 'bat' : 'pitch', q: quality, by: hero };
     if (MAIN.gaugeCheat) console.log('LOG special', hero.hero.name, a.id);
     // what it does before the pitch; what is seen of it comes in its scene (specials.js), the rest once that is over

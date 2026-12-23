@@ -30,7 +30,7 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;

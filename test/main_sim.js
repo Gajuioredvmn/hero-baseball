@@ -16,12 +16,12 @@ const origFlash = UI.flashCall.bind(UI);
 stats.byHero = {};
 UI.flashCall = (t, c) => { stats.labels[t] = (stats.labels[t] || 0) + 1; const B = G && G.batter; if (B) { const h = stats.byHero[B.hero.name] = stats.byHero[B.hero.name] || {}; h[t] = (h[t] || 0) + 1; } };
 UI.portrait = UI.face = UI.sticker = () => ''; UI.gameOver = UI.pauseFace = UI.fillTeamFaces = () => {}; UI.banner = () => {}; UI.gag = () => {}; UI.sceneStart = () => {}; UI.sceneEnd = () => {}; UI.toast = () => {}; UI.specialBanner = () => { stats.specials++; };
-FX.text3d = () => {}; FX.dmgNum = () => {}; FX.impact = () => {}; FX.mittPop = () => {}; FX.homeRun = () => {}; FX.sfxWord = () => {}; FX.shockDom = () => {};
+stats.txt = {}; FX.text3d = (p, t) => { if (/失誤|暴傳|衝撞|美技|沒收|殺人球/.test(t)) stats.txt[t] = (stats.txt[t] || 0) + 1; }; FX.dmgNum = () => {}; FX.impact = () => {}; FX.mittPop = () => {}; FX.homeRun = () => {}; FX.sfxWord = () => {}; FX.shockDom = () => {};
 const origOut = GAME_API.addOut;
 let maxPlayT = 0;
 function runGame(seedTeam) {
   newGame({ userTeam: seedTeam, innings: inn, diff: 'normal', userBatsFirst: true, cpuOnly: true });
-  if (MAIN.gaugeCheat) {}
+  if (q.get('shift')) for (const T of G.teams) Object.defineProperty(T, 'shift', { get: () => q.get('shift') === 'normal' ? '' : q.get('shift'), set() {} }); // both sides stand like this all game long
   GAG.reset(); let steps = 0;
   const dt = 1 / 60;
   while (!G.over && steps < 60 * 60 * 120) {
@@ -32,7 +32,7 @@ function runGame(seedTeam) {
   }
   stats.games++;
   stats.runs[0] += G.teams[0].runs; stats.runs[1] += G.teams[1].runs;
-  stats.hits += G.teams[0].hits + G.teams[1].hits; stats.hr += G.hrCount; stats.kos += G.teams[0].kos + G.teams[1].kos;
+  stats.hits += G.teams[0].hits + G.teams[1].hits; stats.errs = (stats.errs || 0) + G.teams[0].errors + G.teams[1].errors; stats.hr += G.hrCount; stats.kos += G.teams[0].kos + G.teams[1].kos;
   return { steps, score: [G.teams[0].runs, G.teams[1].runs], inning: G.inning, over: G.over, ids: [G.teams[0].meta.id, G.teams[1].meta.id], lines: [G.teams[0].line, G.teams[1].line], hits: [G.teams[0].hits, G.teams[1].hits], kos: [G.teams[0].kos, G.teams[1].kos] };
 }
 const res = [];

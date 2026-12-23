@@ -131,6 +131,8 @@ const INPUT = {
     if (!G || G.over || G.cut || G.scene) return null;
     if (G.isUserOffense() && (G.phase === 'flight' || G.phase === 'windup' || G.phase === 'pre' || G.phase === 'aim')) return 'swing';
     if (G.isUserDefense() && G.phase === 'pre') return 'pitch';
+    if (G.isUserOffense() && G.phase === 'play' && FLD.pick && !FLD.pick.gone) return 'back';
+    if (G.isUserDefense() && G.phase === 'play' && FLD.ask && FLD.ask.got === undefined) return 'glove';
     return null;
   },
   last() { const p = this.pts[this.pts.length - 1]; return p ? [p[0], p[1]] : null; },
@@ -142,6 +144,8 @@ const INPUT = {
     this.mode = this.role();
     if (!this.mode) return;
     e.preventDefault();
+    if (this.mode === 'glove') { TAC.askTap(); this.mode = null; return; }
+    if (this.mode === 'back') { FLD.pick.back = Math.min(FLD.pick.back, FLD.pick.t + 0.03); UI.swingFx([e.clientX, e.clientY]); this.mode = null; return; } // he saw it coming
     if (this.mode === 'pitch' && !UI.pitchType) { UI.hint('先選擇球種', 1.4); UI.flashMenu(); this.mode = null; return; }
     try { this.el.setPointerCapture(e.pointerId); } catch (_) { }
     this.down = true; this.committed = false;
@@ -153,7 +157,7 @@ const INPUT = {
       this.committed = true;
       // touch + display latency compensation: judge the swing slightly earlier than the handler runs
       const evLag = clamp((performance.now() - e.timeStamp) / 1000, 0, 0.05);
-      G.doSwing({ angle: 10, power: 1, user: true, early: 0.02 + (isFinite(evLag) ? evLag : 0) });
+      G.doSwing({ angle: 10, power: 1, user: true, early: 0.02 + (isFinite(evLag) ? evLag : 0), bunt: !!G.bat.bunt, side: e.clientX < innerWidth / 2 ? -1 : 1 });
       UI.swingFx([e.clientX, e.clientY]);
     }
   },

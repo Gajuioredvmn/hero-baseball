@@ -30,7 +30,7 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -51,7 +51,7 @@ const MAIN = {
     this.coverT = 0; this.coverSide = Math.random() < 0.5 ? 1 : -1;
     this.demo = [star, foe, pal].map((h, i) => {
       const p = new Player(h, h.team === 'E' ? 0 : 1), left = h.delivery ? h.throws === 'L' : h.bats === 'L', s = i === 1 ? this.coverSide : -this.coverSide;
-      p.pos = i ? [s * 0.95, 0, -12.1] : [0, 0, -10.5]; p.yaw = (h.delivery ? 0.35 : 0.5) * (left ? -1 : 1) - (i ? s * 0.18 : 0);
+      p.pos = i ? [s * 0.95, 0, -5.6] : [0, 0, -4]; p.yaw = (h.delivery ? 0.35 : 0.5) * (left ? -1 : 1) - (i ? s * 0.18 : 0);
       p.rest = h.delivery ? 'pstand' : 'bat'; p.cue = [2.6, 4.9, 6.3][i]; p.setAnim(p.rest); p.sprite.visible = true; return p;
     });
     UI.freshCover(star.id);
@@ -106,7 +106,7 @@ const MAIN = {
     if (!G) { // title orbit
       const u = clamp(this.coverT / 9, 0, 1), e = 1 - (1 - u) * (1 - u), wide = asp > 1.1, D = lerp(4.9, 4.25, e), fov = wide ? 34 : 46, sc = this.demo[0].hero.look.scale || 1;
       const h = Math.tan(fov * DEG / 2) * D, x = Math.sin(u * 2.2 - 0.9) * 0.35 * this.coverSide, ty = 0.72 * Math.max(0.8, sc) + h * (wide ? 0.02 : 0.2); // the star stands under the title, or beside it on a wide screen
-      return { eye: [x - (wide ? h * asp * 0.16 : 0), 1.15, -10.5 + D], tgt: [-(wide ? h * asp * 0.16 : 0), ty, -10.5], fov, focus: [D, 1.8], hard: true };
+      return { eye: [x - (wide ? h * asp * 0.16 : 0), 1.15, -4 + D], tgt: [-(wide ? h * asp * 0.16 : 0), ty, -4], fov, focus: [D, 1.8], hard: true };
     }
     const mode = this.viewMode();
     const B = G.batter;
@@ -126,7 +126,7 @@ const MAIN = {
     if (mode.startsWith('scene')) return G.scene.cam(vfovFor);
     if (mode.startsWith('cut')) {
       const s = G.cut.shots[G.cut.i]; if (s.cam) return s.cam(vfovFor, G.cut.t); const who = s.who || G.batter, k = clamp(G.cut.t / (s.dur || 2), 0, 1);
-      if (s.kind === 'vs') return { eye: [9, 3.2, -4], tgt: [0, 1.2, -10], fov: vfovFor(64, 44, 66), focus: [12, 30], snap: 14 };
+      if (s.kind === 'vs') return { eye: [6.4, 2.2, -2.4], tgt: [0, 1.0, -5], fov: vfovFor(64, 44, 66), focus: [8, 20], snap: 14 };
       if (who === G.batter && G.phase !== 'play') return batterShot(who, k);
       // anybody else: from the front, a little off to the side, slow push-in
       const sc = who.sprite.scale || 1, e = k * k * (3 - 2 * k), yw = who.yaw;
@@ -141,40 +141,29 @@ const MAIN = {
       const bp = B ? B.pos : [-0.95 * side, 0, 0];
       const b = FLD.ball;
       const eye = [bp[0] - side * 1.7, 0.75, bp[2] + 3.3];
-      const tgt = vlerp([bp[0] * 0.5, 1.6, -6], b.pos, 0.8);
-      return { eye, tgt, fov: vfovFor(60, 46, 70), focus: [Math.min(60, vdist(eye, b.pos)), 40], snap: 14 };
+      const tgt = vlerp([bp[0] * 0.5, 1.6, -4], b.pos, 0.8);
+      return { eye, tgt, fov: vfovFor(60, 46, 70), focus: [Math.min(30, vdist(eye, b.pos)), 24], snap: 14 };
     }
     if (mode === 'chase') return SPD.chaseCam(vfovFor);
     if (mode === 'bat') {
       // low, close view from behind the plate on the batter's side: the batter is big and his stance reads in profile
       const side = B && B.hero.bats === 'L' ? -1 : 1; // RHB stands at -x
       const sc = B ? (B.sprite.scale || 1) : 1;
-      return { eye: [-0.35 * side, 1.0 + 0.3 * sc, 3.8], tgt: [-0.42 * side, 0.95, -8], fov: vfovFor(40, 46, 74), focus: [8, 22], snap: 10 };
+      return { eye: [-0.35 * side, 1.0 + 0.3 * sc, 5.0], tgt: [-0.42 * side, 0.95, -8], fov: vfovFor(31, 36, 60), focus: [8, 14], snap: 10 }; // a longish lens: the pitcher is a man, not a dot
     }
     if (mode === 'pitch') {
       const P = G.fld.pos.P;
       const s = P && P.hero.throws === 'L' ? -1 : 1;
-      return { eye: [-0.62 * s, 2.7, -26.2], tgt: [0, 0.92, 0], fov: vfovFor(12, 17, 28), focus: [26, 8], snap: 10 };
+      return { eye: [-0.62 * s, 2.95, -MZ - 6.4], tgt: [0, 0.92, 0], fov: vfovFor(15.5, 20, 34), focus: [MZ + 6.4, 6], snap: 10 };
     }
     if (mode === 'field' && G.phase === 'play' && FLD.ball.hr && FX.hrAt) { // home run: look up at the stands and the fireworks
       const a = FX.hrAt;
-      const eye = [a[0] * 0.06, 9, 16];
-      const tgt = [a[0] * 0.7, 22, a[2] * 0.75];
-      return { eye, tgt, fov: vfovFor(68, 44, 70), focus: [vdist(eye, tgt), 70] };
+      const eye = [a[0] * 0.3, 5.5, -8];
+      const tgt = [a[0] * 0.8, 9.5, a[2] * 0.85];
+      return { eye, tgt, fov: vfovFor(52, 40, 62), focus: [vdist(eye, tgt), 40] };
     }
-    if (mode === 'field' || mode === 'overview') {
-      const b = FLD.ball;
-      let f = (b.state !== 'none' && b.visible !== false && b.pos[1] > -1) ? vcopy(b.pos) : [0, 0, -22];
-      if (mode === 'overview') f = [0, 0, -24];
-      if (b.skyT > 0) f = [b.pos[0], 0, b.pos[2]];
-      const dxz = Math.hypot(f[0], f[2]);
-      const h = Math.min(f[1], 40);
-      const tgt = [f[0] * 0.75, h * 0.55, f[2] * 0.8 - 6];
-      const back = 20 + dxz * 0.18;
-      const eye = [f[0] * 0.25, 13 + dxz * 0.26 + h * 0.35, back];
-      return { eye, tgt, fov: vfovFor(62, 40, 64), focus: [vdist(eye, tgt), 18 + dxz * 0.2] };
-    }
-    return { eye: [0, 14, 24], tgt: [0, 0, -24], fov: vfovFor(62, 40, 64), focus: [40, 20] };
+    if (mode === 'field' || mode === 'overview') return FCAM.view();
+    return { eye: [0, 9, 14], tgt: [0, 0, -12], fov: vfovFor(62, 40, 64), focus: [24, 14] };
   },
   // which camera is actually on screen (holds the batting view for a beat after contact, HR launch shot)
   viewMode() {
@@ -189,9 +178,9 @@ const MAIN = {
     return G.camMode;
   },
   updateCam(dt) {
+    const c = this.cam, vm = this.viewMode();
+    if ((vm === 'field' || vm === 'overview') && !this.camOverride && !(vm === 'field' && FLD.ball.hr && FX.hrAt)) FCAM.update(dt, vm, c); else FCAM.leave();
     const d = this.desiredCam();
-    const c = this.cam;
-    const vm = this.viewMode();
     const rate = d.hard || (d.snap || (this.lastMode === 'pitch' && vm === 'field')) && this.lastMode !== vm ? 1 : 1 - Math.exp(-dt * (d.snap ? 9 : vm === 'field' && this.lastMode === 'launch' ? 2.2 : 3.2));
     if (vm !== this.lastMode) this.prevMode = this.lastMode;
     this.lastMode = vm;
@@ -241,7 +230,7 @@ const MAIN = {
     if (G) {
       // batting view = the catcher's eyes: leave the catcher and umpire out so nobody stands beside the batter
       const vm = this.viewMode(), batCam = vm === 'bat' || vm === 'intro' || (vm === 'chase' && (G.chase.up || R.camPos[2] > -2)), C = G.fld && G.fld.pos.C;
-      const S = STAGE.back && G.cut && G.cut.shots[G.cut.i], on = p => !S || p === S.who || p.anim.k === 'act'; // in front of a painted backdrop only the cast is there
+      const S = STAGE.back && G.cut && G.cut.shots[G.cut.i], on = p => (!S || p === S.who || p.anim.k === 'act') && !(vm.startsWith('gag') && p !== G.gagCam.who && vdistXZ(p.pos, R.camPos) < 2.2); // in front of a painted backdrop only the cast is there; and nobody's back in front of a close-up
       for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !(batCam && p === C) && on(p)) out.push(p); }
       if (G.ump && !batCam && on(G.ump)) out.push(G.ump);
     }
@@ -253,32 +242,26 @@ const MAIN = {
     postBegin(); FACE.left = 2;
     drawStadium(); STAGE.drawBack();
     const players = this.allSprites();
-    // wide shots: far players are drawn bigger than life, like any arcade ball game, so you can always tell who is who
-    { const vm = this.viewMode(), wide = vm === 'field' || vm === 'overview', snap = vm !== this.visMode; this.visMode = vm;
-      for (const p of players) {
-        const sp = p.sprite, D = Math.max(1, (sp.pos[0] - R.camPos[0]) * R.camFwd[0] + (0.7 - R.camPos[1]) * R.camFwd[1] + (sp.pos[2] - R.camPos[2]) * R.camFwd[2]);
-        const h = 1.4 * sp.scale * R.cssH / (2 * D * Math.tan(R.fovy / 2)), k = wide ? clamp(R.cssH * 0.068 * Math.sqrt(sp.scale) / h, 1, 3.4) : 1;
-        sp.vis = snap || !sp.vis ? k : lerp(sp.vis, k, 0.25);
-      } }
+    this.visMode = this.viewMode();
     // shadows
     const pr = PROG.decal;
     gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uVP, false, R.vp);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     gl.bindVertexArray(R.quadVAO); STAGE.drawMarks(pr);
     for (const p of players) {
-      const s = p.sprite.scale * (p.sprite.vis || 1) * (1 - Math.min(0.5, p.lift * 0.15));
+      const s = p.sprite.scale * (1 - Math.min(0.5, p.lift * 0.15));
       gl.uniform3f(pr.u.uPos, p.pos[0], groundY(p.pos[0], p.pos[2]) + 0.03, p.pos[2]);
       gl.uniform2f(pr.u.uSize, 0.95 * s, 0.7 * s); gl.uniform1f(pr.u.uRot, 0); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.42);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    for (const a of SHOW.actors) if (!a.hide && (a.m || a.sp) && !a.air) { const s = a.scale * (a.small ? 1 : wideScale(a.pos, a.scale)) / (1 + a.pos[1] * 0.12); gl.uniform3f(pr.u.uPos, a.pos[0], groundY(a.pos[0], a.pos[2]) + 0.03, a.pos[2]); gl.uniform2f(pr.u.uSize, 0.9 * s, 0.75 * s); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.36); if (a.pos[1] < 25) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    for (const a of SHOW.actors) if (!a.hide && (a.m || a.sp) && !a.air) { const s = a.scale / (1 + a.pos[1] * 0.12); gl.uniform3f(pr.u.uPos, a.pos[0], groundY(a.pos[0], a.pos[2]) + 0.03, a.pos[2]); gl.uniform2f(pr.u.uSize, 0.9 * s, 0.75 * s); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.36); if (a.pos[1] < 25) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     const b = FLD.ball;
     const ballVisible = G && b.state !== 'none' && b.pos[1] > -1;
     if (ballVisible) {
       const gy = groundY(b.pos[0], b.pos[2]) + 0.03;
       const hgt = Math.max(0, b.pos[1] - gy);
       const a = (G.pitch && G.pitch.clones && G.phase === 'flight') ? 0.62 : 0.45 / (1 + hgt * 0.08); // clone pitch: only the real ball casts this shadow
-      gl.uniform3f(pr.u.uPos, b.pos[0], gy, b.pos[2]); { const q = this.visMode === 'field' ? clamp(vdist(R.camPos, b.pos) / 36, 1, 3) : 1; gl.uniform2f(pr.u.uSize, 0.32 * q, 0.32 * q); } gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.02, 0.02, 0.05, a);
+      gl.uniform3f(pr.u.uPos, b.pos[0], gy, b.pos[2]); { const q = 1.24 * SPD.size(b.pos); gl.uniform2f(pr.u.uSize, q, q); } gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.02, 0.02, 0.05, a);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
     // landing marker for fly balls
@@ -286,7 +269,7 @@ const MAIN = {
       const land = FLD.pred.find(pt => !pt.air);
       if (land) {
         const pulse = 0.8 + 0.2 * Math.sin(R.time * 10);
-        gl.uniform3f(pr.u.uPos, land.p[0], groundY(land.p[0], land.p[2]) + 0.05, land.p[2]); gl.uniform2f(pr.u.uSize, 2.2 * pulse, 2.2 * pulse); gl.uniform1f(pr.u.uShape, 1); gl.uniform4f(pr.u.uCol, 1, 0.95, 0.6, 0.75);
+        gl.uniform3f(pr.u.uPos, land.p[0], groundY(land.p[0], land.p[2]) + 0.05, land.p[2]); gl.uniform2f(pr.u.uSize, 1.5 * pulse, 1.5 * pulse); gl.uniform1f(pr.u.uShape, 1); gl.uniform4f(pr.u.uCol, 1, 0.95, 0.6, 0.75);
         gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
       }
     }
@@ -319,7 +302,7 @@ const MAIN = {
       for (const c of p.clones) if (p.t / c.T <= 1.02) SPD.drawBall(clonePos(p, c, p.t), H, p.trueSight ? [0.42, 0.42, 0.5] : null);
       SPD.drawBall(b.pos, H, p.trueSight ? [0.6, 1, 0.6] : null);
     }
-    else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) { if (b.slash && (b.state === 'fly' || b.state === 'loose')) this.halfBall(b.pos, H, 0); else if (b.mask) toonMesh(prop(b.mask), { pos: [b.pos[0], b.pos[1] - 0.05, b.pos[2]], yaw: Math.atan2(b.vel[0], b.vel[2]), scale: b.mask === 'snowball' ? SPD.size(b.pos) : 1.3 * wideScale(b.pos, 1.3), rot: b.mask === 'snowball' ? [SPD.spin * 0.3, 0, 0] : [Math.sin(R.time * 26) * 0.12, 0, 0], pivot: b.mask === 'snowball' ? [0, 0.5, 0] : undefined }, H); else SPD.drawBall(b.pos, H); }
+    else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) { if (b.slash && (b.state === 'fly' || b.state === 'loose')) this.halfBall(b.pos, H, 0); else if (b.mask) toonMesh(prop(b.mask), { pos: [b.pos[0], b.pos[1] - 0.05, b.pos[2]], yaw: Math.atan2(b.vel[0], b.vel[2]), scale: b.mask === 'snowball' ? SPD.size(b.pos) : 1.3, rot: b.mask === 'snowball' ? [SPD.spin * 0.3, 0, 0] : [Math.sin(R.time * 26) * 0.12, 0, 0], pivot: b.mask === 'snowball' ? [0, 0.5, 0] : undefined }, H); else SPD.drawBall(b.pos, H); }
     const ph = FLD.phantomBall;
     if (ph && !ph.dead) this.halfBall(ph.pos, H, PI);
   },

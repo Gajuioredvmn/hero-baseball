@@ -3,13 +3,14 @@ const BALL_R = 0.037;
 // on-screen pitch speed: hard fastballs play close to real speed, slower pitches are slowed down more,
 // so the gap between pitch types and between pitchers stands out
 const pitchSpeedScale = kmh => 0.55 + 0.37 * clamp((kmh - 110) / 50, 0, 1);
-const kmh2sim = kmh => kmh / 3.6 * pitchSpeedScale(kmh);
+const kmh2sim = kmh => kmh / 3.6 * pitchSpeedScale(kmh) * MTR;
 // a look-alike ball from Loki's clone pitch: follows the real path on its own clock and drifts off to its own spot
 function clonePos(p, c, t) {
   const s = t / c.T, base = pitchPosIn(p, Math.min(1, s)), k = smooth((s - c.split) / 0.45);
   return [base[0] + c.off[0] * k, base[1] + c.off[1] * k, base[2]];
 }
-const DRAG = 0.0045, LIFT = 0.0012, GRAV = 9.8;
+// a real flight on a smaller scale: the same time in the air, MTR times the distance
+const DRAG = 0.0045 / MTR, LIFT = 0.0012 / MTR, GRAV = 9.8 * MTR;
 const ZONE = { x: 0.25, bot: 0.3, top: 0.92 };
 
 const diamondST = (x, z) => [(x - z) * 0.70710678, (-x - z) * 0.70710678];
@@ -58,15 +59,15 @@ function ballStep(b, dt, env) {
   for (let i = 0; i < sub; i++) {
     const v = b.vel, p = b.pos;
     const sp = Math.hypot(v[0], v[1], v[2]);
-    const onGround = p[1] <= groundY(p[0], p[2]) + BALL_R + 0.002 && Math.abs(v[1]) < 0.6;
+    const onGround = p[1] <= groundY(p[0], p[2]) + BALL_R + 0.002 && Math.abs(v[1]) < 0.6 * MTR;
     if (onGround) {
       // rolling
       const vh = Math.hypot(v[0], v[2]);
       const fair = isFair(p[0], p[2]);
-      const mu = ((fair && Math.hypot(p[0], p[2]) > 30) ? 3.6 : 3.0) * (env && env.roll || 1);
+      const mu = ((fair && Math.hypot(p[0], p[2]) > 30 * MTR) ? 3.6 : 3.0) * MTR * (env && env.roll || 1);
       if (vh > 0) { const nv = Math.max(0, vh - mu * h); v[0] *= nv / vh; v[2] *= nv / vh; }
       v[1] = 0; p[1] = groundY(p[0], p[2]) + BALL_R;
-      if (vh < 0.25) { v[0] = v[2] = 0; b.stopped = true; }
+      if (vh < 0.25 * MTR) { v[0] = v[2] = 0; b.stopped = true; }
     } else {
       const k = DRAG * (env && env.dragMul || 1);
       const lift = (b.liftOn ? LIFT : 0) * (env && env.liftMul || 1);
@@ -74,8 +75,8 @@ function ballStep(b, dt, env) {
       v[0] += (-k * sp * v[0]) * h;
       v[1] += (-GRAV * (b.gravMul || 1) - k * sp * v[1] + lift * vh2) * h;
       v[2] += (-k * sp * v[2]) * h;
-      if (b.wind) { v[0] += b.wind[0] * h; v[2] += b.wind[2] * h; }
-      if (env && env.wind && p[1] > 1.5) { v[0] += env.wind[0] * h; v[2] += env.wind[2] * h; } // weather: strong wind
+      if (b.wind) { v[0] += b.wind[0] * MTR * h; v[2] += b.wind[2] * MTR * h; }
+      if (env && env.wind && p[1] > 1.5) { v[0] += env.wind[0] * MTR * h; v[2] += env.wind[2] * MTR * h; } // weather: strong wind
     }
     p[0] += v[0] * h; p[1] += v[1] * h; p[2] += v[2] * h;
     b.flightT += h;
@@ -89,7 +90,7 @@ function ballStep(b, dt, env) {
       v[1] = -v[1] * (dirt ? 0.48 : 0.4);
       const fr = dirt ? 0.82 : 0.74;
       v[0] *= fr; v[2] *= fr;
-      if (Math.abs(v[1]) < 0.9) v[1] = 0;
+      if (Math.abs(v[1]) < 0.9 * MTR) v[1] = 0;
       ballEvent(b, 'bounce');
     }
     // walls
@@ -97,7 +98,7 @@ function ballStep(b, dt, env) {
     const ang = fieldAng(p[0], p[2]);
     const fairZone = Math.abs(ang) <= PI / 4;
     const wr = fairZone ? fenceR(ang) : boundaryR(ang);
-    const wh = fairZone ? FIELD.fenceH : (Math.abs(ang) > PI * 0.62 ? 9 : 1.8);
+    const wh = fairZone ? FIELD.fenceH : (Math.abs(ang) > PI * 0.62 ? 7 : 1.8);
     if (r > wr - BALL_R && !b.hr && !b.dead) {
       if (p[1] < wh) {
         const n = [p[0] / r, 0, p[2] / r];
@@ -113,15 +114,15 @@ function ballStep(b, dt, env) {
         else { b.dead = true; b.standsOut = true; ballEvent(b, 'stands'); }
       }
     }
-    if (r > wr + 25 || p[1] < -5) { b.dead = true; }
+    if (r > wr + 25 * MTR || p[1] < -5) { b.dead = true; }
   }
 }
 function isDirtAt(x, z) {
-  const d = Math.hypot(x, z), dr = Math.hypot(x, z + 18.44);
-  const [s, t] = diamondST(x, z);
-  const inGrass = s > 1 && t > 1 && s < 26.4 && t < 26.4;
-  if (dr < 2.74 || d < 4) return true;
-  if (dr < 29 && -z > Math.abs(x) - 2.5 && !inGrass) return true;
+  const d = Math.hypot(x, z), dr = Math.hypot(x, z + MZ);
+  const [s, t] = diamondST(x, z), g0 = FIELD.lane, g1 = SEG - FIELD.lane;
+  const inGrass = s > g0 && t > g0 && s < g1 && t < g1;
+  if (dr < FIELD.moundR || d < FIELD.homeR) return true;
+  if (dr < FIELD.arc && -z > Math.abs(x) - 1.3 && !inGrass) return true;
   return false;
 }
 let ballEvent = () => { };
@@ -154,14 +155,14 @@ function predictHR(b, env) {
   ballEvent = saveEv;
   return hr;
 }
-// how far a home run would carry if the stands were not in the way
+// how far a home run would carry if the stands were not in the way, in real metres
 function hrDistance(b, env) {
   const c = new Ball();
   c.pos = vcopy(b.pos); c.vel = vcopy(b.vel); c.liftOn = b.liftOn; c.gravMul = b.gravMul; c.wind = b.wind; c.hr = true;
   const saveEv = ballEvent; ballEvent = () => { };
   for (let i = 0; i < 900 && !(c.pos[1] < 1 && c.vel[1] < 0); i++) ballStep(c, 1 / 60, env);
   ballEvent = saveEv;
-  return Math.hypot(c.pos[0], c.pos[2]);
+  return Math.hypot(c.pos[0], c.pos[2]) / MTR;
 }
 
 // ---- throws ----

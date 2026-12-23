@@ -5,7 +5,7 @@ const R = {
   view: m4(), proj: m4(), vp: m4(), invView: m4(),
   camPos: [0, 2, 8], camRight: [1, 0, 0], camUp: [0, 1, 0], camFwd: [0, 0, -1], fovy: 30 * DEG, near: 0.3, far: 900,
   lights: { n: 0, pos: new Float32Array(24), col: new Float32Array(18) },
-  env: { sunDir: vnorm([-0.4, 0.8, 0.45]), sunCol: [0.42, 0.39, 0.32], sky: [0.66, 0.68, 0.74], gnd: [0.50, 0.50, 0.56], fogCol: [0.68, 0.86, 0.98], fog: [170, 900] },
+  env: { sunDir: vnorm([-0.4, 0.8, 0.45]), sunCol: [0.42, 0.39, 0.32], sky: [0.66, 0.68, 0.74], gnd: [0.50, 0.50, 0.56], fogCol: [0.68, 0.86, 0.98], fog: [90, 450] },
   time: 0,
 };
 

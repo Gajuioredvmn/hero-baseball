@@ -166,7 +166,7 @@ const FX = {
     const p = b.pos;
     for (let i = 0; i < 140; i++) {
       const c = [[1, 0.85, 0.3], [1, 0.4, 0.45], [0.45, 0.75, 1], [0.6, 1, 0.6], [1, 1, 1]][i % 5];
-      this.emit({ x: p[0] + gauss() * 14, y: rrange(8, 26), z: p[2] + gauss() * 10 - 6, vx: gauss() * 2, vy: rrange(-1, 3), vz: gauss() * 2, life: rrange(1.6, 3), size: 0.9, r: c[0], g: c[1], b: c[2], grav: 2.2, drag: 1.4 });
+      this.emit({ x: p[0] + gauss() * 8, y: rrange(5, 15), z: p[2] + gauss() * 5 - 3, vx: gauss() * 1.4, vy: rrange(-1, 2), vz: gauss() * 1.4, life: rrange(1.6, 3), size: 0.5, r: c[0], g: c[1], b: c[2], grav: 1.5, drag: 1.4 });
     }
     if (G) { crowdReact(G.bat.meta.id, 1.55, 6); ledTexture('hr'); const B = G.batter; if (!ST.broken && !(FLD.gag && FLD.gag.k === 'board') && ST.scoreCanvas) { let pic = null; try { pic = UI.portraitCanvas(B.hero); } catch (e) { } scoreShow({ k: 'hr', a: grand ? '滿貫砲！' : '全壘打！', b: `${B.hero.name}　${dist} 公尺`, pic, col: G.bat.meta.id === 'E' ? ['#e8301f', '#ff8a1e', '#ffe14a'] : ['#1f56e0', '#3aa0ff', '#ffe14a'] }, 19); } }
     SFX.homer(); SFX.hrRoar(); MUSIC.duck(2.6); this.fireworks(vcopy(b.pos)); this.hrAt = vcopy(b.pos);
@@ -277,7 +277,7 @@ const FX = {
       const x = p.pos[0], z = p.pos[2];
       if (!p._dp || sdt <= 1e-5) { if (!p._dp) { p._dp = [x, z]; p._dv = 0; } continue; }
       const vx = (x - p._dp[0]) / sdt, vz = (z - p._dp[1]) / sdt; p._dp[0] = x; p._dp[1] = z;
-      const v = Math.hypot(vx, vz);
+      const v = Math.hypot(vx, vz) / MTR; // in real metres a second
       if (v > 30) { p._dv = 0; continue; } // placed, not running
       runFx(p, v, sdt); if (p.hero.id === 'fujin' || p.hero.id === 'hades') { p._dv = v; continue; } // they do not touch the ground
       const air = p.lift > 0.08, pv = p._dv || 0, sc = p.sprite.scale || 1, k = p.anim.k;
@@ -316,9 +316,9 @@ const FX = {
     for (let k = 0; k < 8; k++) {
       setTimeout(() => {
         const c = [[1, 0.8, 0.3], [0.5, 0.8, 1], [1, 0.4, 0.5], [0.6, 1, 0.6]][k % 4];
-        const pos = at ? [at[0] * 0.8 + rrange(-30, 30), rrange(26, 46), at[2] * 0.9 + rrange(-20, 10)] : [rrange(-40, 40), rrange(35, 55), rrange(-140, -100)];
-        for (let i = 0; i < 70; i++) { const d = vnorm([gauss(), gauss(), gauss()]); this.emit({ x: pos[0], y: pos[1], z: pos[2], vx: d[0] * 16, vy: d[1] * 16, vz: d[2] * 16, life: rrange(0.9, 1.6), size: 2.2, r: c[0], g: c[1], b: c[2], grav: 4, drag: 1.2, soft: true }); }
-        this.emit({ x: pos[0], y: pos[1], z: pos[2], life: 0.35, size: 14, r: c[0], g: c[1], b: c[2], a: 0.8, soft: true });
+        const pos = at ? [at[0] * 0.8 + rrange(-15, 15), rrange(14, 24), at[2] * 0.95 + rrange(-10, 4)] : [rrange(-20, 20), rrange(18, 28), rrange(-70, -50)];
+        for (let i = 0; i < 70; i++) { const d = vnorm([gauss(), gauss(), gauss()]); this.emit({ x: pos[0], y: pos[1], z: pos[2], vx: d[0] * 9, vy: d[1] * 9, vz: d[2] * 9, life: rrange(0.9, 1.6), size: 1.15, r: c[0], g: c[1], b: c[2], grav: 2.2, drag: 1.2, soft: true }); }
+        this.emit({ x: pos[0], y: pos[1], z: pos[2], life: 0.35, size: 7, r: c[0], g: c[1], b: c[2], a: 0.8, soft: true });
         SFX.boom();
       }, k * 260);
     }
@@ -373,8 +373,8 @@ const FX = {
   clock() { this.clockT = 2.5; SFX.tick(); },
   rewind() { this.rewindT = 1.2; },
   stone(f) { f.sprite.tint = [0.6, 0.6, 0.62, 1]; this.burst(vadd(f.pos, [0, 1, 0]), [0.7, 0.7, 0.7], 14, 3); },
-  lightningStrike(pos) { this.bolt([pos[0], 30, pos[2]], vadd(pos, [0, 0.8, 0]), [0.7, 0.85, 1], 0.4, 1.2); POST.flash = 0.5; POST.flashCol = [0.8, 0.9, 1]; SFX.thunder(); this.shake = 0.5; },
-  zap(a, b) { this.bolt(a, b, [0.6, 0.8, 1], 0.3, 0.5); SFX.zap(); },
+  lightningStrike(pos) { this.bolt([pos[0], 20, pos[2]], vadd(pos, [0, 0.8, 0]), [0.7, 0.85, 1], 0.4, 0.7); POST.flash = 0.5; POST.flashCol = [0.8, 0.9, 1]; SFX.thunder(); this.shake = 0.5; },
+  zap(a, b) { this.bolt(a, b, [0.6, 0.8, 1], 0.3, 0.3); SFX.zap(); },
   bolt(a, b, col, life, width = 0.3) {
     const pts = [a]; const n = 9;
     for (let i = 1; i < n; i++) { const t = i / n; const p = vlerp(a, b, t); const off = vdist(a, b) * 0.07; pts.push([p[0] + gauss() * off, p[1] + gauss() * off, p[2] + gauss() * off]); }
@@ -388,7 +388,7 @@ const FX = {
     if (W8.kind) W8.lookKind = W8.kind;
     W8.mix += ((W8.kind ? 1 : 0) - W8.mix) * Math.min(1, dt * 1.1);
     const L = W8.lookKind && WEATHER[W8.lookKind].look, m = L ? W8.mix : 0, E = R.envBase;
-    R.env.fog = L ? [lerp(E.fog[0], L.fog[0], m), lerp(E.fog[1], L.fog[1], m)] : E.fog;
+    R.env.fog = L ? [lerp(E.fog[0], L.fog[0] * MTR, m), lerp(E.fog[1], L.fog[1] * MTR, m)] : E.fog;
     R.env.fogCol = L ? E.fogCol.map((v, i) => lerp(v, L.fogCol[i], m)) : E.fogCol;
     POST.gain = L ? POST.baseGain.map((v, i) => v * lerp(1, L.gain[i], m)) : POST.baseGain;
     R.gloom = L ? m * (L.gloom || 0) : 0;
@@ -414,7 +414,7 @@ const FX = {
     if (W8.streaks) { const wl = Math.hypot(W8.wind[0], W8.wind[1]) || 1, sp = 12; for (const s of W8.streaks) { s.t += dt; s.x += W8.wind[0] / wl * sp * dt; s.z += W8.wind[1] / wl * sp * dt; if (s.t > 2 || Math.abs(s.x - C[0]) > 16 || Math.abs(s.z - C[2]) > 16) { s.t = 0; s.x = C[0] - W8.wind[0] / wl * 9 + rrange(-9, 9); s.z = C[2] - W8.wind[1] / wl * 9 + rrange(-9, 9); s.y = rrange(0.4, 7); } }
       if (rand() < dt * 14) { const a = rand() * TAU; this.emit({ x: C[0] + rrange(-12, 12), y: rrange(0.3, 4), z: C[2] + rrange(-12, 12), vx: W8.wind[0] / wl * rrange(7, 11), vy: rrange(-0.3, 0.6), vz: W8.wind[1] / wl * rrange(7, 11), life: rrange(1.2, 2), size: rrange(0.07, 0.12), r: 0.55 + rand() * 0.3, g: 0.6, b: 0.3, a: 0.9 }); } } // leaves
     // fog wisps drifting over the grass
-    if (W8.fog && W8.mix > 0.3 && rand() < dt * 3) this.emit({ x: C[0] + rrange(-25, 25), y: rrange(0.5, 3), z: C[2] + rrange(-30, 10), vx: rrange(0.3, 0.9), vy: 0, vz: rrange(-0.2, 0.2), life: rrange(4, 7), size: rrange(7, 12), r: 0.9, g: 0.88, b: 0.94, a: 0.1, soft: true, dust: true, fa: true });
+    if (W8.fog && W8.mix > 0.3 && rand() < dt * 3) this.emit({ x: C[0] + rrange(-16, 16), y: rrange(0.5, 3), z: C[2] + rrange(-20, 6), vx: rrange(0.3, 0.9), vy: 0, vz: rrange(-0.2, 0.2), life: rrange(4, 7), size: rrange(4.5, 8), r: 0.9, g: 0.88, b: 0.94, a: 0.1, soft: true, dust: true, fa: true });
     // thunderstorm: lightning in the distance, now and then a strike on the field
     if (W8.storm && W8.mix > 0.5) {
       W8.boltT -= dt;
@@ -428,8 +428,8 @@ const FX = {
           this.text3d(vadd(tgt.pos, [0, 2.4, 0]), '落雷！', '#d8c8ff', true); this.kick(tgt.pos[0], tgt.pos[2], 10, { ring: 2.5 });
           UI.say(`落雷！${tgt.hero.name}被雷打中，麻痺了！`, 2);
         } else {
-          const a = rrange(-1.2, 1.2), r = rrange(150, 240), top = [Math.sin(a) * r, 90, -Math.cos(a) * r];
-          this.bolt(top, [top[0] + gauss() * 10, 22, top[2] + gauss() * 10], [0.85, 0.85, 1], 0.35, 2.2);
+          const a = rrange(-1.2, 1.2), r = rrange(80, 120), top = [Math.sin(a) * r, 46, -Math.cos(a) * r];
+          this.bolt(top, [top[0] + gauss() * 5, 12, top[2] + gauss() * 5], [0.85, 0.85, 1], 0.35, 1.1);
           POST.flash = Math.max(POST.flash, 0.28); POST.flashCol = [0.82, 0.85, 1];
           setTimeout(() => SFX.thunder(), 300 + rand() * 900);
         }
@@ -499,7 +499,7 @@ const FX = {
     if (b.hot && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], vy: 1, life: 0.4, size: 0.5, r: 1, g: 0.5, b: 0.15, soft: true });
     if (b.glow && MAIN.visMode !== 'chase' && (b.state === 'fly' || b.state === 'loose')) this.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], life: 0.2, size: 1.2, r: b.glow[0], g: b.glow[1], b: b.glow[2], soft: true });
     if (b.tornado && b.state === 'fly') for (let i = 0; i < 2; i++) { const a = rand() * TAU; this.emit({ x: b.pos[0] + Math.cos(a) * 0.8, y: b.pos[1] + gauss() * 0.4, z: b.pos[2] + Math.sin(a) * 0.8, vx: -Math.sin(a) * 3, vz: Math.cos(a) * 3, life: 0.4, size: 0.1, r: 0.85, g: 1, b: 0.9 }); }
-    if (this.sand > 0 && rand() < 0.5) this.emit({ x: rrange(-40, 40), y: 0.2, z: rrange(-90, 0), vx: rrange(-1, 1), vy: 0.3, life: 1.5, size: 1.4, r: 0.85, g: 0.7, b: 0.45, a: 0.35, soft: true });
+    if (this.sand > 0 && rand() < 0.5) this.emit({ x: rrange(-20, 20), y: 0.2, z: rrange(-45, 0), vx: rrange(-1, 1), vy: 0.3, life: 1.5, size: 1.1, r: 0.85, g: 0.7, b: 0.45, a: 0.35, soft: true });
     // auras on players
     if (G) for (const T of G.teams) for (const id in T.players) { const pl = T.players[id]; if (pl.aura) { pl.aura.t += dt; if (pl.aura.t > 3) pl.aura = null; else if (pl.sprite.visible && rand() < 0.7) { const c = pl.aura.col; this.emit({ x: pl.pos[0] + gauss() * 0.3, y: 0.2 + rand() * 1.4, z: pl.pos[2] + gauss() * 0.3, vy: 2, life: 0.5, size: 0.08, r: c[0], g: c[1], b: c[2] }); } } }
   },

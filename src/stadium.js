@@ -1,11 +1,20 @@
 // ===== stadium.js : field, stands, crowd, sky, lights =====
+// ---- how big the park is ----
+// MTR = world units to one metre of a real ball park. People stand 1.4 units tall in every single view, so a base path is about
+// seven and a half of them long: a compact park for big-headed players. Distances and speeds given in real metres are multiplied by MTR where
+// they are used; whatever people touch (bags, mound, walls, seats) is sized to the people.
+const MTR = 0.38;
+const BX = 19.4 * MTR, MZ = 18.44 * MTR;
 const FIELD = {
-  base1: [19.4, 0, -19.4], base2: [0, 0, -38.8], base3: [-19.4, 0, -19.4], home: [0, 0, 0],
-  rubber: [0, 0, -18.44], moundH: 0.25,
-  fenceH: 3.2,
+  base1: [BX, 0, -BX], base2: [0, 0, -2 * BX], base3: [-BX, 0, -BX], home: [0, 0, 0],
+  rubber: [0, 0, -MZ], moundH: 0.2, moundR: 1.8, homeR: 2.7, bagR: 1.7, lane: 0.6, arc: 28.5 * MTR, track: 2.5, foul: 7.2,
+  fenceH: 2.5,
 };
+const FAR_M = new Float32Array([MTR, 0, 0, 0, 0, MTR, 0, 0, 0, 0, MTR, 0, 0, 1.4, 0, 1]); // the town, the landmarks and the sky things are built in real metres
+const farP = p => [p[0] * MTR, p[1] * MTR + 1.4, p[2] * MTR];
 FIELD.bases = [FIELD.home, FIELD.base1, FIELD.base2, FIELD.base3];
-const fenceR = ang => 98 + 24 * Math.cos(2 * ang); // ang: radians from CF line, |ang|<=45deg
+const FENCE = [95, 23]; // metres down the lines, and how much deeper it is in the middle
+const fenceR = ang => (FENCE[0] + FENCE[1] * Math.cos(2 * ang)) * MTR; // ang: radians from CF line, |ang|<=45deg
 const fieldAng = (x, z) => Math.atan2(x, -z);
 const isFair = (x, z) => -z >= Math.abs(x);
 // boundary of playable ground (front of stands) as distance from home for any angle
@@ -13,30 +22,31 @@ function boundaryR(ang) {
   const a = Math.abs(ang);
   if (a <= PI / 4) return fenceR(ang);
   const s = Math.sin(a - PI / 4);
-  return Math.min(14 / Math.max(s, 1e-3), 98);
+  return Math.min((FIELD.foul - 0.2) / Math.max(s, 1e-3), FENCE[0] * MTR);
 }
 // same dirt/grass layout as the ground shader (for dust colour)
 function groundDirt(x, z) {
   const d = Math.hypot(x, z), fz = -z, ax = Math.abs(x);
   const fair = fz >= ax;
   const s = (x - z) * 0.70710678, t = (-x - z) * 0.70710678;
-  const inGrass = s > 1 && t > 1 && s < 26.4 && t < 26.4;
-  const dr = Math.hypot(x, z + 18.44);
-  if (dr < 29 && fz > ax - 2.5 && !inGrass) return true;
+  const g0 = FIELD.lane, g1 = BX * 1.41421 - FIELD.lane, inGrass = s > g0 && t > g0 && s < g1 && t < g1;
+  const dr = Math.hypot(x, z + MZ);
+  if (dr < FIELD.arc && fz > ax - 1.3 && !inGrass) return true;
   const seg = (bx, bz) => { const h = clamp((x * bx + z * bz) / (bx * bx + bz * bz), 0, 1); return Math.hypot(x - bx * h, z - bz * h); };
-  if (seg(19.4, -19.4) < 0.95 || seg(-19.4, -19.4) < 0.95) return true;
-  if (d < 4 || dr < 2.74) return true;
-  if (Math.hypot(x - 19.4, z + 19.4) < 2.6 || Math.hypot(x + 19.4, z + 19.4) < 2.6) return true;
-  if (fair && d > fenceR(clamp(Math.atan2(x, -z), -PI / 4, PI / 4)) - 4.5) return true;
-  if (!fair && (ax - fz) * 0.70710678 > 11.5) return true;
+  if (seg(BX, -BX) < FIELD.lane || seg(-BX, -BX) < FIELD.lane) return true;
+  if (d < FIELD.homeR || dr < FIELD.moundR) return true;
+  if (Math.hypot(x - BX, z + BX) < FIELD.bagR || Math.hypot(x + BX, z + BX) < FIELD.bagR) return true;
+  if (fair && d > fenceR(clamp(Math.atan2(x, -z), -PI / 4, PI / 4)) - FIELD.track) return true;
+  if (!fair && (ax - fz) * 0.70710678 > FIELD.foul - FIELD.track) return true;
   return false;
 }
-const moundY = (x, z) => { const d = Math.hypot(x, z + 18.44); return d < 2.9 ? FIELD.moundH * smooth(1 - d / 2.9) * 1.15 : 0; };
+const moundY = (x, z) => { const d = Math.hypot(x, z + MZ), r = FIELD.moundR * 1.08; return d < r ? FIELD.moundH * smooth(1 - d / r) * 1.15 : 0; };
 const groundY = (x, z) => Math.min(moundY(x, z), FIELD.moundH);
 
 const ST = { meshes: [], crowd: null, ground: null, mound: null, sky: null, towers: [], scoreTex: null, scoreCanvas: null, cheer: 0, cheerTarget: 0 };
 
 function stadiumPrograms() {
+  const n4 = v => v.toFixed(4), SL = BX * 1.41421; // numbers for the shader
   PROG.ground = glProgram(`
 in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
 uniform mat4 uVP; out vec3 vP; out vec3 vN;
@@ -44,7 +54,7 @@ void main(){ vP = aPos; vN = aNor; gl_Position = uVP*vec4(aPos,1.0); }`,
   GLSL_LIGHT + `
 in vec3 vP; in vec3 vN; uniform float uPx, uSnow; out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
-float fenceR(float a){ return 98.0 + 24.0*cos(2.0*a); }
+float fenceR(float a){ return ${n4(FENCE[0] * MTR)} + ${n4(FENCE[1] * MTR)}*cos(2.0*a); }
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0); return length(pa-ba*h); }
 float rectLine(vec2 p, vec2 lo, vec2 hi, float w){
   vec2 c = (lo+hi)*0.5, e = (hi-lo)*0.5; vec2 d = abs(p-c) - e;
@@ -59,19 +69,20 @@ void main(){
   float s = (q.x - q.y)*0.70710678, t = (-q.x - q.y)*0.70710678;
   // mown stripes, two flat greens
   float band, bw;
-  if(fair && d > 29.0) band = mod(floor(d/6.0) + floor((ang+1.0)*5.0), 2.0);
-  else { vec2 r = vec2(s,t)/3.4; band = mod(floor(r.x)+floor(r.y), 2.0); }
+  if(fair && d > ${n4(29 * MTR)}) band = mod(floor(d/3.6) + floor((ang+1.0)*5.0), 2.0);
+  else { vec2 r = (vec2(s,t) - ${n4(FIELD.lane)})/${n4((SL - 2 * FIELD.lane) / 6)}; band = mod(floor(r.x)+floor(r.y), 2.0); }
   vec3 col = mix(vec3(0.33,0.66,0.22), vec3(0.45,0.78,0.29), band);
   // little tufts close to the camera
   vec2 tc = floor(q*2.2), tp = fract(q*2.2)-0.5; float tr = h21(tc);
   if(tr > 0.72){ vec2 o2 = tp - vec2(tr-0.86, fract(tr*7.0)-0.5)*0.7; float bl = min(min(length(vec2(o2.x*5.0+o2.y*1.8, o2.y*1.5)), length(vec2(o2.x*5.0, o2.y*1.2))), length(vec2(o2.x*5.0-o2.y*1.8, o2.y*1.5))); col = mix(col, vec3(0.26,0.56,0.18), (1.0-smoothstep(0.1,0.16,bl))*near*0.8); }
   // dirt: signed distance, negative inside
-  float dr = length(q - vec2(0.0,-18.44));
-  float inf = max(max(dr - 29.0, (abs(q.x) - 2.5 - fz)*0.70710678), -box(vec2(s,t), vec2(13.7), vec2(12.7)));
-  float D = min(inf, min(sdSeg(q, vec2(0.0), vec2(19.4,-19.4)), sdSeg(q, vec2(0.0), vec2(-19.4,-19.4))) - 0.95);
-  D = min(D, min(d - 4.0, dr - 2.74)); D = min(D, min(length(q - vec2(19.4,-19.4)), length(q - vec2(-19.4,-19.4))) - 2.6);
+  const vec2 B1 = vec2(${n4(BX)},${n4(-BX)}), B3 = vec2(${n4(-BX)},${n4(-BX)});
+  float dr = length(q - vec2(0.0,${n4(-MZ)}));
+  float inf = max(max(dr - ${n4(FIELD.arc)}, (abs(q.x) - 1.3 - fz)*0.70710678), -box(vec2(s,t), vec2(${n4(SL / 2)}), vec2(${n4(SL / 2 - FIELD.lane)})));
+  float D = min(inf, min(sdSeg(q, vec2(0.0), B1), sdSeg(q, vec2(0.0), B3)) - ${n4(FIELD.lane)});
+  D = min(D, min(d - ${n4(FIELD.homeR)}, dr - ${n4(FIELD.moundR)})); D = min(D, min(length(q - B1), length(q - B3)) - ${n4(FIELD.bagR)});
   float bR = fair ? fenceR(clamp(ang,-0.7854,0.7854)) : 0.0, perp = (abs(q.x) - fz)*0.70710678;
-  bool track = false; float Tk = fair ? bR - 4.5 - d : 11.5 - perp; if(Tk < D){ D = Tk; track = true; }
+  bool track = false; float Tk = fair ? bR - ${n4(FIELD.track)} - d : ${n4(FIELD.foul - FIELD.track)} - perp; if(Tk < D){ D = Tk; track = true; }
   D += (noi(q*1.6)-0.5)*0.14*near;
   vec3 dirt = track ? vec3(0.80,0.55,0.33) : vec3(0.90,0.66,0.42);
   float sp = h21(floor(q*3.0)); vec2 pp = fract(q*3.0)-0.5;
@@ -87,10 +98,10 @@ void main(){
   c = min(c, min(rectLine(q, vec2(0.37,-0.91), vec2(1.59,0.91), 0.035), rectLine(q, vec2(-1.59,-0.91), vec2(-0.37,0.91), 0.035)));
   if(q.y > 0.91 && q.y < 2.9) c = min(c, abs(abs(q.x)-0.55) - 0.035);
   if(abs(q.x) < 0.55) c = min(c, abs(q.y-2.9) - 0.035);
-  c = min(c, min(abs(length(q - vec2(-11.0, 5.0)) - 0.8), abs(length(q - vec2(11.0, 5.0)) - 0.8)) - 0.05);
+  c = min(c, min(abs(length(q - vec2(-4.1, 2.1)) - 0.72), abs(length(q - vec2(4.1, 2.1)) - 0.72)) - 0.045);
   col = mix(mix(vec3(1.0,0.99,0.95), vec3(0.36,0.47,0.78), uSnow), col, smoothstep(-aa, aa, c)); // blue lines on snow
-  float wallD = fair ? bR - d : 14.0 - perp;
-  col *= 0.80 + 0.20*smoothstep(0.0, 5.0, wallD);
+  float wallD = fair ? bR - d : ${n4(FIELD.foul - 0.2)} - perp;
+  col *= 0.80 + 0.20*smoothstep(0.0, 2.8, wallD);
   o = vec4(applyFog(col * lightAt(vP, normalize(vN)), vP), 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
 
@@ -165,7 +176,7 @@ function buildStadium() {
     for (let j = 0; j <= NR; j++) rows.push(j / NR);
     for (let i = 0; i <= NA; i++) {
       const a = -PI + i / NA * TAU;
-      const rb = boundaryR(a) + 3;
+      const rb = boundaryR(a) + 2;
       for (let j = 0; j <= NR; j++) {
         const rr = Math.pow(rows[j], 1.6) * rb;
         const x = Math.sin(a) * rr, z = -Math.cos(a) * rr;
@@ -181,8 +192,8 @@ function buildStadium() {
     const m = new Geo();
     const MS = 32, MR = 8;
     for (let i = 0; i <= MS; i++) for (let j = 0; j <= MR; j++) {
-      const a = i / MS * TAU, rr = j / MR * 2.95;
-      const x = Math.cos(a) * rr, z = -18.44 + Math.sin(a) * rr;
+      const a = i / MS * TAU, rr = j / MR * FIELD.moundR * 1.1;
+      const x = Math.cos(a) * rr, z = -MZ + Math.sin(a) * rr;
       m.v([x, moundY(x, z) + 0.004, z], [0, 1, 0], [0, 0], [1, 1, 1, 1]);
     }
     for (let i = 0; i < MS; i++) for (let j = 0; j < MR; j++) {
@@ -195,9 +206,9 @@ function buildStadium() {
   // bases, plate, rubber
   {
     const g = new Geo();
-    const W = [0.97, 0.96, 0.92, 1];
-    [[19.4 - 0.15, 0.05, -19.4 + 0.15], [0, 0.05, -38.8], [-19.4 + 0.15, 0.05, -19.4 + 0.15]].forEach((p, i) => { const q = new Geo(); q.box(p, [0.19, 0.05, 0.19], W, PI / 4); ST.meshes.push({ mesh: q.build(), tex: R.white, base: i + 1 }); }); // each on its own: a base has been known to walk off
-    g.box([0, FIELD.moundH + 0.03, -18.44], [0.3, 0.03, 0.075], W);
+    const W = [1, 0.99, 0.95, 1], W2 = [0.82, 0.82, 0.86, 1];
+    [[BX - 0.1, 0, -BX + 0.1], [0, 0, -2 * BX + 0.1], [-BX + 0.1, 0, -BX + 0.1]].forEach((p, i) => { const q = new Geo(); q.box(vadd(p, [0, 0.03, 0]), [0.31, 0.03, 0.31], W2, PI / 4); q.box(vadd(p, [0, 0.085, 0]), [0.28, 0.035, 0.28], W, PI / 4); ST.meshes.push({ mesh: q.build(), tex: R.white, base: i + 1, emis: 0.3 }); }); // each on its own: a base has been known to walk off
+    g.box([0, FIELD.moundH + 0.025, -MZ], [0.34, 0.03, 0.085], W);
     // home plate pentagon
     const y = 0.015, pts = [[-0.216, -0.216], [0.216, -0.216], [0.216, 0], [0, 0.216], [-0.216, 0]];
     const c = g.v([0, y, -0.05], [0, 1, 0], [0, 0], W);
@@ -216,10 +227,10 @@ function buildStadium() {
       const ra = fenceR(clamp(aa, -PI / 4, PI / 4)) + (Math.abs(aa) > PI / 4 ? 0 : 0), rb = fenceR(clamp(ab, -PI / 4, PI / 4));
       const A = [Math.sin(aa) * ra, 0, -Math.cos(aa) * ra], B = [Math.sin(ab) * rb, 0, -Math.cos(ab) * rb];
       const len = vdistXZ(A, B);
-      const u0 = arc / 170, u1 = (arc + len) / 170; arc += len;
+      const u0 = arc / 112, u1 = (arc + len) / 112; arc += len;
       g.quad(A, B, [B[0], H, B[2]], [A[0], H, A[2]], [1, 1, 1, 1], [[u0, 1], [u1, 1], [u1, 0], [u0, 0]]);
       // top cap
-      const oA = vscale(vnorm([A[0], 0, A[2]]), 0.5), oB = vscale(vnorm([B[0], 0, B[2]]), 0.5);
+      const oA = vscale(vnorm([A[0], 0, A[2]]), 0.4), oB = vscale(vnorm([B[0], 0, B[2]]), 0.4);
       g.quad([A[0], H, A[2]], [B[0], H, B[2]], [B[0] + oB[0], H, B[2] + oB[2]], [A[0] + oA[0], H, A[2] + oA[2]], [0.9, 0.75, 0.25, 1], [[0, 0.02], [0, 0.02], [0, 0.02], [0, 0.02]]);
     }
     const tex = glTexture(wallTexture(), 0, 0, { mips: true, repeat: true });
@@ -229,8 +240,8 @@ function buildStadium() {
   {
     const g = new Geo();
     for (const sx of [-1, 1]) {
-      const a = sx * PI / 4, r = fenceR(a) + 0.3;
-      g.cyl([Math.sin(a) * r, 0, -Math.cos(a) * r], 0.18, 26, 8, [1, 0.85, 0.15, 1]);
+      const a = sx * PI / 4, r = fenceR(a) + 0.25;
+      g.cyl([Math.sin(a) * r, 0, -Math.cos(a) * r], 0.13, 15, 8, [1, 0.85, 0.15, 1]);
     }
     ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.35 });
   }
@@ -250,9 +261,9 @@ function buildStadium() {
     for (let i = 0; i < N; i++) {
       const aa = PI * 0.62 + (i / N) * PI * 0.76, ab = PI * 0.62 + ((i + 1) / N) * PI * 0.76;
       const ra = boundaryR(aa) + 0.2, rb = boundaryR(ab) + 0.2;
-      const A = [Math.sin(aa) * ra, 1.3, -Math.cos(aa) * ra], B = [Math.sin(ab) * rb, 1.3, -Math.cos(ab) * rb];
+      const A = [Math.sin(aa) * ra, 1.6, -Math.cos(aa) * ra], B = [Math.sin(ab) * rb, 1.6, -Math.cos(ab) * rb];
       const len = vdistXZ(A, B);
-      g.quad(A, B, [B[0], 9, B[2]], [A[0], 9, A[2]], [1, 1, 1, 1], [[0, 0], [len / 1.2, 0], [len / 1.2, 7.7 / 1.2], [0, 7.7 / 1.2]]);
+      g.quad(A, B, [B[0], 7, B[2]], [A[0], 7, A[2]], [1, 1, 1, 1], [[0, 0], [len / 1.1, 0], [len / 1.1, 5.4 / 1.1], [0, 5.4 / 1.1]]);
     }
     ST.meshes.push({ mesh: g.build(), tex: glTexture(netTexture(), 0, 0, { repeat: true, mips: true }), net: true });
   }
@@ -275,27 +286,27 @@ function buildStadium() {
 function buildTowers() {
   const g = new Geo(), lamps = new Geo();
   const spots = [];
-  for (const sx of [-1, 1]) for (const [t, o] of [[52, 36], [14, 44]]) spots.push([sx * (t + o) * S45, 0, (-t + o) * S45]);
-  for (const a of [-0.36, 0.36]) { const r = fenceR(a) + 22; spots.push([Math.sin(a) * r, 0, -Math.cos(a) * r]); }
+  for (const sx of [-1, 1]) for (const [t, o] of [[28, FIELD.foul + 17], [8, FIELD.foul + 19]]) spots.push([sx * (t + o) * S45, 0, (-t + o) * S45]);
+  for (const a of [-0.36, 0.36]) { const r = fenceR(a) + 12.5; spots.push([Math.sin(a) * r, 0, -Math.cos(a) * r]); }
   R.lights.n = 0;
   const pos = R.lights.pos, col = R.lights.col;
   spots.forEach((base, i) => {
-    const H = 46;
-    g.cyl(base, 0.9, H, 8, [0.55, 0.58, 0.66, 1], 0.6);
+    const H = 28;
+    g.cyl(base, 0.55, H, 8, [0.55, 0.58, 0.66, 1], 0.38);
     // lamp bank faces field center
-    const toC = vnorm(vsub([0, H, -40], [base[0], H, base[2]]));
+    const toC = vnorm(vsub([0, H, -40 * MTR], [base[0], H, base[2]]));
     const right = vnorm(vcross([0, 1, 0], toC));
-    const c = vadd(base, [0, H + 2, 0]);
-    const w = 5, h = 3.4;
+    const c = vadd(base, [0, H + 1.4, 0]);
+    const w = 3.2, h = 2.2;
     const A = vadd(vadd(c, vscale(right, -w)), [0, -h, 0]), B = vadd(vadd(c, vscale(right, w)), [0, -h, 0]);
     const C = vadd(vadd(c, vscale(right, w)), [0, h, 0]), D = vadd(vadd(c, vscale(right, -w)), [0, h, 0]);
-    const off = vscale(toC, 0.6);
-    g.box(vadd(c, vscale(toC, -0.4)), [w * 0.5 + 0.4, h * 0.5 + 0.4, 0.3], [0.15, 0.14, 0.18, 1], Math.atan2(toC[0], toC[2]));
+    const off = vscale(toC, 0.5);
+    g.box(vadd(c, vscale(toC, -0.4)), [w + 0.35, h + 0.35, 0.3], [0.15, 0.14, 0.18, 1], Math.atan2(toC[0], toC[2]));
     lamps.quad(vadd(A, off), vadd(B, off), vadd(C, off), vadd(D, off), [1.15, 1.12, 1.0, 1], [[0, 0], [4, 0], [4, 3], [0, 3]]);
     if (R.lights.n < 6) {
       const k = R.lights.n++;
-      const lp = vadd(c, vscale(toC, 2));
-      pos[k * 4] = lp[0]; pos[k * 4 + 1] = lp[1]; pos[k * 4 + 2] = lp[2]; pos[k * 4 + 3] = 210;
+      const lp = vadd(c, vscale(toC, 1.5));
+      pos[k * 4] = lp[0]; pos[k * 4 + 1] = lp[1]; pos[k * 4 + 2] = lp[2]; pos[k * 4 + 3] = 125;
       const warm = i < 4 ? [1.0, 0.92, 0.78] : [0.95, 0.95, 1.0];
       const s = i < 4 ? 0.10 : 0.08; // daylight: the floodlights only add a little warmth
       col[k * 3] = warm[0] * s; col[k * 3 + 1] = warm[1] * s; col[k * 3 + 2] = warm[2] * s;
@@ -476,17 +487,17 @@ function buildLandmarks() {
     Gw.box(vadd(haL, [0, -1.4, 0]), [1.5, 1.5, 1.5], [0.6, 0.85, 1.0, 1], F.rot);
   }
 
-  ST.meshes.push({ mesh: S.build(), tex: R.white, emis: 0.38 });
-  ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.9 });
+  ST.meshes.push({ mesh: S.build(), tex: R.white, emis: 0.38, far: 1 });
+  ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.9, far: 1 });
   for (const p of plaques) {
     const g = new Geo(), [cx, cy, cz] = p.c, hw = p.w / 2, hh = p.h / 2;
     g.quad(p.F.at([cx - hw, cy - hh, cz]), p.F.at([cx + hw, cy - hh, cz]), p.F.at([cx + hw, cy + hh, cz]), p.F.at([cx - hw, cy + hh, cz]), [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
-    ST.meshes.push({ mesh: g.build(), tex: p.tex, emis: 0.75 });
+    ST.meshes.push({ mesh: g.build(), tex: p.tex, emis: 0.75, far: 1 });
   }
 }
 
 function buildScoreboard() {
-  const g = new Geo(), Gw = new Geo(), w = 46, h = w * 420 / 960, y0 = 17, z = -150, gold = [1, 0.78, 0.26, 1], navy = [0.16, 0.2, 0.46, 1], red = [0.95, 0.27, 0.2, 1], blue = [0.2, 0.44, 0.96, 1];
+  const g = new Geo(), Gw = new Geo(), w = 46, h = w * 420 / 960, y0 = 20, z = -150, gold = [1, 0.78, 0.26, 1], navy = [0.16, 0.2, 0.46, 1], red = [0.95, 0.27, 0.2, 1], blue = [0.2, 0.44, 0.96, 1];
   for (const x of [-16, 0, 16]) g.box([x, y0 / 2, z - 2.5], [1.6, y0 / 2, 1.4], [0.72, 0.76, 0.9, 1]);
   g.box([0, y0 + h / 2, z - 1.6], [w / 2 + 1.4, h / 2 + 1.4, 1.5], navy);
   for (const s of [-1, 1]) { g.box([s * (w / 2 + 1.1), y0 + h / 2, z - 0.4], [0.8, h / 2 + 1.5, 0.8], gold); g.box([0, y0 + h / 2 + s * (h / 2 + 1), z - 0.4], [w / 2 + 1.9, 0.75, 0.8], gold);
@@ -495,13 +506,13 @@ function buildScoreboard() {
   // the crown: two team horns around a big ball
   const ty = y0 + h + 2; g.box([0, ty + 0.9, z - 1], [9, 1, 1.4], [1, 0.97, 0.9, 1]); Gw.ball([0, ty + 5, z - 1], [3.9, 3.9, 2], [1, 1, 1, 1], 18, 12);
   for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const a = -0.95 + i / 8 * 1.9; geoBeam(Gw, [s * (5.4 - Math.cos(a) * 3.2), ty + 5 + Math.sin(a) * 3.6, z + 0.55], [s * (5.4 - Math.cos(a + 0.24) * 3.2), ty + 5 + Math.sin(a + 0.24) * 3.6, z + 0.55], 0.16, [0.95, 0.2, 0.16, 1]); } for (let k = 0; k < 4; k++) geoTri(g, [s * (6 + k * 3), ty + 1.8, z - 1], [s * (8.4 + k * 3), ty + 1.8, z - 1], [s * (8.8 + k * 3), ty + 7.6 - k * 1.3, z - 1], s < 0 ? red : blue); }
-  ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.42 }); ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.7 });
+  ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.42, far: 1 }); ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.7, far: 1 });
   const s = new Geo();
   s.quad([-w / 2, y0, z + 0.05], [w / 2, y0, z + 0.05], [w / 2, y0 + h, z + 0.05], [-w / 2, y0 + h, z + 0.05], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
-  ST.scoreAt = [0, y0 + h / 2, z];
+  ST.scoreAt = farP([0, y0 + h / 2, z]);
   ST.scoreCanvas = mkCanvas(960, 420);
   ST.scoreTex = glTexture(ST.scoreCanvas, 0, 0, { mips: true });
-  ST.scoreMesh = { mesh: s.build(), tex: ST.scoreTex, emis: 0.95 };
+  ST.scoreMesh = { mesh: s.build(), tex: ST.scoreTex, emis: 0.95, far: 1 };
   ST.meshes.push(ST.scoreMesh);
   drawScoreboard(null);
 }
@@ -569,18 +580,21 @@ function drawStadium() {
   glSetLightUniforms(pr);
   gl.uniform2f(pr.u.uUVScale, 1, 1);
   gl.activeTexture(gl.TEXTURE0);
+  let isFar = 0;
   for (const m of ST.meshes) {
     if (m.net || (m.base && ST.awol === m.base)) continue;
+    if ((m.far || 0) !== isFar) { isFar = m.far || 0; gl.uniformMatrix4fv(pr.u.uM, false, isFar ? FAR_M : m4()); }
     gl.bindTexture(gl.TEXTURE_2D, m.tex);
     gl.uniform1i(pr.u.uTex, 0);
     gl.uniform4f(pr.u.uTint, 1, 1, 1, 1);
     gl.uniform1f(pr.u.uEmis, m.emis || 0); gl.uniform2f(pr.u.uUVOff, m.led ? R.time * (LED.mode === 'hr' ? 0.09 : 0.03) % 1 : 0, 0);
     glDrawMesh(m.mesh);
   }
+  if (isFar) gl.uniformMatrix4fv(pr.u.uM, false, m4());
   drawMovers(pr);
   drawFlags(); drawCrowd();
   // the backstop net goes last, see-through; it only makes sense from inside the park: seen from above it is a scribble over the grass
-  const C = R.camPos, inPark = Math.hypot(C[0], C[2]) < boundaryR(Math.atan2(C[0], -C[2])), see = inPark ? 0.26 * clamp((9 - C[1]) / 3, 0, 1) : 0; if (see < 0.01) return;
+  const C = R.camPos, inPark = Math.hypot(C[0], C[2]) < boundaryR(Math.atan2(C[0], -C[2])), see = inPark ? 0.26 * clamp((7 - C[1]) / 2.5, 0, 1) : 0; if (see < 0.01) return;
   pr = PROG.mesh; gl.useProgram(pr.p); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); gl.uniform1f(pr.u.uSee, see); gl.uniform1f(pr.u.uEmis, 0.4);
   for (const m of ST.meshes) if (m.net) { gl.bindTexture(gl.TEXTURE_2D, m.tex); glDrawMesh(m.mesh); }
   gl.uniform1f(pr.u.uSee, 0); gl.depthMask(true); gl.disable(gl.BLEND);

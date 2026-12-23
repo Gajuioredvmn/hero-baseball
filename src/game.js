@@ -1,5 +1,6 @@
 // ===== game.js : rules, flow, at-bats =====
-const TUNE = { intimidate: 0.94, ravens: 0.06, react0: 0.28, reactK: 0.012, acc: 8, spraySign: 1, dmg: 2.5, ev: 1.05, rest: 4, sigT: 0.84 };
+// reachH, reachR, dive: how high, how far to the side and how far at full stretch a fielder gets to a ball (in body-sized units); acc in real metres
+const TUNE = { reachH: 1.4, reachR: 0.37, dive: 0.9, intimidate: 0.94, ravens: 0.06, react0: 0.28, reactK: 0.012, acc: 8, spraySign: 1, dmg: 2.5, ev: 1.05, rest: 4, sigT: 0.84 };
 const SWING_LAG = 0.1;   // seconds from swing commit to bat reaching the zone
 const DIFF = { easy: { win: 1.55, cpuErr: 1.35, cpuCtrl: 1.3 }, normal: { win: 1.15, cpuErr: 1.0, cpuCtrl: 1.0 }, hard: { win: 0.9, cpuErr: 0.8, cpuCtrl: 0.85 } };
 
@@ -351,14 +352,14 @@ const GAME_API = {
 
   // ---------------- flight ----------------
   uFlight(dt) {
-    const p = this.pitch, b = FLD.ball;
+    const p = this.pitch, b = FLD.ball, z0 = b.pos[2];
     p.t += dt;
     b.pos = pitchPos(p, p.t); guard(() => MOVE.flight(p, dt));
     for (const r of FLD.runners) if (r.stealing) runnerUpdate(r, dt);
     // AI swing commit
-    if (this.aiSwing && !this.swing && p.t >= this.aiSwing.commitT) this.doSwing(this.aiSwing);
+    if (this.aiSwing && !this.swing && p.t >= this.aiSwing.commitT && z0 < 0.95 * MTR) this.doSwing(this.aiSwing); // (nobody starts to swing at a ball that has gone by)
     // contact moment
-    if (this.swing && !this.swing.done && p.t >= this.swing.contactT) { this.swing.done = true; if (this.resolveContact()) return; }
+    if (this.swing && !this.swing.done && p.t >= this.swing.contactT) { this.swing.done = true; if (!this.swing.user && z0 > 0.95 * MTR) this.swing.hit = false; else if (this.resolveContact()) return; } // (the computer does not get to hit it out of the mitt)
     // HBP check near batter plane
     const B = this.batter;
     if (!p.hbpChecked && !p.junk && b.pos[2] > B.pos[2] - 0.05) {
@@ -484,10 +485,10 @@ const GAME_API = {
     if (foulBack) { ev *= 0.6; la = 35 + rand() * 40; spray = 180 + gauss() * 30; }
     // launch
     const dirH = [Math.sin(spray * DEG), 0, -Math.cos(spray * DEG)];
-    const v = [dirH[0] * Math.cos(la * DEG) * ev, Math.sin(la * DEG) * ev, dirH[2] * Math.cos(la * DEG) * ev];
+    const evW = ev * MTR, v = [dirH[0] * Math.cos(la * DEG) * evW, Math.sin(la * DEG) * evW, dirH[2] * Math.cos(la * DEG) * evW]; // ev itself stays in real metres a second
     b.reset(); b.pos = vcopy(plate); b.pos[2] = -0.25; b.vel = v; b.state = 'fly'; b.liftOn = la > 8; b.special = null;
     this.contact = { ev, la, spray, q, kmh: ev * 3.6, power: U ? U.power : null };
-    this.lastCatch = null;
+    this.lastCatch = null; this.putBy = null; this.star = null;
     ST.cheerTarget = q > 0.5 ? 0.6 : 0.2;
     // env
     FLD.envMul = { dragMul: W8.drag || 1, liftMul: 1, roll: W8.roll || 1, wind: W8.kind === 'wind' ? [W8.wind[0], 0, W8.wind[1]] : null };
@@ -744,6 +745,8 @@ const GAME_API = {
     this.subsAfterPlay();
     this.playRuns = [];
     FLD.ball.state = 'none';
+    // the camera stays with whoever the play was about: the man on base, or the one who got him out
+    this.star = b.hr ? B : br && br.state !== 'out' ? br.pl : [this.putBy, this.lastCatch, b.holder].find(p => p && !p.ko) || null;
     this.camMode = 'overview';
     UI.updateHud();
     drawScoreboard(this);
@@ -758,7 +761,7 @@ const GAME_API = {
     drawScoreboard(this); UI.updateHud();
   },
   addOut(r, how) {
-    r.outHow = how;
+    r.outHow = how; if (how === 'force' || how === 'tag' || how === 'double') this.putBy = FLD.ball.holder;
     this.outs++;
     this.gauge(this.fld, how === 'k' ? 0 : 5);
     // remove force for runners ahead of this one
@@ -890,7 +893,7 @@ const GAME_API = {
     for (const id in O.players) { const p = O.players[id]; if (p.hero.passive.id === 'soulHarvest' && !p.ko && isActive(O, p)) { this.gauge(O, 40); UI.toast('冥王收魂：必殺槽 +40%'); } }
     this.gauge(O, 10); crowdReact(O.meta.id, 1.2, 2.6);
     // sent flying, over the stands and gone
-    if (!this.autoAll || MAIN.auto) { const s = pl.pos[0] >= 0 ? 1 : -1; pl.koFly = { t: 0, v: [s * rrange(5, 12), 31, -rrange(16, 26)] }; SFX.whistleUp(); if (this.phase === 'play') GAG.close(pl, 1.5, { d: 8.5, h: 1.4, up: 0.6, slow: 0.85 }); }
+    if (!this.autoAll || MAIN.auto) { const s = pl.pos[0] >= 0 ? 1 : -1; pl.koFly = { t: 0, v: [s * rrange(4, 8), 24, -rrange(11, 18)] }; SFX.whistleUp(); if (this.phase === 'play') GAG.close(pl, 1.5, { d: 8.5, h: 1.4, up: 0.6, slow: 0.85 }); }
   },
 };
 function isActive(T, p) { return T.order.includes(p) || T.pos.P === p || Object.values(T.pos).includes(p); }
@@ -909,7 +912,7 @@ function playerPose(pl, t) {
     case 'pitch': if (a.bowShot) { pose = bowPitch(clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; } { const d = h.delivery || { type: 'over', kick: 0.3 }; pose = pitchDelivery(d, clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; }
     case 'pstand': if (h.archer && G && G.fld && G.fld.armed && G.fld.armed.kind === 'pitch' && G.fld.pos.P === pl) { pose = bowPitch(0.2 + 0.08 * Math.sin(t * 3)); if (TL) pose = mirrorPose(pose); break; } // 射日神箭 armed: bow up, ball nocked
     case 'pstand': { pose = POSE.stand(t); pose.glove = 'L'; pose.yaw = 0; pose.hR = [0.05, 0.55, 0.15]; pose.hL = [-0.05, 0.56, 0.16]; if (M && G && !LIVE[G.phase]) { const k = win1(t % 6.5, 1.6, 4.4, 0.4); if (k > 0) pose = lerpPose(pose, M.idle(t), k); } if (TL) pose = mirrorPose(pose); pose.glove = pl.gloveHand; break; }
-    case 'run': if (M) { pose = M.run(t * (pl.runSpeed * 1.25), t); if (!a.runner) pose.glove = pl.gloveHand; break; } pose = POSE.run(t * (pl.runSpeed * 1.25), a.runner ? null : pl.gloveHand, 1); break;
+    case 'run': if (M) { pose = M.run(t * (pl.runSpeed / MTR * 1.25), t); if (!a.runner) pose.glove = pl.gloveHand; break; } pose = POSE.run(t * (pl.runSpeed / MTR * 1.25), a.runner ? null : pl.gloveHand, 1); break;
     case 'ready': if (M && G && !LIVE[G.phase]) { pose = Object.assign({}, M.idle(t), { glove: pl.gloveHand }); break; } pose = POSE.ready(t, pl.gloveHand); break;
     case 'squat': pose = POSE.squat(t, pl.gloveHand); break;
     case 'sumo': pose = POSE.sumo(t, pl.gloveHand); break;

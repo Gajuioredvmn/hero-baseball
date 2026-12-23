@@ -35,14 +35,16 @@
         <div class="row"><em>S</em><i></i><i></i></div>
         <div class="row"><em>O</em><i></i><i></i></div>
       </div>
+      <div class="onb" aria-hidden="true"><i class="l2"></i><i class="l3"></i><i class="l1"></i></div>
     </div>
     <button id="pauseBtn" aria-label="暫停"><i></i><i></i></button>
     <div id="oppGauge"><svg viewBox="-4 -4 308 52" preserveAspectRatio="none" aria-hidden="true"><use href="#batShape" fill="#1d1020" stroke="#1d1020" stroke-width="16"/><use href="#batShape" fill="#8a7a86"/><g clip-path="url(#batClip)"><rect class="gf" x="0" y="0" width="0" height="44"/></g></svg><span>對手必殺</span></div>
     <div id="pcard" class="pcard"><img class="face" alt=""><div class="pcT"><div class="nm"></div><div class="sub"></div></div><div class="pcB"><div class="hp"><i></i></div><div class="sta"><i></i></div></div><div class="kc"></div></div>
     <div id="bcard" class="pcard"><img class="face" alt=""><div class="pcT"><div class="nm"></div><div class="sub"></div></div><div class="pcB"><div class="hp"><i></i></div></div></div>
     <div id="mini" hidden>
-      <svg class="mnD" viewBox="0 0 120 104" aria-hidden="true"><path d="M60 6 114 56 60 100 6 56Z" fill="#7fd64b" stroke="#1d1020" stroke-width="5" stroke-linejoin="round"/><path d="M60 24 95 57 60 86 25 57Z" fill="#f0a860" stroke="none"/></svg>
-      <button class="mb b2" data-b="2"></button><button class="mb b3" data-b="3"></button><button class="mb b1" data-b="1"></button>
+      <svg class="mnD" viewBox="0 0 120 104" aria-hidden="true"><path d="M60 6 114 56 60 100 6 56Z" fill="none" stroke="#fffdf4" stroke-width="14" stroke-linejoin="round"/><path d="M60 6 114 56 60 100 6 56Z" fill="#7fd64b" stroke="#1d1020" stroke-width="5" stroke-linejoin="round"/><path d="M60 24 95 57 60 86 25 57Z" fill="#f0a860" stroke="none"/></svg>
+      <button class="mb b2" data-b="2" aria-label="二壘"></button><button class="mb b3" data-b="3" aria-label="三壘"></button><button class="mb b1" data-b="1" aria-label="一壘"></button><button class="mb b0" data-b="4" aria-label="本壘"></button>
+      <canvas class="mnC" aria-hidden="true"></canvas>
       <div class="mlabel">點壘包盜壘</div>
     </div>
     <div id="gaugeWrap">
@@ -152,8 +154,8 @@
           <p>先選<b>球種</b>，再從螢幕下方<b>往上畫出球路</b>，手指放開的地方就是進壘點。盡量畫得誇張一點！</p><p>能彎多大看投手的「變化」，能拐幾個彎看「控球」。標<b>招牌</b>的是他的拿手球種，會多彎三成。彎越大越耗體力，球速由投手能力和球種決定。</p></div>
         <div class="hcard"><h3>必殺技</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#ffd21c"/><rect x="76" y="8" width="68" height="96" fill="#fff2a8" stroke="#1d1020" stroke-width="3"/><path d="M92 32h36L92 78h36" fill="none" stroke="#e5301f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 30l30 14M16 60h32M22 90l30-12M200 30l-30 14M204 60h-32M198 90l-30-12" stroke="#1d1020" stroke-width="4" stroke-linecap="round"/></svg>
           <p>好球、安打、出局、受傷都會累積必殺槽。球棒裝滿後點<b>必殺</b>，照著符咒畫一筆就能發動。</p><p>打擊時要在投手出手前發動。投球時發動後，照常選球種、畫球路，丟出去的就是魔球。</p></div>
-        <div class="hcard"><h3>守備</h3><p>野手會自己追球。接到球時時間會變慢，<b>點壘包上的牌子</b>決定傳哪裡；不點就自動傳。</p></div>
-        <div class="hcard"><h3>跑壘</h3><p>跑者會自己判斷。球打出去後，壘包上出現<b>衝！</b>或<b>退回</b>，點一下就能指揮。投手出手前，點右下角小球場的壘包可以盜壘。</p></div>
+        <div class="hcard"><h3>守備</h3><p>野手會自己追球。接到球時時間會變慢，點畫面下方的<b>四個壘包</b>決定傳哪裡，會跳的紅色壘包是最好的選擇；不點就自動傳。</p></div>
+        <div class="hcard"><h3>跑壘</h3><p>跑者會自己判斷。球打出去後，畫面下方的壘包會出現跑者的臉和<b>衝！</b>或<b>退回</b>，點一下就能指揮。右上角的小球場看得到球、跑者和野手在哪裡。投手出手前，點右下角小球場的壘包可以盜壘。</p></div>
         <div class="hcard"><h3>殺人棒球</h3><p>每位英雄都有體力。觸身球、強襲球、衝撞和必殺技都會扣血，扣光就<b>被擊倒退場</b>，換替補上。場上能打的不到 6 人就直接輸掉。</p></div>
         <div class="hcard"><h3>比賽事件</h3><p><b>宿敵對決</b>：有過節的神明碰面會先放話，雙方必殺槽加 20%。<b>覺醒</b>：被球砸過、或隊友被擊倒，下一個打席會爆發。<b>關鍵時刻</b>：滿壘或最終局落後，全場沸騰。<b>天候異變</b>：暴雨、雷雨、強風、濃霧、大雪（滾地球會越滾越大顆）、魚雨（小心踩到魚），每次持續半局。</p></div>
         <div class="hcard"><h3>球場怪事</h3><p>野狗叼球（搶輸了會咬屁股）、牛群把野手載走、湖中女神問你掉的是哪顆球、食人花、壘包長腳逃走、投手的媽媽打電話來……四十多種狀況都會<b>真的影響比賽</b>。打中鴿子的話，小心牠的親戚來報仇。觸身球還可能引發兩隊大亂鬥。</p></div>

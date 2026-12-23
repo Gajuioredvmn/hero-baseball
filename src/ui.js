@@ -400,7 +400,7 @@ const UI = {
   showThrowSelect(f, opts) {
     this.mode = 'throw'; this.throwOpts = opts;
     const rec = (() => { let best = null; for (const o of opts) if (o.runner && o.margin > 0.1 && (!best || o.margin > best.margin)) best = o; return best ? best.base : -1; })();
-    this.buildBaseBtns([0, 1, 2, 3].map(b => ({ base: b, label: ['傳本壘', '傳一壘', '傳二壘', '傳三壘'][b], rec: b === rec })), b => { SFX.click(); doThrow(f, b); });
+    this.buildBaseBtns([0, 1, 2, 3].map(b => ({ base: b, label: `<small>傳</small>${['本壘', '一壘', '二壘', '三壘'][b]}`, rec: b === rec })), b => { SFX.click(); doThrow(f, b); });
     this.hint('點壘包決定傳球', 1.4, 'throw');
   },
   hideThrowSelect() { if (this.mode === 'throw') { this.mode = null; this.clearBaseBtns(); } },
@@ -410,31 +410,15 @@ const UI = {
     const wrap = $('#bases');
     for (const it of list) {
       const b = document.createElement('button');
-      b.className = 'basebtn' + (it.rec ? ' rec' : '') + (it.cls ? ' ' + it.cls : '');
-      b.innerHTML = it.label;
+      b.className = 'basebtn b' + it.base + (it.rec ? ' rec' : '') + (it.cls ? ' ' + it.cls : '');
+      b.innerHTML = `<i></i><span>${it.label}</span>`;
       b.onpointerdown = e => { e.stopPropagation(); e.preventDefault(); onTap(it.base); };
       wrap.appendChild(b);
-      this.baseBtns.push({ el: b, base: it.base });
+      this.baseBtns.push({ el: b, base: it.base, tap: () => onTap(it.base) });
     }
-    this.positionBaseBtns();
   },
+  // four bags at the thumb, always in the same place however the camera moves
   clearBaseBtns() { for (const b of this.baseBtns) b.el.remove(); this.baseBtns = []; },
-  positionBaseBtns() {
-    const top = 90, bot = 80;
-    for (const b of this.baseBtns) {
-      const s = worldToScreen(vadd(basePos(b.base), [0, 0.3, 0]));
-      let x = s[0], y = s[1];
-      if (s[2] <= 0) { y = innerHeight - bot; }
-      const hw = b.el.offsetWidth / 2 + 6; x = clamp(x, hw, innerWidth - hw); y = clamp(y, top + 40, innerHeight - bot);
-      b.el.style.left = x + 'px'; b.el.style.top = y + 'px';
-    }
-    // spread overlapping
-    for (let i = 0; i < this.baseBtns.length; i++) for (let j = i + 1; j < this.baseBtns.length; j++) {
-      const a = this.baseBtns[i].el, c = this.baseBtns[j].el;
-      const ax = parseFloat(a.style.left), ay = parseFloat(a.style.top), cx = parseFloat(c.style.left), cy = parseFloat(c.style.top);
-      if (Math.abs(ax - cx) < 92 && Math.abs(ay - cy) < 54) { c.style.top = (cy + (cy >= ay ? 56 : -56)) + 'px'; }
-    }
-  },
   runnerButtons() {
     // build per-frame list of runner command targets
     const list = [];
@@ -442,16 +426,17 @@ const UI = {
       if (r.state === 'out' || r.state === 'scored') continue;
       const next = r.base + 1;
       if (r.mustReturn) continue;
-      if (r.dir <= 0 || (r.wait != null && r.s >= r.wait - 0.05)) list.push({ base: next % 4, label: '衝！', runner: r, act: 'go', cls: 'run' });
-      else if (r.s > 0.5 && r.s < SEG * 0.85 && !r.isBatter) list.push({ base: r.base, label: '退回', runner: r, act: 'back', cls: 'run' });
+      if (r.dir <= 0 || (r.wait != null && r.s >= r.wait - 0.03)) list.push({ base: next % 4, label: `<img alt="" src="${this.face(r.pl.hero)}">衝！`, runner: r, act: 'go', cls: 'run' });
+      else if (r.s > 0.5 * MTR && r.s < SEG * 0.85 && !r.isBatter) list.push({ base: r.base, label: `<img alt="" src="${this.face(r.pl.hero)}">退回`, runner: r, act: 'back', cls: 'run back' });
     }
     return list;
   },
   updateRunnerUI() {
+    { const off = this.mode !== 'throw' && (G.gagCam || G.scene || G.cut || MAIN.visMode !== 'field'); if (off !== this.bagsOff) { this.bagsOff = off; $('#bases').style.visibility = off ? 'hidden' : ''; } } // not in front of a close-up
     if (!G.isUserOffense() || G.phase !== 'play' || G.outs >= 3) { this.hideRunnerUI(); return; }
     const list = this.runnerButtons();
     const sig = list.map(l => l.base + l.act).join(',');
-    if (this.mode === 'run' && sig === this.runSig) { this.positionBaseBtns(); return; }
+    if (this.mode === 'run' && sig === this.runSig) return;
     if (this.mode === 'throw') return;
     this.runSig = sig; this.mode = list.length ? 'run' : null;
     if (!list.length) { this.clearBaseBtns(); return; }
@@ -464,6 +449,10 @@ const UI = {
     });
   },
   miniTap(b) {
+    if (G && G.phase === 'play') { // as good as the signs in the bags
+      if (FLD.throwSel) { SFX.click(); doThrow(FLD.throwSel.holder, b % 4); return; }
+      const q = this.mode === 'run' && this.baseBtns.find(x => x.base === b % 4); if (q) q.tap(); return;
+    }
     if (!G || !G.isUserOffense() || (G.phase !== 'pre' && G.phase !== 'batterUp')) return;
     const r = FLD.runners.find(x => x.base === b - 1 && x.state === 'base');
     if (!r) return;
@@ -472,9 +461,11 @@ const UI = {
     this.toast(r.stealing ? `${r.pl.hero.name} 準備盜${['', '一', '二', '三', '本'][b]}壘！` : '取消盜壘');
   },
   updateMini() {
-    const show = G && G.isUserOffense() && (G.phase === 'pre' || G.phase === 'batterUp') && FLD.runners.some(r => r.base < 3);
-    $('#mini').hidden = !show;
-    if (!show) return;
+    const on = G ? [1, 2, 3].map(k => FLD.runners.some(r => r.base === k && r.state === 'base') ? 1 : 0).join('') : ''; if (on !== this.onSig) { this.onSig = on; document.querySelectorAll('#scorebar .onb i').forEach(e => e.classList.toggle('on', on[+e.className[1] - 1] === '1')); }
+    const live = G && G.phase === 'play' && MAIN.visMode === 'field' && !G.scene && !G.cut && !FLD.ball.hr && !FLD.foul, el = $('#mini');
+    const show = live || G && G.isUserOffense() && (G.phase === 'pre' || G.phase === 'batterUp') && FLD.runners.some(r => r.base < 3);
+    el.hidden = !show; el.classList.toggle('live', !!live); this.mapOn = !!(show && live);
+    if (!show) return; if (live) { this.drawMini(el); return; }
     for (const el of document.querySelectorAll('#mini .mb')) {
       const b = +el.dataset.b;
       const occ = FLD.runners.some(r => r.base === b);
@@ -483,6 +474,28 @@ const UI = {
       const r = FLD.runners.find(q => q.base === b), id = r ? r.pl.id : ''; if (el.dataset.w !== id) { el.dataset.w = id; el.innerHTML = r ? `<img alt="${r.pl.hero.name}" src="${this.face(r.pl.hero)}">` : ''; }
     }
   },
+
+  // who is where: heads for the runners, buttons in team colours for the fielders, and the ball. Past the infield everything is drawn in closer
+  drawMini(el) {
+    const cv = el.querySelector('.mnC'), g = cv.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), b = FLD.ball; if (cv.width !== 192 * k) { cv.width = 192 * k; cv.height = 172 * k; }
+    const at = p => { const x = p[0] / BX, z = -p[2] / BX - 1, r = Math.abs(x) + Math.abs(z), q = r <= 1.12 ? 1 : (1.12 + (r - 1.12) * 0.17) / r; return [96 + x * q * 47, 102 - z * q * 42]; };
+    const dot = (p, r, c) => { g.beginPath(); g.arc(p[0], p[1], r, 0, TAU); g.fillStyle = c; g.fill(); g.lineWidth = 2; g.strokeStyle = '#1d1020'; g.stroke(); };
+    g.setTransform(k, 0, 0, k, 0, 0); g.clearRect(0, 0, 192, 172);
+    for (const f of fielderList()) if (f.sprite.visible) dot(at(f.pos), b.holder === f && b.state === 'held' ? 5.5 : 4, f.stun > 0 || f.petrify > 0 ? '#a79aa6' : G.fld.meta.color);
+    const hot = b.state === 'throw' && b.thr && b.thr.base >= 0 ? (b.thr.base || 4) : 0; for (const m of el.querySelectorAll('.mb')) m.classList.toggle('hot', +m.dataset.b === hot);
+    for (const r of FLD.runners) {
+      if (r.state === 'scored' || r.pl.ko) continue; const im = this.miniFace(r.pl.hero); if (!im.complete || !im.naturalWidth) continue; const p = at(r.pl.pos), out = r.state === 'out', hop = out || !r.moving ? 0 : Math.abs(Math.sin(R.time * 11 + r.base)) * 4;
+      g.save(); g.translate(p[0], p[1] - 9 - hop); if (out) { g.globalAlpha = 0.55; g.rotate(0.5); } else if (r.moving) g.rotate(Math.sin(R.time * 11 + r.base) * 0.13); g.drawImage(im, -19, -21, 38, 38 * im.naturalHeight / im.naturalWidth); g.restore();
+      if (out) { g.lineCap = 'round'; for (const [w, c] of [[7, '#1d1020'], [3.5, '#ff3a26']]) { g.lineWidth = w; g.strokeStyle = c; g.beginPath(); g.moveTo(p[0] - 8, p[1] - 17); g.lineTo(p[0] + 8, p[1] - 1); g.moveTo(p[0] + 8, p[1] - 17); g.lineTo(p[0] - 8, p[1] - 1); g.stroke(); } }
+    }
+    if (b.state !== 'none' && b.pos[1] > -1 && b.visible !== false && !(b.invisible && FLD.playT < 1.5)) {
+      const p = at(b.pos), T = this.miniT || (this.miniT = []), h = Math.min(16, b.pos[1] * 1.3); p[1] -= h; const l = T[T.length - 1]; if (l && Math.hypot(l[0] - p[0], l[1] - p[1]) > 60) T.length = 0; T.push(p); if (T.length > 9) T.shift();
+      for (let i = 1; i < T.length; i++) { g.lineCap = 'round'; g.lineWidth = 1 + i * 0.7; g.strokeStyle = `rgba(255,255,255,${(i / T.length * 0.85).toFixed(2)})`; g.beginPath(); g.moveTo(...T[i - 1]); g.lineTo(...T[i]); g.stroke(); }
+      if (h > 3) { g.fillStyle = 'rgba(29,16,32,.35)'; g.beginPath(); g.ellipse(p[0], p[1] + h + 2, 4, 2.2, 0, 0, TAU); g.fill(); }
+      dot(p, 5.5, '#ffffff'); g.strokeStyle = '#e5301f'; g.lineWidth = 1.4; g.beginPath(); g.arc(p[0] - 5.5, p[1], 4.6, -0.8, 0.8); g.stroke(); g.beginPath(); g.arc(p[0] + 5.5, p[1], 4.6, PI - 0.8, PI + 0.8); g.stroke();
+    }
+  },
+  miniFace(h) { const M = this.miniF || (this.miniF = {}); if (!M[h.id]) { M[h.id] = new Image(); M[h.id].src = this.face(h); } return M[h.id]; },
 
   // ---------- symbol pad ----------
   initPad() {
@@ -552,7 +565,6 @@ const UI = {
     if (!G) return; this.cardFaces(dt);
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hideHint(); }
     this.layoutAim();
-    if (this.mode === 'throw') this.positionBaseBtns();
     this.updateRunnerUI();
     this.updateMini();
     // cards

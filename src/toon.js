@@ -183,7 +183,7 @@ function toonBegin(W, H) {
 function toonDraw(sp, env, H, opt = {}) {
   if (!sp.visible || !sp.pose) return;
   const gl = R.gl, u = PROG.toon.u, P = sp.pose, look = sp.look; let m = sp.model && sp.model.ready ? toonBuffers(sp.model) : null;
-  const s = sp.scale * (sp.vis || 1), y = sp.pos[1] + sp.lift;
+  const s = sp.scale, y = sp.pos[1] + sp.lift;
   const D = (sp.pos[0] - R.camPos[0]) * R.camFwd[0] + (y + 0.6 * s - R.camPos[1]) * R.camFwd[1] + (sp.pos[2] - R.camPos[2]) * R.camFwd[2];
   if (D < 0.2) return;
   const ppm = opt.ppm || H / (2 * D * Math.tan(R.fovy / 2)); // pixels per metre where he stands

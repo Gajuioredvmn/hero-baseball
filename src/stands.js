@@ -2,20 +2,21 @@
 // The bowl follows two straight foul lines that meet behind the plate, plus the outfield arc.
 // Each path point: { p: front edge, n: outward, ang: bearing round the park, d: distance along the path }
 const CW_COL = { E: [0.93, 0.26, 0.2, 1], E2: [1, 0.78, 0.22, 1], W: [0.17, 0.42, 0.95, 1], W2: [0.96, 0.97, 1, 1], wall: [0.98, 0.95, 0.88, 1], step: [0.86, 0.84, 0.88, 1], dark: [0.2, 0.17, 0.27, 1] };
-const S45 = 0.70710678;
-function foulPath(sx, t0, t1, step) { // sx: 1 = first-base (west) side, -1 = third-base (east) side; t = metres along the line from the plate's height
+const S45 = 0.70710678, FW = FIELD.foul; // FW: from the foul line out to the front wall of the stands
+function foulPath(sx, t0, t1, step) { // sx: 1 = first-base (west) side, -1 = third-base (east) side; t = distance along the line from the plate's height
   const out = [], n = Math.max(1, Math.round((t1 - t0) / step));
-  for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, x = (t + 14.4) * S45, z = (-t + 14.4) * S45; out.push({ p: [x * sx, 0, z], n: t <= -14.39 ? [0, 0, 1.41421] : [S45 * sx, 0, S45], ang: Math.atan2(x * sx, -z), d: t - t0, t }); }
+  for (let i = 0; i <= n; i++) { const t = t0 + (t1 - t0) * i / n, x = (t + FW) * S45, z = (-t + FW) * S45; out.push({ p: [x * sx, 0, z], n: t <= -FW + 0.01 ? [0, 0, 1.41421] : [S45 * sx, 0, S45], ang: Math.atan2(x * sx, -z), d: t - t0, t }); }
   return out;
 }
-function arcPath(N) { const out = []; let d = 0; for (let i = 0; i <= N; i++) { const a = -PI / 4 + i / N * PI / 2, r = fenceR(a) + 1.5, p = [Math.sin(a) * r, 0, -Math.cos(a) * r]; if (i) d += vdistXZ(p, out[i - 1].p); out.push({ p, n: [Math.sin(a), 0, -Math.cos(a)], ang: a, d }); } return out; }
+function arcPath(N) { const out = []; let d = 0; for (let i = 0; i <= N; i++) { const a = -PI / 4 + i / N * PI / 2, r = fenceR(a) + 1.0, p = [Math.sin(a) * r, 0, -Math.cos(a) * r]; if (i) d += vdistXZ(p, out[i - 1].p); out.push({ p, n: [Math.sin(a), 0, -Math.cos(a)], ang: a, d }); } return out; }
 const pathAt = (q, off, y) => [q.p[0] + q.n[0] * off, y, q.p[2] + q.n[2] * off];
 // a quad between two path points, facing the field (or up)
 function strip(g, A, B, o0, y0, o1, y1, col, uv) { const a = pathAt(A, o0, y0), b = pathAt(B, o0, y0), c = pathAt(B, o1, y1), d = pathAt(A, o1, y1); g.quad(a, b, c, d, col, uv); }
 const PROF = {
-  foul: { y0: 1.3, rows: 12, tread: 1.0, rise: 0.62 },
-  deck: { y0: 13.3, off: 10.2, rows: 7, tread: 1.05, rise: 0.92 },
-  out: { y0: 3.5, rows: 8, tread: 1.6, rise: 1.3 },
+  // seats, rows and walls are made for people the size of the players
+  foul: { y0: 1.3, rows: 10, tread: 0.95, rise: 0.56 },
+  deck: { y0: 10.8, off: 8.0, rows: 6, tread: 1.0, rise: 0.8 },
+  out: { y0: 2.75, rows: 7, tread: 1.05, rise: 0.74 },
 };
 const LED = { cv: null, tex: null, mode: '', off: 0 };
 function ledTexture(mode) {
@@ -100,24 +101,24 @@ function buildStands() {
   const at = (P, d) => { let i = 1; while (i < P.length - 1 && P[i].d < d) i++; const a = P[i - 1], b = P[i], k = clamp((d - a.d) / (b.d - a.d), 0, 1); return { p: vlerp(a.p, b.p, k), n: vlerp(a.n, b.n, k), ang: lerp(a.ang, b.ang, k), t: a.t === undefined ? 0 : lerp(a.t, b.t, k), d }; };
   // ---- foul sides
   for (const sx of [-1, 1]) {
-    const E = sx < 0, main = E ? C.E : C.W, alt = E ? C.E2 : C.W2, P = foulPath(sx, -14.4, 100, 3), F = PROF.foul, D = PROF.deck, L = P[P.length - 1].d, ord = (a, b) => E ? [a, b] : [b, a]; // left to right, as seen from the field
-    const T0 = P.find(q => q.t >= 7).t, T1 = 100; // the upper deck starts beside the infield, clear of the high camera behind the plate
+    const E = sx < 0, main = E ? C.E : C.W, alt = E ? C.E2 : C.W2, TE = (FENCE[0] + 2) * MTR, P = foulPath(sx, -FW, TE, 1.6), F = PROF.foul, D = PROF.deck, L = P[P.length - 1].d, ord = (a, b) => E ? [a, b] : [b, a]; // left to right, as seen from the field
+    const T0 = P.find(q => q.t >= 3.4).t, T1 = TE; // the upper deck starts beside the infield, clear of the high camera behind the plate
     for (let i = 0; i < P.length - 1; i++) {
       const [A, B] = ord(P[i], P[i + 1]);
       strip(g, A, B, 0, 0, 0, F.y0 + 0.5, [0.1, 0.5, 0.46, 1]); strip(g, A, B, 0, F.y0 + 0.5, 0.22, F.y0 + 0.5, gold); strip(g, A, B, 0.02, F.y0 + 0.28, 0.02, F.y0 + 0.5, gold);
       for (let k = 0; k < F.rows; k++) { const y = F.y0 + k * F.rise; strip(g, A, B, k * F.tread + 0.2, y, (k + 1) * F.tread + 0.2, y, k % 2 ? main : vscale(main, 0.8).concat([1])); strip(g, A, B, (k + 1) * F.tread + 0.2, y, (k + 1) * F.tread + 0.2, y + F.rise, C.step); }
       const top = F.y0 + F.rows * F.rise, oT = F.rows * F.tread + 0.2;
       const deck = P[i].t >= T0 - 0.01;
-      strip(g, A, B, oT, top, oT, deck ? D.y0 - 1.4 : top + 2.4, deck ? [0.42, 0.36, 0.5, 1] : C.wall); // concourse wall
-      if (!deck) { strip(g, A, B, oT, top + 2.4, oT + 0.9, top + 2.4, main); strip(g, A, B, oT - 0.02, top + 1.9, oT - 0.02, top + 2.4, main); }
+      strip(g, A, B, oT, top, oT, deck ? D.y0 - 1.4 : top + 2.0, deck ? [0.42, 0.36, 0.5, 1] : C.wall); // concourse wall
+      if (!deck) { strip(g, A, B, oT, top + 2.0, oT + 0.8, top + 2.0, main); strip(g, A, B, oT - 0.02, top + 1.6, oT - 0.02, top + 2.0, main); }
       else {
-        const o = D.off, u = [A.d, B.d].map(v => v / 62 * (E ? 1 : -1));
+        const o = D.off, u = [A.d, B.d].map(v => v / 56 * (E ? 1 : -1));
         strip(led, A, B, o, D.y0 - 3.4, o, D.y0 - 1.6, [1, 1, 1, 1], [[u[0], 1], [u[1], 1], [u[1], 0], [u[0], 0]]);
         strip(g, A, B, oT, D.y0 - 3.4, o, D.y0 - 3.4, C.dark); // soffit
         strip(g, A, B, o - 0.05, D.y0 - 1.6, o - 0.05, D.y0 + 0.8, C.wall); strip(g, A, B, o - 0.1, D.y0 + 0.55, o - 0.1, D.y0 + 0.85, main); strip(g, A, B, o - 0.1, D.y0 + 0.85, o + 0.25, D.y0 + 0.85, main);
         strip(g, A, B, o - 0.08, D.y0 - 1.65, o - 0.08, D.y0 - 1.4, main); strip(g, A, B, o - 0.08, D.y0 - 3.6, o - 0.08, D.y0 - 3.4, main);
         for (let k = 0; k < D.rows; k++) { const y = D.y0 + k * D.rise; strip(g, A, B, o + 0.2 + k * D.tread, y, o + 0.2 + (k + 1) * D.tread, y, k % 2 ? main : vscale(main, 0.8).concat([1])); strip(g, A, B, o + 0.2 + (k + 1) * D.tread, y, o + 0.2 + (k + 1) * D.tread, y + D.rise, C.step); }
-        const yb = D.y0 + D.rows * D.rise, ob = o + 0.2 + D.rows * D.tread, yr = yb + 4.6;
+        const yb = D.y0 + D.rows * D.rise, ob = o + 0.2 + D.rows * D.tread, yr = yb + 3.9;
         strip(g, A, B, ob, yb, ob, yr + 1.2, C.wall);
         // roof: sloping slab with a deep painted eave
         strip(g, A, B, o - 1.6, yr - 0.5, ob + 1, yr + 1.4, [0.72, 0.68, 0.78, 1]); strip(g, B, A, o - 1.6, yr + 0.3, ob + 1, yr + 2.2, main); strip(g, A, B, o - 1.6, yr - 0.7, o - 1.6, yr + 0.35, main); strip(g, A, B, o - 1.65, yr - 0.95, o - 1.65, yr - 0.62, alt);
@@ -125,35 +126,35 @@ function buildStands() {
     }
     // end walls of both decks
     const cap = (q, col) => { const v = (o, y) => pathAt(q, o, y), f = (a, b, c, d) => g.quad(a, b, c, d, col); for (let k = 0; k < F.rows; k++) f(v(k * F.tread + 0.2, 0), v((k + 1) * F.tread + 0.2, 0), v((k + 1) * F.tread + 0.2, F.y0 + k * F.rise + 0.5), v(k * F.tread + 0.2, F.y0 + k * F.rise + 0.5)); };
-    const cap2 = q => { const v = (o, y) => pathAt(q, o, y), D0 = D.y0 - 3.4, ob = D.off + 0.2 + D.rows * D.tread, yb = D.y0 + D.rows * D.rise; for (let k = 0; k < D.rows; k++) g.quad(v(D.off + k * D.tread, D0), v(D.off + 1.05 + k * D.tread, D0), v(D.off + 1.05 + k * D.tread, D.y0 + k * D.rise + 0.85), v(D.off + k * D.tread, D.y0 + k * D.rise + 0.85), C.wall); g.quad(v(ob - 1.2, yb), v(ob, yb), v(ob, yb + 5), v(ob - 1.2, yb + 5), C.wall); g.quad(v(F.rows + 0.2, 8), v(ob, 0), v(ob, D0), v(F.rows + 0.2, D0), C.wall); };
-    cap(P[P.length - 1], C.wall); cap2(at(P, T1 + 14.4)); cap2(at(P, T0 + 14.4));
+    const cap2 = q => { const v = (o, y) => pathAt(q, o, y), D0 = D.y0 - 3.4, ob = D.off + 0.2 + D.rows * D.tread, yb = D.y0 + D.rows * D.rise; for (let k = 0; k < D.rows; k++) g.quad(v(D.off + k * D.tread, D0), v(D.off + D.tread + k * D.tread, D0), v(D.off + D.tread + k * D.tread, D.y0 + k * D.rise + 0.85), v(D.off + k * D.tread, D.y0 + k * D.rise + 0.85), C.wall); g.quad(v(ob - 1.2, yb), v(ob, yb), v(ob, yb + 4.3), v(ob - 1.2, yb + 4.3), C.wall); { const o1 = F.rows * F.tread + 0.2; g.quad(v(o1, F.y0), v(ob, 0), v(ob, D0), v(o1, D0), C.wall); } };
+    cap(P[P.length - 1], C.wall); cap2(at(P, T1 + FW)); cap2(at(P, T0 + FW));
     // roof posts and things that hang from the eave: lanterns in the east, pennants in the west
-    for (let t = T0 + 2; t < T1; t += 7.5) {
-      const q = at(P, t + 14.4), rot = Math.atan2(q.n[0], q.n[2]), yr = D.y0 + D.rows * D.rise + 4.6, o = D.off;
+    for (let t = T0 + 1.2; t < T1; t += 5.6) {
+      const q = at(P, t + FW), rot = Math.atan2(q.n[0], q.n[2]), yr = D.y0 + D.rows * D.rise + 3.9, o = D.off;
       g.cyl(pathAt(q, o + 0.6, D.y0 + 0.8), 0.13, yr - D.y0 - 1, 6, alt);
-      for (const dt of [0, 3.75]) { const q2 = at(P, t + dt + 14.4), c = pathAt(q2, o - 1.6, yr - 1.75);
+      for (const dt of [0, 2.8]) { const q2 = at(P, t + dt + FW), c = pathAt(q2, o - 1.6, yr - 1.75);
         if (E) { g.cyl(vadd(c, [0, 0.42, 0]), 0.05, 0.6, 4, C.dark); g.cyl(vadd(c, [0, -0.42, 0]), 0.36, 0.42, 8, [1, 0.3, 0.16, 1], 0.5); g.cyl(vadd(c, [0, 0, 0]), 0.5, 0.42, 8, [1, 0.36, 0.18, 1], 0.32); g.cyl(vadd(c, [0, -0.5, 0]), 0.2, 0.1, 6, gold); }
         else { const a = pathAt(q2, o - 1.62, yr - 0.9), w = 0.55, u2 = [-q2.n[2], 0, q2.n[0]]; geoTri(g, vmad(a, u2, -w), vadd(a, [0, -1.6, 0]), vmad(a, u2, w), (dt ? C.W2 : [1, 0.78, 0.22, 1])); }
       }
     }
     // dugout: a deep dark opening in the wall under a painted roof, team mates inside
-    { const a = 9, b = 23, A = at(P, a + 14.4), B = at(P, b + 14.4), [Q, S] = ord(A, B), mid = at(P, 16 + 14.4);
+    { const a = 4.2, b = 15.2, A = at(P, a + FW), B = at(P, b + FW), [Q, S] = ord(A, B), mid = at(P, (a + b) / 2 + FW);
       strip(g, Q, S, -0.03, 0.05, -0.03, 1.75, [0.13, 0.1, 0.18, 1]); strip(g, Q, S, -0.05, 0.05, -0.05, 0.4, [0.62, 0.42, 0.26, 1]);
       strip(g, Q, S, -1.1, 1.9, 0.6, 2.15, main); strip(g, S, Q, -1.1, 1.86, 0.2, 1.86, C.dark); strip(g, Q, S, -1.1, 1.62, -1.1, 1.92, alt);
       for (const q of [A, mid, B]) g.cyl(pathAt(q, -1.0, 0), 0.07, 1.7, 6, alt);
-      for (let k = 0; k < 9; k++) fan(at(P, a + 1.2 + k * 1.45 + 14.4), -0.35, 0, 1.02, E ? -1 : 1, { fig: E ? [0, 7, 3, 7, 1, 0, 7, 3, 0][k] : [13, 8, 13, 10, 13, 12, 13, 9, 13][k], d: -1, rowdy: 1.25 }); }
-    // fans: a little bigger the further out they sit, so the far seats still read as people
-    for (let k = 0; k < F.rows; k++) { let d = r() * 0.8 + (k ? 0 : 0.4); while (d < L - 0.4) { const q = at(P, d), far = smooth((Math.hypot(q.p[0], q.p[2]) - 24) / 75), s = lerp(1.1, 1.75, far); if (r() > 0.045) fan(q, k * F.tread + 0.62 + r() * 0.12, F.y0 + k * F.rise, s, r() < (q.t < 0 ? 0.55 : 0.88) ? (E ? -1 : 1) : 0, { shade: k > 9 ? 0.86 : 1 }); d += s * 0.92 * (0.94 + r() * 0.14); } }
-    for (let k = 0; k < D.rows; k++) { let d = T0 + 14.4 + 0.6 + r(); while (d < T1 + 14) { const q = at(P, d), far = smooth((Math.hypot(q.p[0], q.p[2]) - 24) / 75), s = lerp(1.25, 1.8, far); if (r() > 0.05) fan(q, D.off + 0.62 + k * D.tread, D.y0 + k * D.rise, s, r() < 0.9 ? (E ? -1 : 1) : 0, { shade: 0.94 - k * 0.02 }); d += s * 0.94 * (0.94 + r() * 0.14); } }
+      for (let k = 0; k < 7; k++) fan(at(P, a + 1.15 + k * 1.45 + FW), -0.35, 0, 0.95, E ? -1 : 1, { fig: E ? [0, 7, 3, 7, 1, 0, 7, 3, 0][k] : [13, 8, 13, 10, 13, 12, 13, 9, 13][k], d: -1, rowdy: 1.25 }); }
+    // fans: people like the players, the same size wherever they sit
+    for (let k = 0; k < F.rows; k++) { let d = r() * 0.8 + (k ? 0 : 0.4); while (d < L - 0.4) { const q = at(P, d), s = 0.94 + r() * 0.08; if (r() > 0.045) fan(q, k * F.tread + 0.62 + r() * 0.12, F.y0 + k * F.rise, s, r() < (q.t < 0 ? 0.55 : 0.88) ? (E ? -1 : 1) : 0, { shade: k > 7 ? 0.86 : 1 }); d += s * 0.92 * (0.94 + r() * 0.14); } }
+    for (let k = 0; k < D.rows; k++) { let d = T0 + FW + 0.6 + r(); while (d < T1 + FW - 0.4) { const q = at(P, d), s = 0.96 + r() * 0.1; if (r() > 0.05) fan(q, D.off + 0.62 + k * D.tread, D.y0 + k * D.rise, s, r() < 0.9 ? (E ? -1 : 1) : 0, { shade: 0.94 - k * 0.02 }); d += s * 0.94 * (0.94 + r() * 0.14); } }
     // painted banners on the upper-deck front, flags in the seats
-    let bi = E ? 0 : 8; for (let t = T0 + 5; t < T1 - 9; t += 11.2) { const A = at(P, t + 14.4), B = at(P, t + 8.4 + 14.4), [a, b] = ord(A, B); strip(bn, a, b, D.off - 0.14, D.y0 - 1.45, D.off - 0.14, D.y0 + 0.62, [1, 1, 1, 1], bannerUV(bi)); bi = E ? (bi + 1) % 8 : 8 + (bi - 7) % 8; }
-    for (let t = 2, k = 0; t < 96; t += 11.5, k++) { const q = at(P, t + 14.4), o = 5.5 + (k % 3) * 1.6; flags.push([...pathAt(q, o, F.y0 + Math.floor(o) * F.rise), 2.0, r(), sx, k % 4, Math.atan2(q.n[0], -q.n[2])]); }
+    let bi = E ? 0 : 8; for (let t = T0 + 2.6; t < T1 - 7.6; t += 9.6) { const A = at(P, t + FW), B = at(P, t + 7.6 + FW), [a, b] = ord(A, B); strip(bn, a, b, D.off - 0.14, D.y0 - 1.45, D.off - 0.14, D.y0 + 0.62, [1, 1, 1, 1], bannerUV(bi)); bi = E ? (bi + 1) % 8 : 8 + (bi - 7) % 8; }
+    for (let t = 1, k = 0; t < TE - 2; t += 7.4, k++) { const q = at(P, t + FW), rw = 5 + (k % 3); flags.push([...pathAt(q, rw * F.tread + 0.5, F.y0 + rw * F.rise), 1.45, r(), sx, k % 4, Math.atan2(q.n[0], -q.n[2])]); }
     // corner tower between the foul seats and the outfield: hides the seam, carries the team colours
-    { const c = [sx * (103 * S45 + 7 * S45), 0, -103 * S45 + 7 * S45], rot = sx * -PI / 4; g.box(vadd(c, [0, 10.5, 0]), [7.6, 10.5, 4.2], C.wall, rot); g.box(vadd(c, [0, 21.5, 0]), [8.4, 0.7, 5], main, rot); g.box(vadd(c, [0, 2.2, 4.3 * 0]), [7.7, 0.4, 4.3], main, rot);
-      for (let k = -3; k <= 3; k++) { const o = rotY([k * 2.4, 22.9, 4.2], rot); g.box(vadd(c, o), [0.75, 0.8, 0.6], k % 2 ? alt : main, rot); }
-      const fr = rotY([0, 0, 1], rot), rt = rotY([1, 0, 0], rot), o = vmad(c, fr, 4.26); const W2 = 5.6, y0 = 6, y1 = 18.6; const uv = E ? [[0.0, 0.245], [0.5, 0.245], [0.5, 0.005], [0.0, 0.005]] : [[0.5, 0.245], [1, 0.245], [1, 0.005], [0.5, 0.005]]; ST.crest = ST.crest || new Geo();
-      ST.crest.quad(vadd(vmad(o, rt, -W2), [0, y0 + 3.3, 0]), vadd(vmad(o, rt, W2), [0, y0 + 3.3, 0]), vadd(vmad(o, rt, W2), [0, y0 + 9, 0]), vadd(vmad(o, rt, -W2), [0, y0 + 9, 0]), [1, 1, 1, 1], uv);
-      for (const s of [-1, 1]) flags.push([...vadd(c, rotY([s * 5.5, 22, 0], rot)), 3.4, r(), sx, s > 0 ? 0 : 1, -rot]); }
+    { const tc = TE + 3.4, c = [sx * (tc + 4.6) * S45, 0, (-tc + 4.6) * S45], rot = sx * -PI / 4; g.box(vadd(c, [0, 7.6, 0]), [5.6, 7.6, 3.2], C.wall, rot); g.box(vadd(c, [0, 15.6, 0]), [6.2, 0.55, 3.8], main, rot); g.box(vadd(c, [0, 1.8, 0]), [5.7, 0.35, 3.3], main, rot);
+      for (let k = -3; k <= 3; k++) { const o = rotY([k * 1.8, 16.7, 3.2], rot); g.box(vadd(c, o), [0.56, 0.6, 0.45], k % 2 ? alt : main, rot); }
+      const fr = rotY([0, 0, 1], rot), rt = rotY([1, 0, 0], rot), o = vmad(c, fr, 3.25); const W2 = 4.3, y0 = 4.4; const uv = E ? [[0.0, 0.245], [0.5, 0.245], [0.5, 0.005], [0.0, 0.005]] : [[0.5, 0.245], [1, 0.245], [1, 0.005], [0.5, 0.005]]; ST.crest = ST.crest || new Geo();
+      ST.crest.quad(vadd(vmad(o, rt, -W2), [0, y0 + 2.6, 0]), vadd(vmad(o, rt, W2), [0, y0 + 2.6, 0]), vadd(vmad(o, rt, W2), [0, y0 + 6.9, 0]), vadd(vmad(o, rt, -W2), [0, y0 + 6.9, 0]), [1, 1, 1, 1], uv);
+      for (const s of [-1, 1]) flags.push([...vadd(c, rotY([s * 4.1, 16.0, 0], rot)), 2.4, r(), sx, s > 0 ? 0 : 1, -rot]); }
   }
   // ---- outfield bleachers
   {
@@ -162,13 +163,13 @@ function buildStands() {
       const A = P[i], B = P[i + 1], m = (A.ang + B.ang) / 2, c = m < -0.06 ? C.E : m > 0.06 ? C.W : [1, 0.82, 0.3, 1];
       strip(g, A, B, 0, 0, 0, O.y0, [0.1, 0.46, 0.44, 1]);
       for (let k = 0; k < O.rows; k++) { const y = O.y0 + k * O.rise; strip(g, A, B, k * O.tread, y, (k + 1) * O.tread, y, k % 2 ? c : vscale(c, 0.8).concat([1])); strip(g, A, B, (k + 1) * O.tread, y, (k + 1) * O.tread, y + O.rise, C.step); }
-      const top = O.y0 + O.rows * O.rise, o = O.rows * O.tread, u = [A.d, B.d].map(v => v / 95);
-      strip(g, A, B, o, top, o, top + 0.5, C.wall); strip(led, A, B, o - 0.02, top + 0.5, o - 0.02, top + 3.1, [1, 1, 1, 1], [[u[0], 1], [u[1], 1], [u[1], 0], [u[0], 0]]); strip(g, A, B, o, top + 3.1, o, top + 3.6, gold); strip(g, A, B, o, top + 3.6, o + 1.2, top + 3.6, gold);
+      const top = O.y0 + O.rows * O.rise, o = O.rows * O.tread, u = [A.d, B.d].map(v => v / 60);
+      strip(g, A, B, o, top, o, top + 0.35, C.wall); strip(led, A, B, o - 0.02, top + 0.35, o - 0.02, top + 2.15, [1, 1, 1, 1], [[u[0], 1], [u[1], 1], [u[1], 0], [u[0], 0]]); strip(g, A, B, o, top + 2.15, o, top + 2.5, gold); strip(g, A, B, o, top + 2.5, o + 0.9, top + 2.5, gold);
     }
-    for (let k = 0; k < O.rows; k++) { let d = r() * 1.5; while (d < L) { const q = at(P, d), s = 2.0 * (0.95 + r() * 0.12); if (r() > 0.04) fan(q, k * O.tread + 0.75, O.y0 + k * O.rise, s, r() < 0.82 ? (q.ang < 0 ? -1 : 1) : 0, { d: 100 + k * O.tread }); d += s * 0.96 * (0.94 + r() * 0.14); } }
-    for (let k = 0; k < 15; k++) { const q = at(P, 6 + k * (L - 12) / 14), rw = 1 + (k * 3) % 6; flags.push([...pathAt(q, rw * O.tread + 0.3, O.y0 + rw * O.rise), 3.9, r(), q.ang < 0 ? -1 : 1, k % 4, q.ang]); }
+    for (let k = 0; k < O.rows; k++) { let d = r() * 1.5; while (d < L) { const q = at(P, d), s = 0.98 + r() * 0.1; if (r() > 0.04) fan(q, k * O.tread + 0.5, O.y0 + k * O.rise, s, r() < 0.82 ? (q.ang < 0 ? -1 : 1) : 0, { d: 100 + k * O.tread }); d += s * 0.94 * (0.94 + r() * 0.14); } }
+    for (let k = 0; k < 13; k++) { const q = at(P, 4 + k * (L - 8) / 12), rw = 1 + (k * 3) % 6; flags.push([...pathAt(q, rw * O.tread + 0.25, O.y0 + rw * O.rise), 1.7, r(), q.ang < 0 ? -1 : 1, k % 4, q.ang]); }
     // sheets hung over the front rail of the bleachers, above the wall
-    for (const [k, a] of [[5, -0.62], [3, -0.38], [0, -0.14], [8, 0.14], [9, 0.38], [15, 0.62]]) { const w = 0.062, Q = [a - w, a + w].map(x => { const rr = fenceR(x) + 1.44; return { p: [Math.sin(x) * rr, 0, -Math.cos(x) * rr], n: [Math.sin(x), 0, -Math.cos(x)] }; }); strip(bn, Q[0], Q[1], 0, O.y0 + 0.05 - 0.05, 0, O.y0 + 2.6, [1, 1, 1, 1], bannerUV(k)); }
+    for (const [k, a] of [[5, -0.62], [3, -0.38], [0, -0.14], [8, 0.14], [9, 0.38], [15, 0.62]]) { const w = 0.066, Q = [a - w, a + w].map(x => { const rr = fenceR(x) + 0.95; return { p: [Math.sin(x) * rr, 0, -Math.cos(x) * rr], n: [Math.sin(x), 0, -Math.cos(x)] }; }); strip(bn, Q[0], Q[1], 0, O.y0 + 0.02, 0, O.y0 + 1.75, [1, 1, 1, 1], bannerUV(k)); }
   }
   ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.24 });
   ledTexture('play'); ST.led = { mesh: led.build(), tex: LED.tex, emis: 0.92, led: true }; ST.meshes.push(ST.led);
@@ -213,7 +214,7 @@ function buildTown() {
     roof.box(vadd(c, rotY([0, 0.9, 0.25], F.rot)), [0.18, 1, 0.05], [0.2, 0.16, 0.25, 1], F.rot); roof.box(vadd(c, rotY([0.7, 0, 0.25], F.rot)), [0.8, 0.18, 0.05], [0.2, 0.16, 0.25, 1], F.rot); face(F, 7, 22.5, 3.5, 6.45, 2); }
   // trees: round heads all along the back of the bleachers and on the slopes
   for (let i = 0; i < 80; i++) { const sd = i % 2 ? 1 : -1, a = sd * (0.44 + r() * 1.2), d = 158 + r() * 22, x = Math.sin(a) * d, z = -Math.cos(a) * d, h = 13 + r() * 7, k = 4 + r() * 2.4, c = [[0.36, 0.74, 0.34, 1], [0.28, 0.64, 0.36, 1], [0.52, 0.82, 0.34, 1]][i % 3]; if (Math.abs(a) > 0.78 && d < 170) continue; roof.cyl([x, 0, z], 0.7, h, 6, [0.56, 0.38, 0.26, 1], 0.5); roof.ball([x, h + k * 0.5, z], [k, k * 0.95, k], c, 9, 6); roof.ball([x + k * 0.5, h - k * 0.1, z + 1], [k * 0.7, k * 0.65, k * 0.7], c, 8, 5); }
-  ST.meshes.push({ mesh: g.build(), tex: townTexture(), emis: 0.42 }); ST.meshes.push({ mesh: roof.build(), tex: R.white, emis: 0.34 }); ST.meshes.push({ mesh: sg.build(), tex: signAtlas(), emis: 0.75 });
+  ST.meshes.push({ mesh: g.build(), tex: townTexture(), emis: 0.42, far: 1 }); ST.meshes.push({ mesh: roof.build(), tex: R.white, emis: 0.34, far: 1 }); ST.meshes.push({ mesh: sg.build(), tex: signAtlas(), emis: 0.75, far: 1 });
   // ---- moving things: [mesh, transform(t)]
   ST.movers = [];
   const mv = (geo, fn, o = {}) => ST.movers.push(Object.assign({ mesh: geo.build(), tex: R.white, emis: 0.4, fn, tint: [1, 1, 1] }, o));
@@ -224,7 +225,7 @@ function buildTown() {
     w.ball([0, 0, 0], [2.4, 2.4, 2.4], [1, 0.8, 0.28, 1]);
     for (const x of [-1, 1]) for (const z of [-3, 3]) geoBeam(stand, F.at([x * 13, 0, z]), F.at([0, H, z]), 0.7, [0.35, 0.55, 0.9, 1]);
     cab.ball([0, -1.5, 0], [2, 2, 2], [1, 1, 1, 1], 10, 7); cab.cyl([0, -0.2, 0], 2.15, 0.9, 10, [1, 0.98, 0.9, 1], 0.4);
-    ST.meshes.push({ mesh: stand.build(), tex: R.white, emis: 0.4 });
+    ST.meshes.push({ mesh: stand.build(), tex: R.white, emis: 0.4, far: 1 });
     const c = F.at([0, H, 0]); mv(w, t => M(c, F.rot, t * 0.09));
     const cm = cab.build(), cols = [[1, 0.4, 0.36], [1, 0.76, 0.25], [0.4, 0.8, 0.45], [0.36, 0.66, 1], [0.76, 0.5, 0.95], [1, 0.55, 0.76]];
     for (let i = 0; i < K; i++) ST.movers.push({ mesh: cm, tex: R.white, emis: 0.45, tint: cols[i % 6], fn: t => { const a = t * 0.09 + i / K * TAU; return M(vadd(c, rotY([Math.cos(a) * RR, Math.sin(a) * RR, 0], F.rot)), F.rot, Math.sin(t * 1.4 + i) * 0.08); } });
@@ -234,8 +235,8 @@ function buildTown() {
     const cv = mkCanvas(512, 128), g2 = cv.getContext('2d'); g2.clearRect(0, 0, 512, 128); g2.font = '900 92px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.lineWidth = 14; g2.strokeStyle = '#7a1420'; g2.strokeText('熱血轉播', 256, 66); g2.fillStyle = '#ffe14a'; g2.fillText('熱血轉播', 256, 66);
     for (const s of [-1, 1]) t2.quad([-7.6 * s, -1.9, 5.5 * s], [7.6 * s, -1.9, 5.5 * s], [7.6 * s, 1.9, 5.5 * s], [-7.6 * s, 1.9, 5.5 * s], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
     const P = t => { const a = t * 0.045 + 0.4; return [[Math.sin(a) * 78, 62 + Math.sin(t * 0.5) * 1.6, -176 - Math.cos(a) * 26], Math.cos(a) >= 0 ? 0.1 * Math.sin(a) : PI + 0.1 * Math.sin(a)]; };
-    ST.blimp = { P, hit: 0 }; // hit by a home run: it farts its way down behind the stands, and is back a couple of half innings later
-    const f = t => { const h = ST.blimp.hit; if (!h) { const [p, y] = P(t); return M(p, y, 0); } const u = t - h, [p, y] = P(h); if (u > 6) return M([0, -200, 0], 0, 0); const q = [p[0] + Math.sin(u * 3.4) * 26 * Math.min(1, u), p[1] + 8 * u - 5.2 * u * u + Math.sin(u * 7) * 3, p[2] - u * 8]; if (rand() < 0.8) FX.emit({ x: q[0] + gauss() * 2, y: q[1] + gauss() * 2, z: q[2] + 5, life: 1.2, size: 4.5, grow: 3, r: 0.95, g: 0.93, b: 0.9, a: 0.6, soft: true, dust: true, fa: true }); return M(q, y + Math.sin(u * 3) * 0.8, u * 4.2, 1 - u * 0.09); }; mv(b, f, { emis: 0.45 }); mv(t2, f, { tex: glTexture(cv, 0, 0, { mips: true }), emis: 0.8 });
+    ST.blimp = { P: t => { const [p, y] = P(t); return [farP(p), y]; }, hit: 0 }; // hit by a home run: it farts its way down behind the stands, and is back a couple of half innings later
+    const f = t => { const h = ST.blimp.hit; if (!h) { const [p, y] = P(t); return M(p, y, 0); } const u = t - h, [p, y] = P(h); if (u > 6) return M([0, -200, 0], 0, 0); const q = [p[0] + Math.sin(u * 3.4) * 26 * Math.min(1, u), p[1] + 8 * u - 5.2 * u * u + Math.sin(u * 7) * 3, p[2] - u * 8]; const Q = farP(q); if (rand() < 0.8) FX.emit({ x: Q[0] + gauss(), y: Q[1] + gauss(), z: Q[2] + 2.5, life: 1.2, size: 2.3, grow: 1.5, r: 0.95, g: 0.93, b: 0.9, a: 0.6, soft: true, dust: true, fa: true }); return M(q, y + Math.sin(u * 3) * 0.8, u * 4.2, 1 - u * 0.09); }; mv(b, f, { emis: 0.45 }); mv(t2, f, { tex: glTexture(cv, 0, 0, { mips: true }), emis: 0.8 });
   }
   // hot-air balloons
   [[-0.72, 210, 58, [1, 0.42, 0.36], [1, 0.88, 0.4]], [0.36, 236, 78, [0.4, 0.66, 1], [1, 1, 1]], [0.95, 190, 60, [0.55, 0.85, 0.5], [1, 0.95, 0.55]], [-1.25, 170, 62, [0.95, 0.55, 0.8], [1, 0.95, 0.9]], [-0.1, 262, 92, [1, 0.7, 0.28], [0.95, 0.35, 0.3]]].forEach(([a, d, y, c1, c2], i) => {
@@ -255,6 +256,6 @@ function buildTown() {
 }
 function drawMovers(pr) {
   if (!ST.movers) return; const gl = R.gl, u = pr.u;
-  for (const m of ST.movers) { gl.uniformMatrix4fv(u.uM, false, m.fn(R.time)); gl.bindTexture(gl.TEXTURE_2D, m.tex); gl.uniform4f(u.uTint, m.tint[0], m.tint[1], m.tint[2], 1); gl.uniform1f(u.uEmis, m.emis); glDrawMesh(m.mesh); }
+  for (const m of ST.movers) { const M = m.fn(R.time); for (let i = 0; i < 15; i++) if (i % 4 < 3) M[i] *= MTR; M[13] += FAR_M[13]; gl.uniformMatrix4fv(u.uM, false, M); gl.bindTexture(gl.TEXTURE_2D, m.tex); gl.uniform4f(u.uTint, m.tint[0], m.tint[1], m.tint[2], 1); gl.uniform1f(u.uEmis, m.emis); glDrawMesh(m.mesh); }
   gl.uniformMatrix4fv(u.uM, false, m4()); gl.uniform4f(u.uTint, 1, 1, 1, 1);
 }

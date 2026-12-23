@@ -131,7 +131,7 @@ button:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
 @keyframes flame { from { transform: rotate(0) scale(1); } 50% { transform: rotate(9deg) scale(1.07); } to { transform: rotate(17deg) scale(1); } }
 @keyframes ballHop { to { transform: translateY(-3px) scale(1.05); } }
 #mini { position: absolute; right: calc(var(--sar) + 10px); bottom: calc(var(--sab) + 100px); width: 120px; height: 104px; }
-#mini .mnD { position: absolute; inset: 0; }
+#mini .mnD { position: absolute; inset: 0; overflow: visible; }
 #mini .mb { position: absolute; width: 40px; height: 40px; margin: -20px 0 0 -20px; }
 #mini .mb::before { content: ""; position: absolute; inset: 11px; background: #fff; border: 3px solid var(--ink); transform: rotate(45deg); }
 #mini .mb img { position: absolute; inset: -6px -4px 0; width: 48px; height: 48px; object-fit: contain; }
@@ -139,10 +139,23 @@ button:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
 #mini .mb.steal::after { content: "盜！"; position: absolute; left: 50%; top: -14px; transform: translateX(-50%) rotate(-8deg); padding: 0 5px 1px; font-family: var(--pop); font-size: 16px; white-space: nowrap; color: #fff; background: var(--red); border: 2px solid var(--ink); border-radius: 5px; }
 #mini .mb.steal::before { background: #ff8a5a; animation: hot .4s steps(2) infinite; }
 #mini .b2 { left: 60px; top: 14px; } #mini .b3 { left: 13px; top: 56px; } #mini .b1 { left: 107px; top: 56px; }
+#mini .b0 { left: 60px; top: 96px; }
+/* while the ball is in play it moves up under the clock and shows who is where: the camera is down among the players */
+#mini .mnC { position: absolute; left: -36px; top: -46px; width: 192px; height: 172px; pointer-events: none; display: none; }
+#mini .b0 { display: none; }
+#mini.live { right: calc(var(--sar) + 18px); bottom: auto; top: calc(var(--sat) + 122px); transform: rotate(3deg); animation: miniIn .3s cubic-bezier(.3, 1.7, .5, 1); }
+@keyframes miniIn { from { transform: rotate(-14deg) scale(.3); } }
+#mini.live .mnC, #mini.live .b0 { display: block; } #mini.live .mlabel, #mini.live .mb img { display: none; }
+#mini.live .mb::before { inset: 13px; background: #fff; animation: none; } #mini.live .mb::after { display: none; }
+#mini.live .b0::before { background: #ffe9b8; }
+#mini.live .mb.hot::before { background: var(--yel); animation: hot .3s steps(2) infinite; }
+#scorebar .onb { position: relative; width: 27px; height: 25px; margin-left: 3px; } #scorebar .onb i { position: absolute; width: 10px; height: 10px; box-sizing: border-box; background: #0b1d17; border: 1.500px solid #3f6152; transform: rotate(45deg); }
+#scorebar .onb .l2 { left: 8.500px; top: 2px; } #scorebar .onb .l3 { left: 0; top: 11px; } #scorebar .onb .l1 { left: 17px; top: 11px; } #scorebar .onb i.on { background: var(--yel); border-color: #fff; animation: lamp2 .3s; }
+@keyframes lamp2 { 0% { transform: rotate(45deg) scale(2.2); } }
 #mini .mlabel { position: absolute; left: -10px; right: -10px; bottom: -14px; text-align: center; font-size: 11px; color: #fff; -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; }
 /* tips come from the umpire, in person */
 #hint { position: absolute; left: 50%; top: 57%; display: flex; align-items: flex-end; width: max-content; max-width: min(94vw, 460px); transform: translateX(-50%) scale(.6); transform-origin: 20% 100%; opacity: 0; transition: opacity .15s, transform .2s cubic-bezier(.3, 1.7, .5, 1); }
-#hint[data-at="bat"] { top: auto; bottom: calc(var(--sab) + 174px); } #hint[data-at="throw"] { top: calc(var(--sat) + 120px); }
+#hint[data-at="bat"] { top: auto; bottom: calc(var(--sab) + 174px); } #hint[data-at="throw"] { top: calc(var(--sat) + 124px); left: calc(var(--sal) + 134px); } #hint[data-at="throw"] img { width: 46px; height: 46px; }
 #hint.on { opacity: 1; transform: translateX(-50%); }
 #hint img { flex: none; width: 62px; height: 62px; margin-right: 6px; object-fit: contain; }
 #hint span { position: relative; margin-bottom: 18px; padding: 8px 14px 9px; font-size: 15px; line-height: 1.4; background: #fff; border: 3px solid var(--ink); border-radius: 20px 17px 21px 15px / 17px 21px 15px 20px; }
@@ -184,15 +197,21 @@ button:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
 #aim .zone { position: absolute; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); border: 4px solid #fff; border-radius: 3px; box-shadow: 0 0 0 2.500px var(--ink), inset 0 0 0 2px var(--ink); background: rgba(255, 255, 255, .14); }
 #aim .zone i { border: 1px dashed rgba(29, 16, 32, .45); }
 #aim .aimlabel { position: absolute; transform: translateX(-50%); white-space: nowrap; font-size: 13px; color: #fff; -webkit-text-stroke: 3.500px var(--ink); paint-order: stroke fill; }
-/* signs stuck in the bases */
-#bases { position: absolute; inset: 0; pointer-events: none; }
-.basebtn { position: absolute; pointer-events: auto; min-width: 70px; height: 44px; padding: 0 12px; transform: translate(-50%, -100%); font-family: var(--pop); font-size: 21px; line-height: 1; white-space: nowrap; background: #fff; border: 3px solid var(--ink); border-radius: 11px 9px 12px 8px; animation: signUp .22s cubic-bezier(.3, 1.8, .5, 1); }
-.basebtn::before { content: ""; position: absolute; left: 50%; top: 100%; margin-left: -9px; border: 9px solid transparent; border-top: 13px solid var(--ink); border-bottom: 0; }
-@keyframes signUp { from { transform: translate(-50%, -60%) scale(.2); } }
-.basebtn.rec { color: #fff; background: var(--red); -webkit-text-stroke: 4px var(--ink); paint-order: stroke fill; animation: signUp .22s cubic-bezier(.3, 1.8, .5, 1), signHop .5s .22s infinite alternate ease-out; }
-@keyframes signHop { to { transform: translate(-50%, -112%) scale(1.08); } }
-.basebtn.run { background: var(--yel); }
-.basebtn:active { filter: brightness(1.2); }
+/* four bags at the thumb: laid out like the infield, always in the same place while the camera follows the play */
+#bases { position: absolute; left: 50%; bottom: calc(var(--sab) + 140px); width: 0; height: 0; pointer-events: none; }
+.basebtn { position: absolute; pointer-events: auto; width: 88px; height: 88px; margin: -44px 0 0 -44px; padding: 0; display: grid; place-items: center; font-family: var(--pop); font-size: 23px; line-height: 1; white-space: nowrap; background: none; border: 0; animation: bagIn .24s cubic-bezier(.3, 1.8, .5, 1) backwards; clip-path: polygon(50% -4%, 104% 50%, 50% 104%, -4% 50%); }
+.basebtn i { position: absolute; inset: 14px; box-sizing: border-box; background: #fffdf4; border: 3.500px solid var(--ink); border-radius: 9px; box-shadow: inset -5px -5px 0 #d9d2dc; transform: rotate(45deg); }
+.basebtn span { position: relative; display: grid; justify-items: center; gap: 1px; -webkit-text-stroke: 5px #fffdf4; paint-order: stroke fill; }
+.basebtn small { font-size: 14px; } .basebtn img { width: 40px; height: 40px; margin: -14px 0 -5px; object-fit: contain; }
+.basebtn.b0 { left: 0; top: 0; } .basebtn.b1 { left: 51px; top: -51px; } .basebtn.b2 { left: 0; top: -102px; } .basebtn.b3 { left: -51px; top: -51px; }
+.basebtn.b1 { animation-delay: .03s; } .basebtn.b2 { animation-delay: .06s; } .basebtn.b3 { animation-delay: .09s; }
+@keyframes bagIn { from { transform: translateY(70px) scale(.2); opacity: 0; } }
+.basebtn.rec { z-index: 1; animation: bagIn .24s cubic-bezier(.3, 1.8, .5, 1) backwards, bagHop .42s .24s infinite alternate ease-out; }
+.basebtn.rec i { background: var(--red); box-shadow: inset -5px -5px 0 #a51a10; } .basebtn.rec span { color: #fff; -webkit-text-stroke-color: var(--ink); }
+@keyframes bagHop { to { transform: translateY(-7px) scale(1.09); } }
+.basebtn.run i { background: var(--yel); box-shadow: inset -5px -5px 0 #e39a1a; } .basebtn.run span { -webkit-text-stroke-color: var(--yel); }
+.basebtn.back i { background: #bfe3ff; box-shadow: inset -5px -5px 0 #7fb4e0; } .basebtn.back span { font-size: 19px; -webkit-text-stroke-color: #bfe3ff; }
+.basebtn:active i { filter: brightness(1.25); transform: rotate(45deg) scale(.92); }
 
 /* umpire's calls */
 #call { position: absolute; left: 0; right: 0; top: 30%; display: grid; justify-items: center; pointer-events: none; opacity: 0; }
@@ -489,6 +508,7 @@ button:focus-visible { outline: 3px solid var(--sky); outline-offset: 3px; }
 
 /* ---------- held sideways ---------- */
 @media (orientation: landscape) and (max-height: 560px) {
+  #bases { left: auto; right: calc(var(--sar) + 206px); bottom: calc(var(--sab) + 52px); }
   #bcard { bottom: calc(var(--sab) + 84px); } #gaugeWrap .gBat { max-width: 300px; }
   #hud.pitching #bcard { bottom: calc(var(--sab) + 84px); } #pitchMenu { left: auto; right: calc(var(--sar) + 98px); bottom: calc(var(--sab) + 6px); padding: 0; } #hud.pitching #gaugeWrap .gBat { max-width: 220px; }
   #powerBar { bottom: calc(var(--sab) + 40px); } #timing { bottom: calc(var(--sab) + 134px); }

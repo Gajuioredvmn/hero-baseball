@@ -20,14 +20,14 @@ const SPD = {
     if (G.phase === 'flight' && p) {
       if (p.junk || (p.clones && !p.trueSight)) return null; // a tail would give the real ball away
       const heat = p.special ? 1 : clamp((p.kmh - 116) / 42, 0, 1);
-      return { k: 'pitch', heat, col: p.special ? SPECIAL_COLORS[p.special] || [1, 0.8, 0.3] : heat > 0.72 ? [1, 0.34, 0.1] : heat > 0.4 ? [1, 0.74, 0.16] : [0.36, 0.76, 1], tau: 0.1 + 0.07 * heat, max: 6.5 };
+      return { k: 'pitch', heat, col: p.special ? SPECIAL_COLORS[p.special] || [1, 0.8, 0.3] : heat > 0.72 ? [1, 0.34, 0.1] : heat > 0.4 ? [1, 0.74, 0.16] : [0.36, 0.76, 1], tau: 0.1 + 0.07 * heat, max: 4 };
     }
     if (G.phase !== 'play' && G.phase !== 'result') return null;
-    if (b.state === 'throw') return { k: 'throw', heat: 0.35, col: [0.36, 0.8, 1], tau: 0.13, max: 6 };
+    if (b.state === 'throw') return { k: 'throw', heat: 0.35, col: [0.36, 0.8, 1], tau: 0.14, max: 3.6 };
     if (b.state === 'fly' || b.state === 'loose') {
       if (b.mask || (b.invisible && FLD.playT < 1.5)) return null;
-      const c = G.contact || {}, t = c.tier || 0, heat = clamp((this.v - 10) / 26, 0, 1);
-      return { k: 'hit', heat, col: b.killer ? [1, 0.14, 0.08] : c.hrBound ? [1, 0.7, 0.1] : t >= 2 ? [1, 0.5, 0.12] : t === 1 ? [1, 0.86, 0.24] : [0.8, 0.9, 1], tau: b.state === 'loose' ? 0.12 : 0.19 + 0.05 * t, max: 13 };
+      const c = G.contact || {}, t = c.tier || 0, heat = clamp((this.v / MTR - 10) / 26, 0, 1);
+      return { k: 'hit', heat, col: b.killer ? [1, 0.14, 0.08] : c.hrBound ? [1, 0.7, 0.1] : t >= 2 ? [1, 0.5, 0.12] : t === 1 ? [1, 0.86, 0.24] : [0.8, 0.9, 1], tau: b.state === 'loose' ? 0.12 : 0.19 + 0.05 * t, max: 8 };
     }
     return null;
   },
@@ -41,7 +41,7 @@ const SPD = {
   streak(p, v, len, life, w, col) { if (this.streaks.length < 150) this.streaks.push({ p, v, len, life, max: life, w, col }); },
   // hard ball into leather (or flesh): a flash of star and ring, squarely at the lens
   pop(pos, v) {
-    const k = clamp((v - 14) / 26, 0, 1), n = vscale(R.camFwd, -1), sc = this.size(pos) / 0.26; this.ring(pos, n, { r0: 0.12 * sc, r1: (0.55 + 0.7 * k) * sc, w: 0.1 * sc, life: 0.24 });
+    const k = clamp((v / MTR - 14) / 26, 0, 1), n = vscale(R.camFwd, -1), sc = this.size(pos) / 0.26; this.ring(pos, n, { r0: 0.12 * sc, r1: (0.55 + 0.7 * k) * sc, w: 0.1 * sc, life: 0.24 });
     for (let i = 0; i < 7; i++) { const a = i / 7 * TAU + rand(), d = vadd(vscale(R.camRight, Math.cos(a)), vscale(R.camUp, Math.sin(a))); this.streak(vmad(pos, d, 0.25 * sc), vscale(d, 5.5 * sc), 0.5 * sc * (0.6 + k), 0.16, 0.035 * sc, [1, 1, 1]); }
   },
   // the pitch leaves the hand
@@ -52,10 +52,10 @@ const SPD = {
   },
   // the ball leaves the bat. The camera goes after hard liners and grounders; for high flies it throws its head back
   launch(c, foulBack) {
-    const b = FLD.ball, v = b.vel, h = Math.hypot(v[0], v[2]); this.reset(); this.next = [3.2, 8, 15, 24]; this.from = vcopy(b.pos);
+    const b = FLD.ball, v = b.vel, h = Math.hypot(v[0], v[2]); this.reset(); this.next = [4 * MTR, 9.2 * MTR, 16.8 * MTR, 26 * MTR]; this.from = vcopy(b.pos);
     if (c.tier >= 1) this.ring(b.pos, v, { r0: 0.2, r1: 1.0 + c.tier * 0.4, w: 0.13, life: 0.3 });
     SFX.batFly(c.ev, c.la, c.tier);
-    G.chase = null; if (foulBack || c.hrBound || b.skyT > 0 || b.phantom || G.gagCam || c.tier < 1 || h < 15 || c.la > 62) return;
+    G.chase = null; if (foulBack || c.hrBound || b.skyT > 0 || b.phantom || G.gagCam || c.tier < 1 || h < 15 * MTR || c.la > 62) return;
     const d = vnorm([v[0], 0, v[2]]), up = c.la > 27; G.camHold = Math.min(G.camHold, up ? 0.05 : 0.1);
     const L = G.batter && G.batter.hero.bats === 'L' ? -1 : 1; G.chase = { t: 0, dur: up ? 0.62 : b.killer ? 0.85 : 0.56, d, up, side: Math.abs(d[0]) > 0.12 ? -Math.sign(d[0]) : L, from: G.camPrev === 'bat' ? { eye: vcopy(MAIN.cam.eye), tgt: vcopy(MAIN.cam.tgt), fov: MAIN.cam.fov } : null, last: vcopy(b.pos) };
   },
@@ -63,26 +63,26 @@ const SPD = {
     const c = G.chase, b = FLD.ball, d = c.d, rt = [-d[2], 0, d[0]], k = c.from ? smooth(clamp(c.t / 0.16, 0, 1)) : 1; if (b.visible !== false && (b.state === 'fly' || b.state === 'loose')) c.last = vcopy(b.pos); const p = c.last;
     let eye, tgt, fov;
     if (c.up) { eye = [c.side * 0.5, 1.15, 4.4 + c.t * 1.5]; tgt = p; fov = vf(58, 52, 74); }
-    else { const back = 4.3 + 2.4 * c.t; eye = vadd(vmad(vmad(p, d, -back), rt, c.side * 0.85), [0, 1.0 + c.t * 1.1, 0]); eye[1] = Math.max(eye[1], 0.95); tgt = vadd(vmad(p, d, 8), [0, -0.1, 0]); fov = vf(56, 56, 78); }
+    else { const back = 3.5 + 2.0 * c.t; eye = vadd(vmad(vmad(p, d, -back), rt, c.side * 0.85), [0, 1.0 + c.t * 1.1, 0]); eye[1] = Math.max(eye[1], 0.95); tgt = vadd(vmad(p, d, 6), [0, -0.1, 0]); fov = vf(56, 56, 78); }
     if (k < 1) { eye = vlerp(c.from.eye, eye, k); tgt = vlerp(c.from.tgt, tgt, k); fov = lerp(c.from.fov, fov, k); }
-    return { eye, tgt, fov, focus: [9, 40], snap: 1, hard: 1 };
+    return { eye, tgt, fov, focus: [6, 24], snap: 1, hard: 1 };
   },
   update(dt) {
     const b = FLD.ball, sdt = dt * (G ? (G.timeScale || 1) * (G.slowmo || 1) : 1), real = Math.min(dt, 0.05); this.T += sdt; this.lineT -= real; if (this.lineT <= 0) { this.lineT = 0.045; this.lineSeed = 1 + Math.floor(rand() * 9999); }
     const L = this.cur = this.look(), H = this.hist;
     if (L && b.pos) {
       const q = H[H.length - 1], j = q ? vdist(q.p, b.pos) : 0;
-      if (q && (this.was !== L.k || j > Math.max(5, this.v * sdt * 5))) this.reset();
+      if (q && (this.was !== L.k || j > Math.max(3, this.v * sdt * 5))) this.reset();
       if (H.length && sdt > 1e-5) { const v = vdist(H[H.length - 1].p, b.pos) / sdt; this.v = this.v ? lerp(this.v, v, 0.5) : v; }
       if (!H.length || j > 0.01) H.push({ p: vcopy(b.pos), t: this.T }); if (H.length > 60) H.shift(); this.was = L.k;
-      this.spin += sdt * (18 + this.v * 0.5);
-    } else { if (this.was !== 'none') { if ((this.was === 'throw' || this.was === 'hit') && b.state === 'held' && this.v > 14 && G && G.phase === 'play') this.pop(b.pos, this.v); this.was = 'none'; } if (H.length) { H.shift(); H.shift(); } }
+      this.spin += sdt * (18 + this.v / MTR * 0.5);
+    } else { if (this.was !== 'none') { if ((this.was === 'throw' || this.was === 'hit') && b.state === 'held' && this.v > 14 * MTR && G && G.phase === 'play') this.pop(b.pos, this.v); this.was = 'none'; } if (H.length) { H.shift(); H.shift(); } }
     // ---- chase
-    const c = G && G.chase; if (c) { c.t += dt; const st = b.state; if (G.phase !== 'play' || G.gagCam || G.scene || c.t > c.dur || !(st === 'fly' || st === 'loose') || (c.t > 0.2 && this.v < 9)) { if (G.phase === 'play' && c.t < c.dur && !c.end) { c.end = 1; c.dur = Math.min(c.dur, c.t + 0.22); } else if (c.t >= c.dur || G.phase !== 'play' || G.gagCam || G.scene) G.chase = null; } }
+    const c = G && G.chase; if (c) { c.t += dt; const st = b.state; if (G.phase !== 'play' || G.gagCam || G.scene || c.t > c.dur || !(st === 'fly' || st === 'loose') || (c.t > 0.2 && this.v < 9 * MTR)) { if (G.phase === 'play' && c.t < c.dur && !c.end) { c.end = 1; c.dur = Math.min(c.dur, c.t + 0.22); } else if (c.t >= c.dur || G.phase !== 'play' || G.gagCam || G.scene) G.chase = null; } }
     // ---- burst air along the way of a hard-hit ball; a wake of dust under a low one
     if (L && L.k === 'hit' && this.next && this.from) {
-      const run = vdist(this.from, b.pos), t = G.contact ? G.contact.tier : 0; while (this.next.length && run > this.next[0]) { this.next.shift(); if ((t >= 2 || b.killer) && this.v > 20) this.ring(b.pos, b.vel, { r0: 0.3, r1: 1.5, w: 0.13, life: 0.34, col: b.killer ? [1, 0.75, 0.6] : [1, 1, 1] }); }
-      const gy = groundY(b.pos[0], b.pos[2]), low = b.pos[1] - gy, vh = Math.hypot(b.vel[0], b.vel[2]); if (low < 0.9 && vh > 9) { this.dust += sdt * vh * (low < 0.25 ? 1.5 : 0.8); let n = 0; while (this.dust >= 1 && n++ < 3) { this.dust -= 1; FX.kick(b.pos[0], b.pos[2], 1, { vx: b.vel[0], vz: b.vel[2], sc: 0.9 }); } if (n >= 3) this.dust = 0; }
+      const run = vdist(this.from, b.pos), t = G.contact ? G.contact.tier : 0; while (this.next.length && run > this.next[0]) { this.next.shift(); if ((t >= 2 || b.killer) && this.v > 20 * MTR) this.ring(b.pos, b.vel, { r0: 0.3, r1: 1.5, w: 0.13, life: 0.34, col: b.killer ? [1, 0.75, 0.6] : [1, 1, 1] }); }
+      const gy = groundY(b.pos[0], b.pos[2]), low = b.pos[1] - gy, vh = Math.hypot(b.vel[0], b.vel[2]); if (low < 0.7 && vh > 9 * MTR) { this.dust += sdt * vh / MTR * (low < 0.25 ? 1.5 : 0.8); let n = 0; while (this.dust >= 1 && n++ < 3) { this.dust -= 1; FX.kick(b.pos[0], b.pos[2], 1, { vx: b.vel[0], vz: b.vel[2], sc: 0.9 }); } if (n >= 3) this.dust = 0; }
     }
     // ---- wind streaks
     const vm = G ? MAIN.viewMode() : '', p = G && G.pitch, fl = G && G.phase === 'flight' && L && L.k === 'pitch' && p; let rate = 0;
@@ -90,8 +90,8 @@ const SPD = {
     this.acc += rate * real; let n = 0;
     while (this.acc >= 1 && n++ < 12) {
       this.acc -= 1; const a = rand() * TAU, w = [1, 1, 1];
-      if (vm === 'chase') { const d = c && !c.up ? c.d : vnorm(b.vel), rt = vnorm(vcross(d, [0, 1, 0])), r = rrange(1.1, 4.6), q = vadd(vmad(vmad(R.camPos, d, rrange(7, 24)), rt, Math.cos(a) * r), [0, Math.sin(a) * r * 0.8 + 0.4, 0]); if (q[1] > 0.15) this.streak(q, vscale(d, -6), rrange(1.6, 3.6), rrange(0.2, 0.4), rrange(0.012, 0.03), w); }
-      else { const r = rrange(vm === 'bat' ? 0.75 : 0.9, 3.4), z = vm === 'bat' ? rrange(-15, -2) : rrange(-22, -4), q = [b.pos[0] * 0.5 + Math.cos(a) * r, 1.1 + Math.sin(a) * r * 0.9, z], sp = rrange(42, 64) * (0.7 + 0.4 * L.heat); if (q[1] > 0.12) this.streak(q, [0, 0, sp], rrange(1.4, 3.2) * (0.7 + 0.6 * L.heat), rrange(0.12, 0.24), rrange(0.008, 0.02), L.heat > 0.7 && rand() < 0.3 ? [1, 0.86, 0.6] : w); }
+      if (vm === 'chase') { const d = c && !c.up ? c.d : vnorm(b.vel), rt = vnorm(vcross(d, [0, 1, 0])), r = rrange(1.1, 4.6), q = vadd(vmad(vmad(R.camPos, d, rrange(5, 16)), rt, Math.cos(a) * r), [0, Math.sin(a) * r * 0.8 + 0.4, 0]); if (q[1] > 0.15) this.streak(q, vscale(d, -6), rrange(1.6, 3.6), rrange(0.2, 0.4), rrange(0.012, 0.03), w); }
+      else { const r = rrange(vm === 'bat' ? 0.75 : 0.9, 3.4), z = vm === 'bat' ? rrange(-8, -1.4) : rrange(-12, -2.4), q = [b.pos[0] * 0.5 + Math.cos(a) * r, 1.1 + Math.sin(a) * r * 0.9, z], sp = rrange(24, 36) * (0.7 + 0.4 * L.heat); if (q[1] > 0.12) this.streak(q, [0, 0, sp], rrange(1, 2.2) * (0.7 + 0.6 * L.heat), rrange(0.12, 0.24), rrange(0.008, 0.02), L.heat > 0.7 && rand() < 0.3 ? [1, 0.86, 0.6] : w); }
     }
     if (n > 12) this.acc = 0;
     for (const s of this.streaks) { s.life -= real; s.p = vmad(s.p, s.v, real); } this.streaks = this.streaks.filter(s => s.life > 0);
@@ -105,7 +105,7 @@ const SPD = {
   drawBall(pos, H, tint) {
     if (!this.mesh) return; const gl = R.gl, u = PROG.toon.u, s = this.size(pos) / 2, D = (pos[0] - R.camPos[0]) * R.camFwd[0] + (pos[1] - R.camPos[1]) * R.camFwd[1] + (pos[2] - R.camPos[2]) * R.camFwd[2]; if (D < 0.25) return;
     const h = this.hist, L = this.cur, n = h.length; let d = [0, 0, 1], st = 1;
-    if (L && n > 1) { const q = vsub(h[n - 1].p, h[Math.max(0, n - 3)].p); if (vlen(q) > 1e-3) { d = vnorm([-q[0], q[1], q[2]]); /* sprite space mirrors x */ const slow = G ? Math.min(1, (G.timeScale || 1) * (G.slowmo || 1)) : 1; st = 1 + clamp(this.v * slow * 0.0125 / s, 0, L.k === 'pitch' ? 0.75 : 1.15) * clamp((n - 1) / 3, 0, 1); } }
+    if (L && n > 1) { const q = vsub(h[n - 1].p, h[Math.max(0, n - 3)].p); if (vlen(q) > 1e-3) { d = vnorm([-q[0], q[1], q[2]]); /* sprite space mirrors x */ const slow = G ? Math.min(1, (G.timeScale || 1) * (G.slowmo || 1)) : 1; st = 1 + clamp(this.v / MTR * slow * 0.0125 / s, 0, L.k === 'pitch' ? 0.75 : 1.15) * clamp((n - 1) / 3, 0, 1); } }
     const q = Math.pow(st, -0.4), ax = vnorm(vadd(vcross(d, [0, 1, 0]), [1e-4, 0, 0])), a = -this.spin, c = Math.cos(a), sn = Math.sin(a), rot = v => vadd(vadd(vscale(v, c), vscale(vcross(ax, v), sn)), vscale(ax, vdot(ax, v) * (1 - c)));
     const col = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => { const r = rot(e), k = vdot(r, d); return vscale(vadd(vscale(r, q), vscale(d, k * (st - q))), s); }); // squash across, stretch along
     TJ1.set([col[0][0], col[1][0], col[2][0], 0, col[0][1], col[1][1], col[2][1], 0, col[0][2], col[1][2], col[2][2], 0]);
@@ -122,9 +122,9 @@ const SPD = {
     for (; i > 0; i--) { const b = h[i - 1].p, l = vdist(a, b); if (dist <= l) return vlerp(a, b, dist / (l || 1)); dist -= l; a = b; } return a;
   },
   tail(tri) {
-    const L = this.cur, h = this.hist; if (!L || h.length < 2 || this.v < 5) return;
+    const L = this.cur, h = this.hist; if (!L || h.length < 2 || this.v < 5 * MTR) return;
     let run = 0; for (let i = 1; i < h.length; i++) run += vdist(h[i].p, h[i - 1].p);
-    const chase = MAIN.visMode === 'chase' && !(G.chase && G.chase.up), len = Math.min(clamp(this.v * L.tau, 0.5, chase ? 2.7 : L.max), run); if (len < 0.15) return;
+    const chase = MAIN.visMode === 'chase' && !(G.chase && G.chase.up), len = Math.min(clamp(this.v * L.tau * 1.15, 0.5, chase ? 2.4 : L.max), run); if (len < 0.15) return;
     const N = 14, S = [], C = R.camPos, rx = R.camRight, uy = R.camUp, fw = R.camFwd;
     for (let i = 0; i <= N; i++) { const p = this.back(len * i / N), e = vsub(p, C), z = Math.max(0.3, vdot(e, fw)); S.push({ p, x: vdot(e, rx) / z, y: vdot(e, uy) / z, z, r: this.size(p) / 2 }); }
     // across the tail as the camera sees it

@@ -4,7 +4,7 @@ const guard = (fn, fail) => { try { return fn(); } catch (e) { console.error('sh
 const SHOW = {
   actors: [], bubbles: [], timers: [], confetti: 0, _acc: 0,
   after(sec, fn) { this.timers.push({ t: sec, fn, g: G }); }, // on the clock of the game: waits in slow motion and while paused
-  // actor: { m: prop name | fn(a), pos, yaw, scale, rot, sq, life, upd(a, dt), shadow, small: no enlarging in wide shots }
+  // actor: { m: prop name | fn(a), pos, yaw, scale, rot, sq, life, upd(a, dt), shadow }
   add(a) { a = Object.assign({ pos: [0, 0, 0], yaw: 0, scale: 1, t: 0, life: 3, tag: this.tag }, a); this.actors.push(a); return a; },
   clear() { this.actors = []; this.timers = []; ST.awol = 0; for (const b of this.bubbles) b.el.remove(); this.bubbles = []; this.confetti = 0; EMO.clear(); },
   update(dt) {
@@ -29,7 +29,7 @@ const SHOW = {
   layout() {
     EMO.layout(); const ttl = document.getElementById('spT'), top = ttl && !ttl.hidden && ttl.className === 'w' ? Math.max(128, innerHeight * 0.285) : 128; // under the headline
     for (const b of this.bubbles) {
-      const w = b.who, p = w.sprite ? [w.pos[0], w.pos[1] + w.lift + 1.42 * (w.sprite.scale || 1) * (w.sprite.vis || 1), w.pos[2]] : vadd(w.pos, [0, (w.h || 1.5) * wideScale(w.pos), 0]), s = worldToScreen(p);
+      const w = b.who, p = w.sprite ? [w.pos[0], w.pos[1] + w.lift + 1.42 * (w.sprite.scale || 1), w.pos[2]] : vadd(w.pos, [0, w.h || 1.5, 0]), s = worldToScreen(p);
       const off = s[2] <= 0 || (w.sprite && !w.sprite.visible); b.el.style.opacity = off ? 0 : 1; if (off) continue;
       const hw = b.el.offsetWidth / 2 + 8, x = clamp(s[0], hw, innerWidth - hw), y = clamp(s[1] - 14, top + b.el.offsetHeight, innerHeight - 90);
       b.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`; b.el.style.setProperty('--tx', clamp(s[0] - x, -hw + 26, hw - 26).toFixed(0) + 'px');
@@ -43,24 +43,18 @@ const SHOW = {
   },
   draw(H) {
     for (const a of this.actors) {
-      if (a.hide) continue; const k = a.small ? 1 : wideScale(a.pos, a.scale);
-      if (a.sp) { const q = a.sp; q.pos = a.pos; q.lift = 0; q.yaw = a.yaw; q.vis = k; q.scale = a.k0 * a.scale; q.look._t = a.t; q.pose = a.pose(a.t, a); q.face = typeof a.face === 'function' ? a.face(a.t, a) : a.face; q.dis = a.dis || 0; q.sq = a.sq || [1, 1]; q.tint = a.tint || [1, 1, 1, 1]; q.flash = a.flash || 0; toonDraw(q, R.envTone || [1, 1, 1], H); if (a.wear) drawWear({ sprite: q, wear: a.wear, hero: a.hero }, H); continue; }
+      if (a.hide) continue;
+      if (a.sp) { const q = a.sp; q.pos = a.pos; q.lift = 0; q.yaw = a.yaw; q.scale = a.k0 * a.scale; q.look._t = a.t; q.pose = a.pose(a.t, a); q.face = typeof a.face === 'function' ? a.face(a.t, a) : a.face; q.dis = a.dis || 0; q.sq = a.sq || [1, 1]; q.tint = a.tint || [1, 1, 1, 1]; q.flash = a.flash || 0; toonDraw(q, R.envTone || [1, 1, 1], H); if (a.wear) drawWear({ sprite: q, wear: a.wear, hero: a.hero }, H); continue; }
       const m = typeof a.m === 'function' ? a.m(a) : a.m; if (!m) continue;
-      toonMesh(prop(m), { pos: a.pos, yaw: a.yaw, scale: a.scale * k, rot: a.rot, mat: a.mat, sq: a.sq, tint: a.tint, flash: a.flash, pivot: a.pivot, dis: a.dis, ink: a.ink }, H);
+      toonMesh(prop(m), { pos: a.pos, yaw: a.yaw, scale: a.scale, rot: a.rot, mat: a.mat, sq: a.sq, tint: a.tint, flash: a.flash, pivot: a.pivot, dis: a.dis, ink: a.ink }, H);
     }
     // stars going round the heads of anybody who has just been hit
     if (G && G.phase === 'flight' && G.pitch && G.pitch.junk) { const j = G.pitch.junk, k = G.pitch.t; toonMesh(prop(j === 'chicken' && (k * 14 | 0) % 2 ? 'chicken2' : j), { pos: vadd(FLD.ball.pos, [0, j === 'chicken' ? -0.35 : 0, 0]), scale: j === 'chicken' ? 0.8 : 1.15, rot: j === 'chicken' ? [0, 0, Math.sin(k * 20) * 0.3] : [k * 9, 0, k * 4], yaw: 0 }, H); }
     if (!G) return; const S = prop('star'); if (!S) return;
     const list = []; for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !p.koFly && (p.stun > 0.25 || p.dizzy > 0) && !p.ko) list.push(p); } if (G.ump && G.ump.dizzy > 0) list.push(G.ump);
-    for (const p of list) { const s = (p.sprite.scale || 1) * (p.sprite.vis || 1), low = p.anim.k === 'ko' ? 0.55 : 1.5; for (let i = 0; i < 3; i++) { const a = R.time * 5 + i * TAU / 3; toonMesh(S, { pos: [p.pos[0] + Math.cos(a) * 0.36 * s, p.pos[1] + p.lift + (low + 0.05 * Math.sin(a * 2)) * s, p.pos[2] + Math.sin(a) * 0.36 * s], yaw: a, scale: 0.85 * s }, H); } }
+    for (const p of list) { const s = p.sprite.scale || 1, low = p.anim.k === 'ko' ? 0.55 : 1.5; for (let i = 0; i < 3; i++) { const a = R.time * 5 + i * TAU / 3; toonMesh(S, { pos: [p.pos[0] + Math.cos(a) * 0.36 * s, p.pos[1] + p.lift + (low + 0.05 * Math.sin(a * 2)) * s, p.pos[2] + Math.sin(a) * 0.36 * s], yaw: a, scale: 0.85 * s }, H); } }
   },
 };
-// far things are drawn bigger than life in the wide shots, the same way the players are
-function wideScale(pos, sc = 1) {
-  const vm = MAIN.visMode; if (vm !== 'field' && vm !== 'overview') return 1;
-  const D = Math.max(1, (pos[0] - R.camPos[0]) * R.camFwd[0] + (0.7 - R.camPos[1]) * R.camFwd[1] + (pos[2] - R.camPos[2]) * R.camFwd[2]), h = 1.4 * R.cssH / (2 * D * Math.tan(R.fovy / 2));
-  return clamp(R.cssH * 0.068 / h, 1, 3.4);
-}
 const comic = (pos, txt, cls = 't2') => { if (!FX.layer || (G && G.autoAll && !MAIN.auto)) return; const s = worldToScreen(pos); if (s[2] > 0) FX.sfxWord(s[0], s[1], txt, cls); };
 
 // ---------- staged scenes: marks run in order, [time, fn, essential]; a tap skips to the end (only essential marks still run) ----------
@@ -92,12 +86,12 @@ Object.assign(GAME_API, {
     const put = (p, pos, yaw, k, x) => { p.pos = pos; p.yaw = yaw; p.lift = 0; p.liftV = 0; p.stun = 0; p.dizzy = 0; p.flyVel = null; p.sprite.visible = true; p.setAnim(k, Object.assign({}, x)); };
     const P = D.pos.P, alive = fielderList();
     for (const f of alive) { f.task = null; f.hasBall = false; f.dive = null; f.stun = 0; f.lift = 0; f.liftV = 0; f.setAnim(rand() < 0.5 ? 'sad' : 'kneel'); }
-    if (P && !P.ko) put(P, [0, 0.25, -18.25], PI * 0.06, 'kneel');
-    if (coach) put(coach, [-20.6, 0, -15.0], Math.atan2(20.6 - 21.5, -4), 'fist');
-    const at = u => { const i = Math.min(3, Math.floor(u)), f = u - i, a = basePos(i), c = basePos(i + 1), out = vnorm(vsub(vlerp(a, c, 0.5), [0, 0, -19.4])), k = Math.sin(PI * f) * 0.9; return vadd(vlerp(a, c, f), vscale(out, k)); };
+    if (P && !P.ko) put(P, vcopy(DEF_POS.P), PI * 0.06, 'kneel');
+    if (coach) put(coach, [-BX - 1.5, 0, -BX + 1.9], Math.atan2(-0.45, -2), 'fist');
+    const at = u => { const i = Math.min(3, Math.floor(u)), f = u - i, a = basePos(i), c = basePos(i + 1), out = vnorm(vsub(vlerp(a, c, 0.5), [0, 0, -BX])), k = Math.sin(PI * f) * 0.6; return vadd(vlerp(a, c, f), vscale(out, k)); };
     const legs = [[1.35, 3.5, 0.6, 1.3], [3.5, 4.6, 1.38, 1.72], [4.6, 6.8, 1.74, 2.46], [6.8, 8.6, 2.74, 3.34], [8.6, 9.6, 3.72, 4]];
     B.sprite.visible = true; B.lift = 0; B.liftV = 0;
-    const cr = tid === 'E' ? -1 : 1, seat = (t, o, y) => [cr * (t + 14.4 + o) * S45, y, (-t + 14.4 + o) * S45], HOME = 9.6, self = this;
+    const cr = tid === 'E' ? -1 : 1, seat = (t, o, y) => [cr * (t + FW + o) * S45, y, (-t + FW + o) * S45], HOME = 9.6, self = this;
     const S = {
       name: 'trot', dur: 14.2, hint: '點一下跳過', marks: [
         [0, () => { crowdReact(tid, 1.55, 15); ledTexture('hr'); SHOW.confetti = 15; MUSIC.play('hr'); SFX.crowdRoar(2.4); const kind = n >= 4 ? '滿貫全壘打' : ['', '陽春全壘打', '兩分全壘打', '三分全壘打'][n]; UI.trotBar(B, kind, b.hrDist || Math.round(hrDistance(b, FLD.envMul)), T); }],
@@ -114,18 +108,18 @@ Object.assign(GAME_API, {
         ...[1.35, 2.3, 3.25].map((d, i) => [HOME + d, () => { B.setAnim('toss', {}); B.anim.t = 0; B.pos = [0, 0, 0.35]; B.yaw = PI / 2; B.lift = 0.75; B.liftV = 7.2 + i * 0.6; SFX.hup(i); comic([0, 2.1, 0.3], ['嘿咻！', '嘿咻！', '嘿——咻！！'][i], i === 2 ? 't2' : 't1'); for (const p of party) p.anim.t = 0; FX.burst([0, 1.6, 0.35], [[1, 0.85, 0.3], [1, 0.4, 0.45], [0.5, 0.8, 1]][i], 20, 5, 0.09); }]),
       ],
       upd(t, dt) {
-        for (const [t0, t1, u0, u1] of legs) if (t >= t0 && t < t1) { const u = u0 + (u1 - u0) * (t - t0) / (t1 - t0), p = at(Math.min(3.999, u)), q = at(Math.min(3.999, u + 0.02)); if (t < HOME - 0.3) B.setAnim('trot', B.anim.k === 'trot' ? undefined : { style }); B.pos = p; B.yaw = Math.atan2(q[0] - p[0], q[2] - p[2]); if (style === 'spin' && u % 0.34 < 0.12) B.yaw += (u % 0.34) / 0.12 * TAU; B.lift = style === 'fly' && t < HOME - 0.3 ? 0.42 + Math.sin(t * 5) * 0.08 : B.lift; if (style !== 'fly' && rand() < 0.35) FX.kick(p[0], p[2], 1, { vx: 5, vz: 0 }); }
+        for (const [t0, t1, u0, u1] of legs) if (t >= t0 && t < t1) { const u = u0 + (u1 - u0) * (t - t0) / (t1 - t0), p = at(Math.min(3.999, u)), q = at(Math.min(3.999, u + 0.02)); if (t < HOME - 0.3) B.setAnim('trot', B.anim.k === 'trot' ? undefined : { style }); B.pos = p; B.yaw = Math.atan2(q[0] - p[0], q[2] - p[2]); if (style === 'spin' && u % 0.34 < 0.12) B.yaw += (u % 0.34) / 0.12 * TAU; B.lift = style === 'fly' && t < HOME - 0.3 ? 0.42 + Math.sin(t * 5) * 0.08 : B.lift; if (style !== 'fly' && rand() < 0.35) FX.kick(p[0], p[2], 1, { vx: 3, vz: 0 }); }
         for (const p of party) if (p.to) { const d = vsub(p.to, p.pos), l = Math.hypot(d[0], d[2]); if (l > 0.06) { const k = Math.min(1, dt * 5 / l); p.pos = [p.pos[0] + d[0] * k, 0, p.pos[2] + d[2] * k]; } p.yaw = Math.atan2(-p.pos[0], 0.35 - p.pos[2]); }
         if (t > HOME + 1.35 && B.lift < 0.75 && B.liftV <= 0) { B.lift = 0.75; B.liftV = 0; } // caught by many hands
         if (S.shot === 5 && rand() < dt * 9) { const c = rand(); FX.burst([rrange(-3, 3), rrange(1.6, 3), rrange(1.5, 4)], c < 0.3 ? [1, 0.3, 0.3] : c < 0.6 ? [1, 0.85, 0.3] : [0.4, 0.7, 1], 8, 3, 0.07); }
       },
       cam(vf) {
         const s = S.shot, t = S.t, p = B.pos;
-        if (s === 0) { const k = clamp(t / 1.35, 0, 1), q = 13 + k * 3; return { eye: seat(q, -7.5, 3.3), tgt: seat(q + 1.2, 6, 4.6), fov: vf(40, 34, 52), focus: [14, 12], snap: 9 }; }
-        if (s === 1) return { eye: [22.6, 1.25, -23.8], tgt: [p[0] * 0.96, 0.95 + B.lift * 0.6, p[2]], fov: vf(40, 34, 56), focus: [10, 30], snap: 9 };
-        if (s === 2) return { eye: [-1.5, 0.95, -14.9], tgt: [0.15, 1.05, -18.6], fov: vf(42, 34, 56), focus: [5, 40], snap: 9 };
-        if (s === 3) return { eye: [2.2, 1.0, -29.2], tgt: [p[0] * 0.5, 3.4, -46], fov: vf(50, 44, 62), focus: [10, 90], snap: 9 };
-        if (s === 4) return { eye: [-12.6, 1.15, -10.6], tgt: [p[0] * 0.98, 1.0 + B.lift * 0.6, p[2]], fov: vf(42, 34, 56), focus: [9, 40], snap: 9 };
+        if (s === 0) { const k = clamp(t / 1.35, 0, 1), q = 7 + k * 2.4; return { eye: seat(q, -5.4, 2.7), tgt: seat(q + 1.0, 5, 3.9), fov: vf(42, 36, 54), focus: [10, 10], snap: 9 }; }
+        if (s === 1) return { eye: [BX + 2.0, 1.25, -BX - 2.9], tgt: [p[0] * 0.96, 0.95 + B.lift * 0.6, p[2]], fov: vf(40, 34, 56), focus: [7, 20], snap: 9 };
+        if (s === 2) return { eye: [-1.5, 0.95, -MZ + 3.5], tgt: [0.15, 1.0, -MZ - 0.15], fov: vf(42, 34, 56), focus: [4, 26], snap: 9 };
+        if (s === 3) return { eye: [1.6, 1.0, -2 * BX + 5.4], tgt: [p[0] * 0.5, 2.9, -2 * BX - 5], fov: vf(50, 44, 62), focus: [7, 60], snap: 9 };
+        if (s === 4) return { eye: [-BX + 4.2, 1.15, -BX + 5.2], tgt: [p[0] * 0.98, 1.0 + B.lift * 0.6, p[2]], fov: vf(42, 34, 56), focus: [6, 24], snap: 9 };
         const k = clamp((t - 8.6) / 5, 0, 1); return { eye: [2.3 - k * 1.2, 1.25 + k * 0.25, -5.4 - k * 0.7], tgt: [0, 1.0 + Math.min(1.1, B.lift * 0.45), 0.3], fov: vf(46, 40, 60), focus: [6, 20], snap: 9 };
       },
       end() {
@@ -136,7 +130,7 @@ Object.assign(GAME_API, {
     };
     this.startScene(S);
   },
-  fireworksRow() { for (let k = 0; k < 5; k++) setTimeout(() => { if (!G) return; const c = [[1, 0.8, 0.3], [0.5, 0.8, 1], [1, 0.4, 0.5], [0.6, 1, 0.6], [1, 0.6, 0.95]][k], pos = [-44 + k * 22, 44 + (k % 2) * 9, -146]; for (let i = 0; i < 60; i++) { const d = vnorm([gauss(), gauss(), gauss() * 0.4]); FX.emit({ x: pos[0], y: pos[1], z: pos[2], vx: d[0] * 15, vy: d[1] * 15, vz: d[2] * 15, life: rrange(0.9, 1.5), size: 1.5, r: c[0], g: c[1], b: c[2], grav: 5, drag: 0.9 }); } FX.emit({ x: pos[0], y: pos[1], z: pos[2], life: 0.35, size: 12, r: c[0], g: c[1], b: c[2], a: 0.8, soft: true }); SFX.boom(); }, k * 230); },
+  fireworksRow() { for (let k = 0; k < 5; k++) setTimeout(() => { if (!G) return; const c = [[1, 0.8, 0.3], [0.5, 0.8, 1], [1, 0.4, 0.5], [0.6, 1, 0.6], [1, 0.6, 0.95]][k], pos = [-22 + k * 11, 24 + (k % 2) * 5, -73]; for (let i = 0; i < 60; i++) { const d = vnorm([gauss(), gauss(), gauss() * 0.4]); FX.emit({ x: pos[0], y: pos[1], z: pos[2], vx: d[0] * 8.5, vy: d[1] * 8.5, vz: d[2] * 8.5, life: rrange(0.9, 1.5), size: 0.85, r: c[0], g: c[1], b: c[2], grav: 2.7, drag: 0.9 }); } FX.emit({ x: pos[0], y: pos[1], z: pos[2], life: 0.35, size: 6.5, r: c[0], g: c[1], b: c[2], a: 0.8, soft: true }); SFX.boom(); }, k * 230); },
   // which tune belongs here: the batting side's cheer, or the tense one while you are in the field
   song() { return this.isUserDefense() ? 'def' : this.bat.meta.id; },
 });

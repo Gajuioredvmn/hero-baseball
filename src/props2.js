@@ -104,7 +104,7 @@ function wearOn(pl, k, sec = 99, o = {}) { (pl.wear || (pl.wear = {}))[k] = Obje
 function wearOff(pl, k) { if (pl.wear) { if (k) delete pl.wear[k]; else pl.wear = null; } }
 function wearTick(pl, dt) { if (!pl.wear) return; let n = 0; for (const k in pl.wear) { const w = pl.wear[k]; w.t -= dt; w.a += dt; if (w.t <= 0) delete pl.wear[k]; else n++; } if (!n) pl.wear = null; }
 function drawWear(pl, H) {
-  if (!pl.wear) return; const sp = pl.sprite, m = sp.model; if (!m || !m.ready || !sp.hd || !sp.J || sp.xray) return; const A = headAt(m), h = sp.hd, s = sp.scale * (sp.vis || 1), W = q => { const w = rotY([-q[0] * s, q[1] * s, q[2] * s], sp.yaw); return [sp.pos[0] + w[0], sp.pos[1] + sp.lift + w[1], sp.pos[2] + w[2]]; };
+  if (!pl.wear) return; const sp = pl.sprite, m = sp.model; if (!m || !m.ready || !sp.hd || !sp.J || sp.xray) return; const A = headAt(m), h = sp.hd, s = sp.scale, W = q => { const w = rotY([-q[0] * s, q[1] * s, q[2] * s], sp.yaw); return [sp.pos[0] + w[0], sp.pos[1] + sp.lift + w[1], sp.pos[2] + w[2]]; };
   for (const k in pl.wear) {
     const w = pl.wear[k], D = WEAR[k]; if (!D) continue; const g = Math.min(1, w.a === undefined ? 1 : w.a / 0.12), pop = g < 1 ? g * (1.6 - 0.6 * g) : 1; let p, B = h.B, sq = null, mat;
     if (D[0] === 'body') { p = sp.J.pelvis; B = sp.J.pB; p = vmad(p, B.U, 0.1); } else if (D[0] === 'hand') { p = sp.J.haR; B = { S: [1, 0, 0], U: [0, 1, 0], F: [0, 0, 1] }; p = [p[0], 0, p[2]]; }

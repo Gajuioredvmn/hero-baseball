@@ -1,8 +1,9 @@
 // ===== field.js : players, fielders, runners =====
-const BASES = [[0, 0, 0], [19.4, 0, -19.4], [0, 0, -38.8], [-19.4, 0, -19.4]];
-const SEG = 27.43;
+const BASES = [FIELD.home, FIELD.base1, FIELD.base2, FIELD.base3];
+const SEG = 27.43 * MTR;
 const basePos = i => BASES[((i % 4) + 4) % 4];
-const DEF_POS = { P: [0, 0.25, -18.25], C: [0, 0, 1.0], '1B': [17.0, 0, -24.5], '2B': [8.5, 0, -34.0], SS: [-8.5, 0, -34.0], '3B': [-17.0, 0, -24.5], LF: [-34, 0, -72], CF: [0, 0, -86], RF: [34, 0, -72] };
+const spot = (x, z, y = 0) => [x * MTR, y, z * MTR]; // a place on the field, given in real metres
+const DEF_POS = { P: spot(0, -18.25, FIELD.moundH), C: [0, 0, 1.0], '1B': spot(17, -24.5), '2B': spot(8.5, -34), SS: spot(-8.5, -34), '3B': spot(-17, -24.5), LF: spot(-34, -72), CF: spot(0, -86), RF: spot(34, -72) };
 const POS_ORDER = ['P', 'C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF'];
 const BASE_NAMES = ['本壘', '一壘', '二壘', '三壘'];
 
@@ -24,12 +25,12 @@ class Player {
   get runSpeed() {
     let s = 6.6 + this.st.spd * 0.3;
     if (this.hero.passive.id === 'wingedFeet') s *= 1.4;
-    return s * this.slow * (W8.slip || 1);
+    return s * MTR * this.slow * (W8.slip || 1);
   }
   get throwSpeed() {
     let s = 23 + this.st.arm * 1.7;
     if (this.hero.passive.id === 'cannonArm') s *= 1.35;
-    return s;
+    return s * MTR;
   }
   get gloveHand() { return this.hero.throws === 'L' ? 'R' : 'L'; }
   setAnim(k, extra) { if (this.anim.k !== k || extra) { this.anim = Object.assign({ k, t: 0 }, extra || {}); } }
@@ -101,12 +102,12 @@ function startBallInPlay(contact) {
     if (r.state === 'out' || r.state === 'scored') continue;
     if (r.isBatter) { r.dir = 1; r.tgt = 1; r.state = 'run'; continue; }
     if (r.stealing) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
-    if (airCatchable && !twoOut) { r.wait = clamp((catchT - 1.3) * r.pl.runSpeed * 0.45, 1.0, SEG * 0.4); r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
+    if (airCatchable && !twoOut) { r.wait = clamp((catchT - 1.3) * r.pl.runSpeed * 0.45, 1.0 * MTR, SEG * 0.4); r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
     else if (r.forced || twoOut) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
     else {
       // non-forced on grounder: advance if ball goes to the opposite side or to the outfield
       const land = FLD.pred[FLD.pred.length - 1].p;
-      const deep = Math.hypot(land[0], land[2]) > 40;
+      const deep = Math.hypot(land[0], land[2]) > 40 * MTR;
       const rightSide = FLD.ball.vel[0] > 0;
       if (deep || (r.base === 2 && rightSide) || r.stealing) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
       else { r.dir = 0; r.tgt = r.base; }
@@ -132,8 +133,8 @@ function predictCatchable(pred) {
   return best < 1e9;
 }
 function fielderReach(f) {
-  let h = 2.15, r = 0.95;
-  if (f.hero.passive.id === 'skyLeap') h = 6.2;
+  let h = TUNE.reachH, r = TUNE.reachR;
+  if (f.hero.passive.id === 'skyLeap') h = 3.4;
   if (f.hero.passive.id === 'sixArms') r *= 1.4;
   if (f.bigT > 1) { h *= 2; r *= 2; }
   return { h, r };
@@ -147,7 +148,7 @@ function reactTime(f) {
 // time to cover distance d starting at speed v0, accelerating at TUNE.acc up to vmax
 function runTime(d, v0, vmax) {
   if (d <= 0) return 0;
-  const a = TUNE.acc; v0 = Math.min(Math.max(0, v0), vmax);
+  const a = TUNE.acc * MTR; v0 = Math.min(Math.max(0, v0), vmax);
   const tA = (vmax - v0) / a, dA = v0 * tA + 0.5 * a * tA * tA;
   if (d <= dA) return (-v0 + Math.sqrt(v0 * v0 + 2 * a * d)) / a;
   return tA + (d - dA) / vmax;
@@ -173,7 +174,7 @@ function assignDefense(initial) {
       const rt = reactLeft(f);
       for (const pt of pred) {
         if (pt.air && pt.h > reach.h) continue;
-        if (!pt.air && pt.h > 1.2) continue;
+        if (!pt.air && pt.h > 0.8) continue;
         const d = vdistXZ(f.pos, pt.p);
         const tReach = rt + runTime(Math.max(0, d - reach.r * 0.6), speedToward(f, pt.p), f.runSpeed * (b.invisible ? 0.5 : 1));
         if (tReach <= pt.t || pt.stop || pt.out) {
@@ -191,10 +192,10 @@ function assignDefense(initial) {
     if (best) best.task = { k: 'chase', p: vcopy(bestPt.p), t: bestPt.t };
     // backup: second nearest outfielder for deep balls
     const last = pred[pred.length - 1].p;
-    if (best && Math.hypot(last[0], last[2]) > 45) {
+    if (best && Math.hypot(last[0], last[2]) > 45 * MTR) {
       let b2 = null, d2 = 1e9;
       for (const f of fl) { if (f === best || !['LF', 'CF', 'RF', 'SS', '2B'].includes(f.fpos)) continue; const d = vdistXZ(f.pos, last); if (d < d2) { d2 = d; b2 = f; } }
-      if (b2 && d2 < 45) b2.task = { k: 'backup', p: vadd(vscale(vnorm(vsub(last, best.pos)), -6), last) };
+      if (b2 && d2 < 45 * MTR) b2.task = { k: 'backup', p: vadd(vscale(vnorm(vsub(last, best.pos)), -6 * MTR), last) };
     }
   }
   // base coverage
@@ -239,12 +240,12 @@ function fieldUpdate(dt) {
   if (b.standsOut && !b.gr) { b.standsOut = false; if (b.fairDecided && b.fair) { b.gr = true; b.dead = false; } else { b.fairDecided = false; decideFoul(b); } }
   if (!b.fairDecided && (b.state === 'fly' || b.state === 'loose')) checkFairFoul(b);
   // 殺人球 plows through whoever is in its way (pitcher included)
-  if (b.killer && (b.state === 'fly' || b.state === 'loose') && vlen(b.vel) > 17 && b.killer.hits < 2) {
+  if (b.killer && (b.state === 'fly' || b.state === 'loose') && vlen(b.vel) > 17 * MTR && b.killer.hits < 2) {
     for (const f of fielderList()) {
-      if (f.killHit || vdist(b.pos, vadd(f.pos, [0, 0.9 + f.lift, 0])) > 1.15) continue;
+      if (f.killHit || vdist(b.pos, vadd(f.pos, [0, 0.75 + f.lift, 0])) > 0.56) continue;
       f.killHit = true; b.killer.hits++; if (MAIN.debugPlays) console.log('LOG killer ' + f.fpos);
       const took = damage(f, b.killer.dmg, 'ball', b.pos); knockback(f, vnorm([b.vel[0], 0, b.vel[2]]), 6);
-      b.vel = [b.vel[0] * 0.72 + gauss() * 1.5, Math.abs(b.vel[1]) * 0.4 + 1, b.vel[2] * 0.72 + gauss() * 1.5];
+      b.vel = [b.vel[0] * 0.72 + gauss() * 1.5 * MTR, Math.abs(b.vel[1]) * 0.4 + 1 * MTR, b.vel[2] * 0.72 + gauss() * 1.5 * MTR];
       if (b.state === 'fly') { b.landed = true; b.state = 'loose'; }
       FX.burst(vadd(f.pos, [0, 1, 0]), [1, 0.35, 0.2], 30, 7, 0.1); FX.text3d(vadd(f.pos, [0, 2.6, 0]), '殺人球!!', '#ff5a3a', true); SFX.thud();
       FX.shake = Math.max(FX.shake, 0.4); FX.hitstop = Math.max(FX.hitstop, 0.08);
@@ -315,7 +316,7 @@ function fielderUpdate(f, dt) {
     const D = f.dive; D.t += dt;
     if (D.t < 0.3) { const sp = 2 * D.dist / 0.3 * (1 - D.t / 0.3); f.pos[0] += D.ux * sp * dt; f.pos[2] += D.uz * sp * dt; f.vel = [D.ux * sp, 0, D.uz * sp]; }
     else f.vel = [0, 0, 0];
-    if (D.t < 0.42 && !f.hasBall && (b.state === 'fly' || b.state === 'loose') && vdistXZ(f.pos, b.pos) < 1.7 && b.pos[1] < 1.7) attemptCatch(f, b, true);
+    if (D.t < 0.42 && !f.hasBall && (b.state === 'fly' || b.state === 'loose') && vdistXZ(f.pos, b.pos) < 0.95 && b.pos[1] < 1.1) attemptCatch(f, b, true);
     if (D.t > (f.hasBall ? 0.7 : 0.95)) { f.dive = null; f.setAnim('ready'); }
     else { f.setAnim('dive', { side: D.side }); return; }
   }
@@ -333,7 +334,7 @@ function fielderUpdate(f, dt) {
   }
   if (!T) { // drift back toward position
     const home = DEF_POS[f.fpos];
-    if (vdistXZ(f.pos, home) > 1.5 && b.state !== 'none') { moveToward(f, home, spd * 0.5, dt, 1.0); f.setAnim('run'); }
+    if (vdistXZ(f.pos, home) > 0.8 && b.state !== 'none') { moveToward(f, home, spd * 0.5, dt, 0.5); f.setAnim('run'); }
     else { faceToward(f, b.pos); if (f.blindT > 0) acting(f, BLIND); else if (f.lookT) acting(f, LOOKUP); else f.setAnim(f.fpos === 'C' ? 'squat' : 'ready'); }
     return;
   }
@@ -345,28 +346,28 @@ function fielderUpdate(f, dt) {
     const near = vdistXZ(f.pos, b.pos);
     const reach = fielderReach(f);
     const bsp = Math.hypot(b.vel[0], b.vel[2]);
-    if ((b.state === 'loose' && (b.stopped || bsp < 4)) || near < 3) tgt = b.pos;
+    if ((b.state === 'loose' && (b.stopped || bsp < 4 * MTR)) || near < 3 * MTR) tgt = b.pos;
     if (FLD.playT < reactTime(f)) { faceToward(f, b.pos); f.setAnim('ready'); f.vel = [0, 0, 0]; }
-    else if (near > reach.r * 0.65) { const v = Math.min(spd, Math.max(0, speedToward(f, tgt)) + TUNE.acc * dt); moveToward(f, tgt, v, dt, 0.15); f.setAnim('run'); }
+    else if (near > reach.r * 0.65) { const v = Math.min(spd, Math.max(0, speedToward(f, tgt)) + TUNE.acc * MTR * dt); moveToward(f, tgt, v, dt, 0.1); f.setAnim('run'); }
     else { faceToward(f, b.pos); f.vel = [0, 0, 0]; }
     if (FLD.playT >= reactTime(f) && tryDive(f, b, reach, near)) return;
     // catch attempt
     if (b.state === 'fly' || b.state === 'loose') {
       const dh = b.pos[1] - (f.lift);
       if (near < reach.r && dh < reach.h && dh > -0.3 && !(b.phantom && false)) {
-        if (b.state === 'fly' && dh > 2.0 && !f.lift) { f.liftV = Math.sqrt(2 * 18 * Math.max(0.5, dh - 1.5)); f.lift = 0.01; f.setAnim('jump'); return; }
+        if (b.state === 'fly' && dh > 1.4 && !f.lift) { f.liftV = Math.sqrt(2 * 18 * Math.max(0.3, dh - 1.15)); f.lift = 0.01; f.setAnim('jump'); return; }
         attemptCatch(f, b);
-      } else if (b.state === 'fly' && near < 3.5 && b.pos[1] < 3.5 && b.vel[1] < 0) {
+      } else if (b.state === 'fly' && near < 1.6 && b.pos[1] < 2.4 && b.vel[1] < 0) {
         f.setAnim('catch', { tgt: vcopy(b.pos) });
       }
     }
     return;
   }
   if (T.k === 'wait') { f.task = null; return; }
-  if (T.k === 'backup') { moveToward(f, T.p, spd * 0.8, dt, 1); f.setAnim(vdistXZ(f.pos, T.p) > 1 ? 'run' : 'ready'); return; }
+  if (T.k === 'backup') { moveToward(f, T.p, spd * 0.8, dt, 0.5); f.setAnim(vdistXZ(f.pos, T.p) > 0.5 ? 'run' : 'ready'); return; }
   if (T.k === 'cover' || T.k === 'recv') {
     const bp = basePos(T.base);
-    const off = T.base === 0 ? [0, 0, 0.9] : vscale(vnorm(vsub([0, 0, -19], bp)), 0.6);
+    const off = T.base === 0 ? [0, 0, 0.9] : vscale(vnorm(vsub([0, 0, -MZ], bp)), 0.7); // beside the bag, not on top of the runner
     const arrived = moveToward(f, vadd(bp, off), spd, dt, 0.25);
     if (arrived) { faceToward(f, b.pos); f.setAnim(f.fpos === 'C' && T.base === 0 ? 'ready' : 'ready'); }
     else f.setAnim('run');
@@ -375,7 +376,7 @@ function fielderUpdate(f, dt) {
 }
 
 function attemptCatch(f, b, dove) {
-  const sp = vlen(b.vel);
+  const sp = vlen(b.vel) / MTR; // in real metres a second
   if (f.catchCD > 0 || b.locked || b.rage === f) return; // 阿基里斯之怒 is not for catching
   let p = 0.996 - (10 - f.st.fld) * 0.004 - Math.max(0, sp - 34) * 0.0025;
   if (b.state === 'loose') p += 0.01;
@@ -403,7 +404,7 @@ function attemptCatch(f, b, dove) {
   } else {
     // error: deflect
     f.catchCD = 0.6;
-    b.vel = [b.vel[0] * -0.25 + gauss() * 2, Math.abs(b.vel[1]) * 0.3 + 1, b.vel[2] * -0.25 + gauss() * 2];
+    b.vel = [b.vel[0] * -0.25 + gauss() * 2 * MTR, Math.abs(b.vel[1]) * 0.3 + 1.4 * MTR, b.vel[2] * -0.25 + gauss() * 2 * MTR];
     if (b.state === 'fly') b.landed = true;
     b.state = 'loose'; b.error = true;
     FX.text3d(b.pos, '失誤!', '#ffd25a'); EMO.show(f, 'sweat', 1.6); EMO.show(G.fld.pos.P, 'vein', 1.6, 0.4); react(f, 'err', { side: f.pos[0] > 0 ? -1 : 1, top: 0.3 });
@@ -447,18 +448,18 @@ function tryDive(f, b, reach, near) {
   const bsp = Math.hypot(b.vel[0], b.vel[2]);
   let tgt = null;
   const run = f.runSpeed * 0.9;
-  if (b.state === 'fly' && b.vel[1] < 0 && b.pos[1] < 1.9) { // about to land: dive if running won't make it
-    const tg = b.pos[1] / Math.max(1, -b.vel[1]);
+  if (b.state === 'fly' && b.vel[1] < 0 && b.pos[1] < 1.9 * MTR * 1.2) { // about to land: dive if running won't make it
+    const tg = b.pos[1] / Math.max(1 * MTR, -b.vel[1]);
     const lx = b.pos[0] + b.vel[0] * tg, lz = b.pos[2] + b.vel[2] * tg, dl = Math.hypot(f.pos[0] - lx, f.pos[2] - lz);
-    if (dl - reach.r > run * tg && dl < reach.r + 2.0) tgt = [lx, 0, lz];
-  } else if (b.state === 'loose' && bsp > 8 && b.pos[1] < 1.0) { // hard grounder going past
+    if (dl - reach.r > run * tg && dl < reach.r + TUNE.dive) tgt = [lx, 0, lz];
+  } else if (b.state === 'loose' && bsp > 8 * MTR && b.pos[1] < 0.75) { // hard grounder going past
     const rx = f.pos[0] - b.pos[0], rz = f.pos[2] - b.pos[2], tc = (rx * b.vel[0] + rz * b.vel[2]) / (bsp * bsp);
-    if (tc > 0 && tc < 0.32) { const cx = b.pos[0] + b.vel[0] * tc, cz = b.pos[2] + b.vel[2] * tc, dc = Math.hypot(f.pos[0] - cx, f.pos[2] - cz); if (dc - reach.r > run * tc && dc < reach.r + 1.8) tgt = [cx, 0, cz]; }
+    if (tc > 0 && tc < 0.32) { const cx = b.pos[0] + b.vel[0] * tc, cz = b.pos[2] + b.vel[2] * tc, dc = Math.hypot(f.pos[0] - cx, f.pos[2] - cz); if (dc - reach.r > run * tc && dc < reach.r + TUNE.dive * 0.9) tgt = [cx, 0, cz]; }
   }
   if (!tgt) return false;
   const dx = tgt[0] - f.pos[0], dz = tgt[2] - f.pos[2], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
   const side = f.gloveHand === 'L' ? -1 : 1; // dive toward the glove side
-  f.dive = { t: 0, ux, uz, dist: Math.min(L, 2.6), side };
+  f.dive = { t: 0, ux, uz, dist: Math.min(L, TUNE.dive * 1.3), side };
   f.yaw = side < 0 ? Math.atan2(-uz, ux) : Math.atan2(uz, -ux);
   f.setAnim('dive', { side });
   SFX.slide();
@@ -468,17 +469,17 @@ function tryDive(f, b, reach, near) {
 }
 // a home run that barely clears the wall can be robbed by a leaping fielder standing there
 function tryRobHR(b) {
-  if (MAIN.debugPlays) { let nd = 1e9, nf = null; for (const f of fielderList()) { const d = vdistXZ(f.pos, b.pos); if (d < nd) { nd = d; nf = f; } } console.log('LOG hrnear ' + nd.toFixed(1) + ' h ' + b.pos[1].toFixed(1) + ' ' + (nf && nf.fpos) + ' t ' + FLD.playT.toFixed(1)); }
-  if (!G || G.phase !== 'play' || b.pos[1] > FIELD.fenceH + 1.7) return false;
-  let best = null, bd = 3.2;
+  if (MAIN.debugPlays) { let nd = 1e9, nf = null; for (const f of fielderList()) { const d = vdistXZ(f.pos, b.pos); if (d < nd) { nd = d; nf = f; } } console.log('LOG hrnear ' + (nd / MTR).toFixed(1) + ' h ' + b.pos[1].toFixed(1) + ' ' + (nf && nf.fpos) + ' t ' + FLD.playT.toFixed(1)); }
+  if (!G || G.phase !== 'play' || b.pos[1] > FIELD.fenceH + 1.0) return false;
+  let best = null, bd = 1.7;
   for (const f of fielderList()) { if (!ableFielder(f) || f.hasBall) continue; const d = vdistXZ(f.pos, b.pos); if (d < bd) { bd = d; best = f; } }
   if (!best) return false;
   if (MAIN.debugPlays) console.log('LOG robtry ' + best.hero.name + ' ' + b.pos[1].toFixed(1));
   const p = 0.22 + best.st.fld * 0.03 + (best.hero.passive.id === 'skyLeap' ? 0.3 : 0);
-  best.liftV = Math.sqrt(2 * 18 * Math.max(0.4, b.pos[1] - 2.0)); best.lift = 0.01; best.setAnim('jump');
-  { const dx = b.pos[0] - best.pos[0], dz = b.pos[2] - best.pos[2], L = Math.hypot(dx, dz) || 1, go = Math.max(0, L - 0.8); best.flyVel = [dx / L * go * 3, 0, dz / L * go * 3]; best.yaw = Math.atan2(dx, dz); } // lunge at the wall
+  best.liftV = Math.sqrt(2 * 18 * Math.max(0.4, b.pos[1] - 1.25)); best.lift = 0.01; best.setAnim('jump');
+  { const dx = b.pos[0] - best.pos[0], dz = b.pos[2] - best.pos[2], L = Math.hypot(dx, dz) || 1, go = Math.max(0, L - 0.45); best.flyVel = [dx / L * go * 3, 0, dz / L * go * 3]; best.yaw = Math.atan2(dx, dz); } // lunge at the wall
   if (rand() > p) { FX.text3d(vadd(best.pos, [0, 3.4, 0]), '差一點！', '#ffd8a8'); return false; }
-  const r = Math.hypot(b.pos[0], b.pos[2]), k = (r - 1.0) / r; // pull it back over the wall into the glove
+  const r = Math.hypot(b.pos[0], b.pos[2]), k = (r - 0.55) / r; // pull it back over the wall into the glove
   b.pos = [b.pos[0] * k, b.pos[1], b.pos[2] * k]; b.vel = [0, 0, 0]; b.hr = false; // not a home run after all
   secureCatch(best, b, 'rob');
   return true;
@@ -526,7 +527,7 @@ function throwTimeTo(f, base) {
   const recv = receiverFor(base);
   const bp = basePos(base);
   const d = vdistXZ(f.pos, bp);
-  if (d < 3) return d / f.runSpeed;
+  if (d < 3 * MTR) return d / f.runSpeed;
   const rT = recv ? Math.max(0, vdistXZ(recv.pos, bp) / recv.runSpeed - d / f.throwSpeed) : 1.0;
   return 0.35 + d / f.throwSpeed + Math.max(0, rT * 0.5) + (G.strategyDelay || 0);
 }
@@ -559,12 +560,12 @@ function doThrow(f, base) {
   FLD.throwSel = null; G.timeScale = 1; UI.hideThrowSelect();
   if (base < 0) { // return ball to pitcher, end play
     const p = FLD.fielders.P && !FLD.fielders.P.ko ? FLD.fielders.P : null;
-    if (p && p !== f && vdistXZ(f.pos, p.pos) > 2) { throwTo(f, p, -1); }
+    if (p && p !== f && vdistXZ(f.pos, p.pos) > 1.2) { throwTo(f, p, -1); }
     else { f.hasBall = true; FLD.settle = true; }
     return;
   }
   const bp = basePos(base);
-  if (vdistXZ(f.pos, bp) < 4.5) { f.runTo = base; return; }
+  if (vdistXZ(f.pos, bp) < 4.5 * MTR) { f.runTo = base; return; }
   let recv = receiverFor(base);
   if (!recv || recv === f) { f.runTo = base; return; }
   recv.task = { k: 'recv', base };
@@ -575,8 +576,8 @@ function throwTo(f, recv, base) {
   f.hasBall = false;
   const target = base >= 0 ? vadd(basePos(base), [0, 1.0, 0]) : vadd(recv.pos, [0, 1.0, 0]);
   const from = vadd(f.pos, [0, 1.3 + f.lift, 0]);
-  const T = startThrow(b, from, target, f.throwSpeed, 0.035);
-  b.thr.recv = recv; b.thr.base = base; b.thr.delay = G.strategyDelay || 0;
+  const T = startThrow(b, from, target, f.throwSpeed, 0.045);
+  b.thr.by = f; b.thr.recv = recv; b.thr.base = base; b.thr.delay = G.strategyDelay || 0;
   if (b.thr.delay) { b.thr.T += b.thr.delay; MOVE.trap(f); }
   GAG.throwCheck(f, recv, b); if (b.mask === 'snowball') { b.thr.T *= 1.18; SHOW.say(f, '嘿——咻！', 0.8); }
   f.setAnim('throw'); f.yaw = Math.atan2(target[0] - f.pos[0], target[2] - f.pos[2]);
@@ -584,7 +585,7 @@ function throwTo(f, recv, base) {
 }
 function throwArrive() {
   const b = FLD.ball, thr = b.thr, recv = thr.recv;
-  if (ableFielder(recv) && vdist(vadd(recv.pos, [0, 1, 0]), thr.to) < 2.6) {
+  if (ableFielder(recv) && vdist(vadd(recv.pos, [0, 1, 0]), thr.to) < 1.5) {
     const p = 0.985 - (10 - recv.st.fld) * 0.006;
     if (rand() < p || recv.hero.passive.id === 'plateGuard') {
       b.state = 'held'; b.holder = recv; recv.hasBall = true; recv.decided = false; recv.thinkT = 0.15; recv.task = null; SFX.mitt(0.7);
@@ -598,13 +599,13 @@ function throwArrive() {
   // missed throw -> loose ball
   b.state = 'loose'; b.landed = true;
   const dir = vnorm(vsub(thr.to, thr.from));
-  b.pos = vcopy(thr.to); b.vel = [dir[0] * 6 + gauss(), 1.5, dir[2] * 6 + gauss()];
+  b.pos = vcopy(thr.to); b.vel = [(dir[0] * 6 + gauss()) * MTR, 1.5 * MTR, (dir[2] * 6 + gauss()) * MTR];
   FX.text3d(b.pos, '暴傳!', '#ffd25a');
   FLD.predT = 0; assignDefense(false);
 }
 // fielder with ball on/near a base: force & tag outs
 function touchBase(f, base) {
-  if (base === undefined) { let bd = 1e9; for (let i = 0; i < 4; i++) { const d = vdistXZ(f.pos, basePos(i)); if (d < bd) { bd = d; base = i; } } if (bd > 1.6) return; }
+  if (base === undefined) { let bd = 1e9; for (let i = 0; i < 4; i++) { const d = vdistXZ(f.pos, basePos(i)); if (d < bd) { bd = d; base = i; } } if (bd > 1.3) return; }
   f.onBase = base;
 }
 function checkTags() {
@@ -613,19 +614,19 @@ function checkTags() {
   const f = b.holder;
   // base touching
   let onBase = -1;
-  for (let i = 0; i < 4; i++) if (vdistXZ(f.pos, basePos(i)) < 1.4) onBase = i;
+  for (let i = 0; i < 4; i++) if (vdistXZ(f.pos, basePos(i)) < 0.95) onBase = i;
   for (const r of FLD.runners) {
     if (r.state === 'out' || r.state === 'scored') continue;
     const rp = runnerPos(r);
     // force out / doubled off at base
     if (onBase >= 0) {
-      if (r.mustReturn && r.startBase === onBase && (r.s > 0.2 || r.base !== r.startBase)) { recordOut(r, 'double'); continue; }
+      if (r.mustReturn && r.startBase === onBase && (r.s > 0.2 * MTR || r.base !== r.startBase)) { recordOut(r, 'double'); continue; }
       const goingTo = (r.base + 1) % 4;
       if (r.forced && !r.mustReturn && goingTo === onBase && r.dir > 0 && r.s < SEG - 0.05) { if (!r.fought && !f.ko && G.outs < 3 && GAG.roll(0.03, ['log'])) { GAG.logTrick(r, f); return; } recordOut(r, 'force'); continue; }
     }
     // tag out: runner off base within reach
-    const off = r.s > 0.6 && r.s < SEG - 0.4;
-    if (off && vdistXZ(f.pos, rp) < 1.3 && !r.noTag) { if (!r.fought && !f.ko && G.outs < 3 && GAG.roll(0.16, ['log'])) { GAG.logTrick(r, f); return; } if (!r.fought && !f.ko && GAG.roll(0.4, ['duel'])) { GAG.duel(r, f); return; } recordOut(r, 'tag'); continue; }
+    const off = r.s > 0.6 * MTR && r.s < SEG - 0.4 * MTR;
+    if (off && vdistXZ(f.pos, rp) < 0.72 && !r.noTag) { if (!r.fought && !f.ko && G.outs < 3 && GAG.roll(0.16, ['log'])) { GAG.logTrick(r, f); return; } if (!r.fought && !f.ko && GAG.roll(0.4, ['duel'])) { GAG.duel(r, f); return; } recordOut(r, 'tag'); continue; }
   }
 }
 
@@ -661,7 +662,7 @@ function runnerUpdate(r, dt) {
     if (r.s >= SEG - 1e-3) {
       // reached next base
       r.base++; r.s = 0; r.state = 'base'; r.dir = 0; r.wait = null; r.forced = false;
-      if (r.slide) { r.slide = false; r.slideT = 0.6; FX.kick(basePos(r.base)[0], basePos(r.base)[2], 10, { ring: 2.2, sc: r.pl.sprite.scale }); }
+      if (r.slide) { r.slide = false; r.slideT = 0.6; FX.kick(basePos(r.base)[0], basePos(r.base)[2], 10, { ring: 1.7, sc: r.pl.sprite.scale }); }
       if (r.base >= 4) { scoreRun(r); return; }
       onRunnerReachBase(r);
     }
@@ -671,9 +672,9 @@ function runnerUpdate(r, dt) {
   }
   r.moving = moving;
   // slide into a contested base (throw coming, or a fielder with the ball waiting there)
-  if (moving && r.dir > 0 && !r.mustReturn && !r.slide && r.s > SEG - 2.6 && !FLD.ball.hr && !(r.isBatter && r.base === 0)) {
+  if (moving && r.dir > 0 && !r.mustReturn && !r.slide && r.s > SEG - 1.5 && !FLD.ball.hr && !(r.isBatter && r.base === 0)) {
     const tb = (r.base + 1) % 4, b = FLD.ball, bp = basePos(tb);
-    if ((b.state === 'throw' && b.thr && b.thr.base === tb) || (b.state === 'held' && b.holder && vdistXZ(b.holder.pos, bp) < 6) || (b.state === 'loose' && vdistXZ(b.pos, bp) < 9)) { r.slide = true; SFX.slide(); }
+    if ((b.state === 'throw' && b.thr && b.thr.base === tb) || (b.state === 'held' && b.holder && vdistXZ(b.holder.pos, bp) < 6 * MTR) || (b.state === 'loose' && vdistXZ(b.pos, bp) < 9 * MTR)) { r.slide = true; SFX.slide(); }
   }
   if (r.mustReturn || r.dir < 0) r.slide = false;
   // position and anim
@@ -685,15 +686,15 @@ function runnerUpdate(r, dt) {
   if (r.slide && moving) pl.setAnim('slide');
   else if (r.slideT > 0 && r.dir === 0 && !r.mustReturn) { r.slideT -= dt; pl.setAnim('slide'); }
   else if (moving) { r.slideT = 0; pl.setAnim('run'); pl.anim.runner = true; }
-  else pl.setAnim(r.s > 0.5 ? 'lead' : 'stand');
+  else pl.setAnim(r.s > 0.5 * MTR ? 'lead' : 'stand');
   // fire trail
-  if (r.fireTrail && moving) { FX.fireTrail(vcopy(p)); for (const f of fielderList()) if (vdistXZ(f.pos, p) < 1.2 && !f.burnHit) { f.burnHit = true; damage(f, 18, 'fire', f.pos); MOVE.burned(f); knockback(f, vnorm(vsub(f.pos, p)), 4); } }
-  if (r.bowl && moving) { for (const f of fielderList()) if (vdistXZ(f.pos, p) < 1.1 && !f.bowled) { f.bowled = true; damage(f, 25, 'hit', f.pos); MOVE.bowled(f); knockback(f, vnorm(vsub(f.pos, p)), 7); SFX.thud(); } }
+  if (r.fireTrail && moving) { FX.fireTrail(vcopy(p)); for (const f of fielderList()) if (vdistXZ(f.pos, p) < 0.8 && !f.burnHit) { f.burnHit = true; damage(f, 18, 'fire', f.pos); MOVE.burned(f); knockback(f, vnorm(vsub(f.pos, p)), 4); } }
+  if (r.bowl && moving) { for (const f of fielderList()) if (vdistXZ(f.pos, p) < 0.8 && !f.bowled) { f.bowled = true; damage(f, 25, 'hit', f.pos); MOVE.bowled(f); knockback(f, vnorm(vsub(f.pos, p)), 7); SFX.thud(); } }
 }
 function onRunnerReachBase(r) {
   // collision check with a fielder holding ball at this base
   const b = FLD.ball;
-  if (b.state === 'held' && b.holder && vdistXZ(b.holder.pos, basePos(r.base)) < 1.4 && FLD.playT - (b.holder.gotT || 0) < 0.35) collide(r, b.holder);
+  if (b.state === 'held' && b.holder && vdistXZ(b.holder.pos, basePos(r.base)) < 0.95 && FLD.playT - (b.holder.gotT || 0) < 0.35) collide(r, b.holder);
   // decide to continue
   aiRunnerContinue(r);
 }

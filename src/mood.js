@@ -93,7 +93,7 @@ const RUNFX = {
   achilles: [20, [1, 0.35, 0.12], [1, 0.75, 0.3], 0.24, 'fire'], susanoo: [18, [0.75, 0.86, 1], [1, 1, 1], 0.09, 'swirl'], urashima: [12, [0.62, 0.88, 1], [1, 1, 1], 0.1, 'bubble'], bajie: [14, [0.62, 0.86, 1], [0.8, 0.94, 1], 0.07, 'sweat'],
 };
 function runFx(p, v, dt) {
-  const F = RUNFX[p.hero.id]; if (!F || v < 3) return; const s = (p.sprite.scale || 1) * (p.sprite.vis || 1); p._rf = (p._rf || 0) + dt * F[0] * Math.min(1.3, v / 8); let n = 0;
+  const F = RUNFX[p.hero.id]; if (!F || v < 3) return; const s = p.sprite.scale || 1; p._rf = (p._rf || 0) + dt * F[0] * Math.min(1.3, v / 8); let n = 0;
   while (p._rf >= 1 && n++ < 3) { p._rf -= 1; const k = rand(), c = [0, 1, 2].map(i => F[1][i] + (F[2][i] - F[1][i]) * k), bx = -Math.sin(p.yaw), bz = -Math.cos(p.yaw), o = { x: p.pos[0] + bx * 0.25 * s + gauss() * 0.16 * s, z: p.pos[2] + bz * 0.25 * s + gauss() * 0.16 * s, r: c[0], g: c[1], b: c[2], size: F[3] * rrange(0.7, 1.3) * s };
     switch (F[4]) {
       case 'fire': FX.emit(Object.assign(o, { y: p.lift + 0.1 * s, vx: bx * 1.5, vz: bz * 1.5, vy: rrange(0.4, 1.4), life: rrange(0.25, 0.5), a: 0.85, soft: true })); break;

@@ -80,7 +80,7 @@ const ABIL = {
     const fanSpray = () => { // gap finder
       let best = 0, bs = 0;
       for (let s = -40; s <= 40; s += 4) {
-        const land = [Math.sin(s * DEG) * 60, 0, -Math.cos(s * DEG) * 60];
+        const land = [Math.sin(s * DEG) * 60 * MTR, 0, -Math.cos(s * DEG) * 60 * MTR];
         let md = 1e9; for (const f of fielderList()) md = Math.min(md, vdistXZ(f.pos, land));
         if (md > best) { best = md; bs = s; }
       }
@@ -142,26 +142,26 @@ const ABIL = {
     if (b.tornado && b.state === 'fly') { const t = b.flightT; b.wind = [Math.sin(t * 3.1) * 7, 0, Math.cos(t * 2.2) * 3]; }
     if (b.skyT > 0) {
       b.skyT -= dt;
-      if (b.pos[1] > 40 || b.skyT < 3.5) { b.visible = false; b.pos[1] = Math.max(b.pos[1], 60); b.vel = [0, 0, 0]; b.liftOn = false; b.gravMul = 0; }
+      if (b.pos[1] > 40 * MTR || b.skyT < 3.5) { b.visible = false; b.pos[1] = Math.max(b.pos[1], 60 * MTR); b.vel = [0, 0, 0]; b.liftOn = false; b.gravMul = 0; }
       if (b.skyT <= 0) {
         b.gravMul = 1; b.visible = true;
-        const ang = rrange(-0.7, 0.7), r = rrange(25, 85);
-        b.pos = [Math.sin(ang) * r, 55, -Math.cos(ang) * r]; b.vel = [0, -22, 0];
+        const ang = rrange(-0.7, 0.7), r = rrange(25, 85) * MTR;
+        b.pos = [Math.sin(ang) * r, 55 * MTR, -Math.cos(ang) * r]; b.vel = [0, -22 * MTR, 0];
         FLD.predT = 0; assignDefense(true);
-        FX.text3d(vadd(b.pos, [0, -50, 0]), '從天而降!', '#ffd25a', true);
+        FX.text3d([b.pos[0], 2.5, b.pos[2]], '從天而降!', '#ffd25a', true);
       }
     }
     if (b.rage && b.state === 'fly') {
       const P = b.rage;
-      if (vdist(b.pos, vadd(P.pos, [0, 0.8, 0])) < 1.4) {
+      if (vdist(b.pos, vadd(P.pos, [0, 0.8, 0])) < 1.0) {
         damage(P, 30, 'hit', P.pos); MOVE.punched(P, b); knockback(P, vnorm([b.vel[0], 0, b.vel[2]]), 7);
         FX.burst(b.pos, [1, 0.5, 0.3], 30); SFX.thud(); POST.flash = 0.4;
         const ang = rrange(-0.6, 0.6);
-        b.vel = [Math.sin(ang) * 26, 9, -Math.cos(ang) * 26]; b.rage = null; FLD.predT = 0; assignDefense(true);
+        b.vel = [Math.sin(ang) * 26 * MTR, 9 * MTR, -Math.cos(ang) * 26 * MTR]; b.rage = null; FLD.predT = 0; assignDefense(true);
       }
     }
     if (b.chain && (b.state === 'fly' || b.state === 'loose')) {
-      for (const f of fielderList()) { if (f.zapped) continue; if (vdist(b.pos, vadd(f.pos, [0, 0.8, 0])) < 3.2) { f.zapped = true; damage(f, 24, 'zap', f.pos); f.stun = 2.2; MOVE.shock(f); FX.zap(b.pos, vadd(f.pos, [0, 0.9, 0])); } }
+      for (const f of fielderList()) { if (f.zapped) continue; if (vdist(b.pos, vadd(f.pos, [0, 0.8, 0])) < 1.9) { f.zapped = true; damage(f, 24, 'zap', f.pos); f.stun = 2.2; MOVE.shock(f); FX.zap(b.pos, vadd(f.pos, [0, 0.9, 0])); } }
     }
     if (b.invisible && (b.state === 'fly') && !b.revealed) { for (const f of fielderList()) if (f.task && f.task.k === 'chase' && !f.invDelay) { f.invDelay = true; f.stun = Math.max(f.stun, 0.9); } }
     // phantom ball
@@ -174,7 +174,7 @@ const ABIL = {
         // nearest non-chasing fielder chases it
         let best = null, bd = 1e9;
         for (const f of fielderList()) { if (f.hasBall || (f.task && f.task.k === 'chase')) continue; const d = vdistXZ(f.pos, ph.pos); if (d < bd) { bd = d; best = f; } }
-        if (best) { moveToward(best, ph.pos, best.runSpeed, dt, 0.5); best.setAnim('run'); if (bd < 1.2 && ph.pos[1] < 2.2) { FX.burst(ph.pos, [0.8, 0.9, 1], 18); FX.text3d(ph.pos, '假球!', '#c8e0ff'); MOVE.fooled(best); FLD.phantomBall = null; } }
+        if (best) { moveToward(best, ph.pos, best.runSpeed, dt, 0.3); best.setAnim('run'); if (bd < 0.7 && ph.pos[1] < 1.6) { FX.burst(ph.pos, [0.8, 0.9, 1], 18); FX.text3d(ph.pos, '假球!', '#c8e0ff'); MOVE.fooled(best); FLD.phantomBall = null; } }
       }
     }
   },

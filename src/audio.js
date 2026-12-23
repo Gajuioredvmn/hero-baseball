@@ -56,6 +56,16 @@ const SFX = {
     if (tier >= 3) { this.tone({ type: 'sine', f: 95, f2: 32, dur: 1.1, g: 0.55, a: 0.003 }); this.nb({ type: 'lowpass', f: 1100, f2: 70, dur: 1.2, g: 0.42, a: 0.002 }); }
     this.cheer([0.35, 0.6, 1.0, 1.5][tier]);
   },
+  // two forces grinding against each other: a growl that climbs as it goes on, and leans to whoever is winning
+  hum(on) {
+    if (!this.ctx) return; const c = this.ctx, t = c.currentTime, h = this._hum; if (!on) { if (h) { this._hum = null; h.g.gain.cancelScheduledValues(t); h.g.gain.setValueAtTime(Math.max(0.0001, h.g.gain.value), t); h.g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2); for (const o of h.o) o.stop(t + 0.25); } return; }
+    if (h) return; const g = c.createGain(), f = c.createBiquadFilter(), o = []; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.13, t + 0.4); f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 5; f.connect(g); g.connect(this.master);
+    for (const [k, q] of [['sawtooth', 55], ['sawtooth', 82.9], ['square', 27.6]]) { const s = c.createOscillator(); s.type = k; s.frequency.value = q; s.connect(f); s.start(t); s._f = q; o.push(s); }
+    const n = c.createBufferSource(), nf = c.createBiquadFilter(), ng = c.createGain(); n.buffer = this.noise; n.loop = true; nf.type = 'bandpass'; nf.frequency.value = 1700; nf.Q.value = 0.8; ng.gain.value = 0.35; n.connect(nf); nf.connect(ng); ng.connect(g); n.start(t); o.push(n); this._hum = { g, f, o, nf };
+  },
+  humSet(k, u) { const h = this._hum; if (!h || !this.ctx) return; const t = this.ctx.currentTime, r = 1 + 0.75 * clamp(u, 0, 1.3) + 0.12 * k; for (const s of h.o) if (s._f) s.frequency.setTargetAtTime(s._f * r, t, 0.08); h.f.frequency.setTargetAtTime(420 + 900 * u + 260 * Math.abs(k), t, 0.08); h.nf.frequency.setTargetAtTime(1500 + 1400 * u, t, 0.1); h.g.gain.setTargetAtTime(0.13 + 0.1 * u, t, 0.1); },
+  shove(i = 0) { this.tone({ type: 'square', f: 240 + (i % 12) * 26, f2: 520 + (i % 12) * 40, dur: 0.05, g: 0.09, a: 0.001, lp: 2600 }); this.nb({ type: 'bandpass', f: 1300 + (i % 5) * 200, dur: 0.05, g: 0.4, q: 0.9, a: 0.001 }); },
+  surge() { this.tone({ type: 'sawtooth', f: 90, f2: 260, dur: 0.42, g: 0.3, a: 0.02, lp: 900 }); this.nb({ type: 'lowpass', f: 500, f2: 2600, dur: 0.4, g: 0.5, a: 0.03 }); },
   // bat touches the ball (the full crack comes when the hit is released)
   contactTick(q = 1) {
     this.nb({ type: 'bandpass', f: 1400, dur: 0.05, g: 0.35 + q * 0.2, q: 2, a: 0.001 });

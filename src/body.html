@@ -2,6 +2,12 @@
   <path id="batShape" d="M10 9C4 9 1 15 1 22s3 13 9 13c5 0 6-4 7-6.500L95 27.500c55 3.500 95 10.500 150 11.500 36 1 54-4 54-17S281 4 245 5C190 6 150 13 95 16.500L17 15.500C16 13 15 9 10 9Z"/>
   <clipPath id="batClip"><use href="#batShape"/></clipPath>
   <symbol id="ico-ball" viewBox="0 0 64 64"><circle cx="32" cy="32" r="29" fill="#fffdf4" stroke="#1d1020" stroke-width="4"/><path d="M13 12c9 8 13 14 13 20s-4 12-13 20M51 12c-9 8-13 14-13 20s4 12 13 20" fill="none" stroke="#e5301f" stroke-width="3.500"/><path d="M15 18l5-3M20 24l6-2M20 40l6 2M15 46l5 3M49 18l-5-3M44 24l-6-2M44 40l-6 2M49 46l-5 3" stroke="#e5301f" stroke-width="2.600" stroke-linecap="round"/></symbol>
+  <symbol id="cl-fire" viewBox="0 0 64 64"><path d="M33 3c3 12 18 17 18 35 0 13-9 22-20 22S11 51 11 38c0-8 4-13 8-19 1 6 4 9 7 10 5-7 8-14 7-26Z" fill="#ff5a1c" stroke="#1d1020" stroke-width="4" stroke-linejoin="round"/><path d="M33 30c1 7 8 9 8 17 0 6-4 10-10 10s-9-4-9-10c0-5 3-7 5-11 1 3 2 4 4 4 1-3 2-6 2-10Z" fill="#ffd21c" stroke="#1d1020" stroke-width="2.600" stroke-linejoin="round"/></symbol>
+  <symbol id="cl-spin" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round"><path d="M33 33c1-5 8-3 7 3-1 8-14 9-17 0-4-13 14-22 25-13 13 11 4 33-15 33C13 56 2 36 12 20" stroke="#1d1020" stroke-width="13"/><path d="M33 33c1-5 8-3 7 3-1 8-14 9-17 0-4-13 14-22 25-13 13 11 4 33-15 33C13 56 2 36 12 20" stroke="#25d8c0" stroke-width="6"/></g><path d="M4 23 16 5l8 18Z" fill="#25d8c0" stroke="#1d1020" stroke-width="3.500" stroke-linejoin="round"/></symbol>
+  <symbol id="cl-heavy" viewBox="0 0 64 64"><path d="M22 23a11 11 0 1 1 20 0" fill="none" stroke="#1d1020" stroke-width="11"/><path d="M22 23a11 11 0 1 1 20 0" fill="none" stroke="#c9a4ff" stroke-width="4"/><path d="M16 23h32l10 35H6Z" fill="#8b3ae3" stroke="#1d1020" stroke-width="4" stroke-linejoin="round"/><path d="M20 34c5-1 12-2 20-5M32 32v21M18 42h28" stroke="#fff" stroke-width="4.500" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="cl-give" viewBox="0 0 64 64"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M10 14c22-6 38 6 38 28M36 34l12 14 10-15" stroke="#1d1020" stroke-width="14"/><path d="M10 14c22-6 38 6 38 28M36 34l12 14 10-15" stroke="#4cc3ff" stroke-width="7"/></g><path d="M6 44c6-6 12 5 18-1s8-2 10 1M6 56c6-6 12 5 18-1s12 5 18-1" fill="none" stroke="#1d1020" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="cl-grip" viewBox="0 0 64 64"><circle cx="32" cy="35" r="12" fill="#fffdf4" stroke="#1d1020" stroke-width="3.500"/><path d="M26 28c4 4 4 10 0 14M38 28c-4 4-4 10 0 14" fill="none" stroke="#e5301f" stroke-width="2.600"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M24 7C6 12 4 44 22 56M40 7c18 5 20 37 2 49" stroke="#1d1020" stroke-width="15"/><path d="M24 7C6 12 4 44 22 56M40 7c18 5 20 37 2 49" stroke="#ffb62e" stroke-width="8"/></g></symbol>
+  <symbol id="cl-brace" viewBox="0 0 64 64"><path d="M6 6h52v10H6Z" fill="#1d1020"/><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M14 22v14l12 6M50 22v14l-12 6M32 40v6M32 44 18 58M32 44l14 14" stroke="#1d1020" stroke-width="13"/><path d="M14 22v14l12 6M50 22v14l-12 6M32 40v6M32 44 18 58M32 44l14 14" stroke="#5fd045" stroke-width="6"/></g><circle cx="32" cy="29" r="8" fill="#ffe0b8" stroke="#1d1020" stroke-width="3.500"/></symbol>
   <symbol id="ico-mic" viewBox="0 0 24 24"><rect x="8" y="2" width="8" height="13" rx="4" fill="#fff" stroke="none"/><path d="M5 11c0 9 14 9 14 0M12 18v4M8 22h8" fill="none" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/></symbol>
 </defs></svg>
 <div id="app">
@@ -72,6 +78,14 @@
   </div>
   <div id="cutin" hidden><div class="ciBand"><div class="ciWho"></div><div class="ciMove"></div><div class="ciDesc"></div></div></div>
   <div id="spT" hidden><div class="spW"></div><div class="spN"></div><div class="spD"></div></div>
+  <div id="clash" hidden>
+    <div class="clP clHe"></div><div class="clP clMe" hidden></div>
+    <div class="clPick" hidden><p class="clAsk"></p><div class="clT"><i></i></div><div class="clRow"></div></div>
+    <div class="clGo" hidden><b class="pt" data-t="連點！！">連點！！</b><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M22 60c-8-14-14-22-10-26 4-3 8 2 10 6V13c0-8 11-8 11 0v17c9-2 19 1 19 12 0 8-2 12-4 18" fill="#ffe0b8" stroke="#1d1020" stroke-width="4" stroke-linejoin="round"/><path d="M14 13 7 7M27 2V1M41 13l7-6" stroke="#fff" stroke-width="5" stroke-linecap="round"/></svg></div>
+    <button class="clSp" hidden><i>必殺</i><span></span></button>
+    <div class="clBig" hidden></div>
+    <div class="clEnd" hidden></div>
+  </div>
   <div id="stamp" hidden><span></span></div>
   <div id="cutBox" hidden><div class="cbName"></div><div class="cbText"></div><div class="cbNext">▼</div></div>
   <button id="cutSkip" hidden>跳過 ▶▶</button>
@@ -111,6 +125,7 @@
         </div>
       </div>
       <div class="cvFoot"><svg viewBox="0 0 92 40" preserveAspectRatio="none" aria-hidden="true"><path d="M4 4v32M8 4v32M14 4v32M16 4v32M22 4v32M28 4v32M31 4v32M38 4v32M41 4v32M43 4v32M50 4v32M54 4v32M60 4v32M62 4v32M69 4v32M74 4v32M76 4v32M83 4v32M88 4v32" stroke="#1d1020" stroke-width="2.200"/></svg><span>內附神明 24 位<br>請勿餵食、請勿膜拜</span></div>
+      <button id="btnGift" class="cvGift"><i>加贈</i><span>牆頂對決</span></button>
     </div>
   </section>
 
@@ -177,7 +192,9 @@
           <p>先選<b>球種</b>，再從螢幕下方<b>往上畫出球路</b>，手指放開的地方就是進壘點。盡量畫得誇張一點！</p><p>能彎多大看投手的「變化」，能拐幾個彎看「控球」。標<b>招牌</b>的是他的拿手球種，會多彎三成。彎越大越耗體力，球速由投手能力和球種決定。</p><p>球種上的<b>眼睛</b>是打者看慣的程度，三顆就是被<b>看穿</b>，快換別種球；快慢交錯最難打。壘上有人時別畫得太低太偏，捕手會<b>漏接</b>。</p></div>
         <div class="hcard"><h3>必殺技</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#ffd21c"/><rect x="76" y="8" width="68" height="96" fill="#fff2a8" stroke="#1d1020" stroke-width="3"/><path d="M92 32h36L92 78h36" fill="none" stroke="#e5301f" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/><path d="M20 30l30 14M16 60h32M22 90l30-12M200 30l-30 14M204 60h-32M198 90l-30-12" stroke="#1d1020" stroke-width="4" stroke-linecap="round"/></svg>
           <p>好球、安打、出局、受傷都會累積必殺槽。球棒裝滿後點<b>必殺</b>，照著符咒畫一筆就能發動。</p><p>打擊時要在投手出手前發動。投球時發動後，照常選球種、畫球路，丟出去的就是魔球。</p></div>
-        <div class="hcard"><h3>守備</h3><p>野手會自己追球。球快要漏掉時會出現圈圈，<b>兩圈重疊的那一刻點螢幕</b>，就能撲到球，或跳起來沒收全壘打。</p><p>接到球時時間會變慢，點畫面下方的<b>四個壘包</b>決定傳哪裡，會跳的紅色壘包是最好的選擇；不點就自動傳。</p></div>
+        <div class="hcard"><h3>守備</h3><p>野手會自己追球。球快要漏掉時會出現圈圈，<b>兩圈重疊的那一刻點螢幕</b>，就能撲到球，或跳上全壘打牆把球擋下來。</p><p>接到球時時間會變慢，點畫面下方的<b>四個壘包</b>決定傳哪裡，會跳的紅色壘包是最好的選擇；不點就自動傳。</p></div>
+        <div class="hcard"><h3>牆頂對決</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="220" height="110" fill="#e5301f"/><path d="M0 60 18 52 34 62 54 50 76 61 98 51 118 62 142 50 160 61 184 51 202 61 220 53V110H0Z" fill="#1f5be0" stroke="#fff" stroke-width="4" stroke-linejoin="round"/><g fill="#fffdf4" stroke="#1d1020" stroke-width="3"><circle cx="38" cy="27" r="22"/><circle cx="110" cy="27" r="22"/><circle cx="182" cy="27" r="22"/><circle cx="38" cy="83" r="22"/><circle cx="110" cy="83" r="22"/><circle cx="182" cy="83" r="22"/></g><use href="#cl-give" x="22" y="11" width="32" height="32"/><use href="#cl-grip" x="94" y="11" width="32" height="32"/><use href="#cl-brace" x="166" y="11" width="32" height="32"/><use href="#cl-fire" x="22" y="67" width="32" height="32"/><use href="#cl-spin" x="94" y="67" width="32" height="32"/><use href="#cl-heavy" x="166" y="67" width="32" height="32"/><path d="M32 49h12v7h8L38 67 24 56h8zM104 49h12v7h8l-14 11-14-11h8zM176 49h12v7h8l-14 11-14-11h8z" fill="#ffd21c" stroke="#1d1020" stroke-width="3" stroke-linejoin="round"/></svg>
+          <p>快飛出場的全壘打，外野手會跳上牆頂硬接，跟打者當場<b>比拼</b>。你守備時由你擋，你打的全壘打也會有人來擋。</p><p>先<b>出招</b>：看對方身上的氣勢，選能剋它的那張牌，選對就佔上風，選得越快越有利。小心愛騙人的傢伙會中途<b>變招</b>。</p><p>再比<b>力氣</b>：<b>連點螢幕</b>把球推過去，按住不放也會慢慢推。必殺槽滿了可以當場放<b>必殺</b>，一口氣推一大截。</p><p>守備的人推贏，全壘打沒收；打者推贏，野手會連人帶球一起飛出場。</p><button class="slab red" id="btnGift2">練一場！</button></div>
         <div class="hcard"><h3>跑壘</h3><p>跑者會自己判斷來不來得及，沒把握就留在壘上。想賭一把，點畫面下方有他的臉的<b>衝！</b>；看情況不對就點<b>退回</b>。右上角的小球場看得到球、跑者和野手在哪裡。</p><p>高飛球被接住後，飛得夠深，三壘跑者會自己跑回來得分；差一點點的，由你決定要不要<b>衝！</b></p></div>
         <div class="hcard"><h3>盜壘與牽制</h3><p>打擊前點右下角小球場的下一個壘包，跑者就會<b>盜壘</b>，下面會寫有幾成把握。投手牽制時，<b>馬上點螢幕</b>就能撲回壘包。</p><p>換你投球時，跑者要是<b>抖個不停又離壘很遠</b>，就是想跑，點他就能<b>牽制</b>。同一個打者面前第三次牽制還沒抓到，算投手犯規，跑者全部進一個壘。</p></div>
         <div class="hcard"><h3>戰術板</h3><p>投球前點<b>戰術</b>：代打、代跑、換投手、對調守位、全隊往前或往後站、故意保送。對方飛毛腿站上三壘時往前站，比較守得住本壘，但也容易被打穿；往後站是防長打。<b>急救箱</b>能幫一個人補 40 點體力。換下來的人這場不能再上場。</p><p>開打前按<b>排先發名單</b>，可以自己決定打序、守位和先發投手。站到不習慣的位置比較容易漏接。</p></div>

@@ -1,5 +1,5 @@
 import sys, os
-ORDER = ['math.js','gl.js','stadium.js','post.js','pixel.js','models.js','facedata.js','face.js','mesh.js','toon.js','crowd.js','stands.js','props.js','props2.js','stage.js','anim.js','heroes.js','moves.js','mood.js','fx.js','speed.js','sounds.js','audio.js','physics.js','field.js','abilities.js','specials.js','specialfx.js','ai.js','input.js','tactics.js','game.js','show.js','emotes.js','gags.js','gags2.js','fieldcam.js','ui.js','board.js','records.js','main.js']
+ORDER = ['math.js','gl.js','stadium.js','post.js','pixel.js','models.js','facedata.js','face.js','mesh.js','toon.js','crowd.js','stands.js','props.js','props2.js','stage.js','anim.js','heroes.js','moves.js','mood.js','fx.js','speed.js','sounds.js','audio.js','physics.js','field.js','abilities.js','specials.js','specialfx.js','ai.js','input.js','tactics.js','game.js','show.js','clash.js','emotes.js','gags.js','gags2.js','fieldcam.js','ui.js','board.js','records.js','main.js']
 def build(entry=None, out='dist/index.html', extra=None):
     src = ''
     for f in ORDER:

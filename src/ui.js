@@ -14,7 +14,7 @@ const COVERS = { // [headline, what the star says]
   hermes: ['二壘壘包被偷走了', '只是順手\n全部順手'], athena: ['她的暗號比考試難', '照我的戰術\n已經贏了'], achilles: ['護踝大特價到今天', '打哪都行\n別打腳踝！'], odin: ['烏鴉偷看暗號被抓', '我只用\n一隻眼看球'],
   apollo: ['太陽太大請戴墨鏡', '我不是耀眼\n是真的在發光'], medusa: ['主審看傻變成石頭', '看球就好\n別看我'], thor: ['鎚子過不了安檢', '球太小\n鎚子太大'], chronos: ['這一局打了三百年', '等我一下\n一百年就好'],
 };
-const BLURBS = ['湖中女神拒絕退還銀球', '巨大鴿子宣布參選主審', '投手的媽媽要求加薪', '天氣預報：下午有魚', '豬八戒把板凳坐垮了', '一寸法師掉進手套找不到', '沙悟淨：大家好像忘了我', '別冊附錄 紙雷神之鎚', '本期隨書贈送 香蕉皮一片', '野狗第九度叼走比賽用球', '牛群又衝進球場', '地鼠偷走二壘壘包', '主審又被球打到頭', '讀者投票 最想被誰的球砸到', '特別企劃 24 位神明的午餐'];
+const BLURBS = ['湖中女神拒絕退還銀球', '巨大鴿子宣布參選主審', '投手的媽媽要求加薪', '天氣預報：下午有魚', '豬八戒把板凳坐垮了', '一寸法師掉進手套找不到', '沙悟淨：大家好像忘了我', '別冊附錄 紙雷神之鎚', '本期隨書贈送 香蕉皮一片', '野狗第九度叼走比賽用球', '牛群又衝進球場', '地鼠偷走二壘壘包', '主審又被球打到頭', '讀者投票 最想被誰的球砸到', '外野手跟全壘打一起失蹤', '全壘打牆頂請勿逗留', '特別企劃 24 位神明的午餐'];
 const UI = {
   opts: { team: 'E', innings: 3, diff: 'normal', first: 1 },
   portraits: {}, hintT: 0, strokeCtx: null, baseBtns: [], mode: null,
@@ -22,7 +22,8 @@ const UI = {
     // menus
     $('#btnPlay').onclick = () => { SFX.init(); SFX.click(); this.show('scrSetup'); this.fillTeamFaces(); };
     $('#btnRoster').onclick = () => { SFX.init(); SFX.click(); this.show('scrRoster'); this.renderRoster(this.rosTeam || 'E'); };
-    $('#btnHow').onclick = () => { SFX.init(); SFX.click(); this.show('scrHow'); this.howFrom = 'scrTitle'; };
+    $('#btnHow').onclick = () => { SFX.init(); SFX.click(); this.show('scrHow'); this.howFrom = 'scrTitle'; $('#btnGift2').hidden = false; };
+    $('#btnGift').onclick = $('#btnGift2').onclick = () => { SFX.init(); SFX.click(); CLASH.dojo.go(); };
     $('#setupBack').onclick = () => this.show('scrTitle');
     $('#rosterBack').onclick = () => this.show('scrTitle');
     $('#howBack').onclick = () => this.show(this.howFrom || 'scrTitle');
@@ -41,7 +42,7 @@ const UI = {
     $('#btnSound').onclick = () => { SFX.setMuted(!SFX.muted); $('#btnSound').textContent = '音效：' + (SFX.muted ? '關' : '開'); };
     $('#btnMusic').onclick = () => { MUSIC.setEnabled(!MUSIC.enabled); $('#btnMusic').textContent = '音樂：' + (MUSIC.enabled ? '開' : '關'); };
     try { if (localStorage.getItem('hb_music') === '0') { MUSIC.enabled = false; $('#btnMusic').textContent = '音樂：關'; } } catch (e) { }
-    $('#btnHow2').onclick = () => { this.howFrom = 'scrPause'; this.show('scrHow'); };
+    $('#btnHow2').onclick = () => { this.howFrom = 'scrPause'; this.show('scrHow'); $('#btnGift2').hidden = true; }; // not in the middle of a game
     $('#btnQuit').onclick = () => { MAIN.toTitle(); };
     $('#btnAgain').onclick = () => { SFX.click(); MAIN.startGame(this.opts); };
     $('#btnHome').onclick = () => { MAIN.toTitle(); };
@@ -137,7 +138,8 @@ const UI = {
       <div class="cdStat">${bars.map(([n, v]) => `<div>${n}<i style="--v:${clamp(v, 0.6, 10) * 10}%"></i></div>`).join('')}</div>
       ${REC.career(h) ? `<p class="cdRec"><b>生涯</b>${REC.career(h)}</p>` : ''}
       <div class="cdAb">${this.symbolSvg(h.active.sym)}<div><b><small>${isP ? '魔球' : '必殺'}</small>${h.active.name}</b><p>${h.active.desc}</p></div></div>
-      <div class="cdAb pas"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v20M5 9l18 10M23 9 5 19" stroke="#1f5be0" stroke-width="3" stroke-linecap="round"/></svg><div><b><small>天賦</small>${h.passive.name}</b><p>${h.passive.desc}</p></div></div>`;
+      <div class="cdAb pas"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v20M5 9l18 10M23 9 5 19" stroke="#1f5be0" stroke-width="3" stroke-linecap="round"/></svg><div><b><small>天賦</small>${h.passive.name}</b><p>${h.passive.desc}</p></div></div>
+      ${CLASH.habit(h)}`;
     const sp = makeHeroSprite(h); sp.yaw = 0; sp.scale = 1; this.card = { h, sp, t: 0, i: 0, at: 0, acc: 1 }; this.cardAct(0); V.hidden = false; const k = $('.cvCard'); k.scrollTop = 0; k.style.animation = 'none'; void k.offsetWidth; k.style.animation = ''; if (this.song) this.cardSong(true);
   },
   closeCard() { if (!this.card) return; this.card = null; $('#cardView').hidden = true; if (this.song) this.cardSong(true); },

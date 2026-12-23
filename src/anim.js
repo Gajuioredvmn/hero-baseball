@@ -66,16 +66,17 @@ const POSE = {
     const b = Math.sin(t * 3) * 0.005;
     return { root: [0, 0.2 + b, 0], pitch: 0.1, fR: [0.28, 0.05, 0.02], fL: [-0.28, 0.05, 0.02], kR: [0.8, 0.35, 0.25], kL: [-0.8, 0.35, 0.25], hR: [0.22, 0.36, 0.14], hL: [-0.1, 0.48, 0.3], glove };
   },
-  catchAt(target, glove = 'L') { // target in local coords
-    const p = POSE.ready(0, glove);
-    const reach = vsub(target, [0, 0.5, 0]);
-    const h = [clamp(target[0], -0.35, 0.35), clamp(target[1], 0.15, 0.95), clamp(target[2], 0.05, 0.4)];
-    if (glove === 'L') p.hL = h; else p.hR = h;
+  catchAt(target, glove = 'L') { // target in local coords. With a head that size the glove waits below the chin or goes up beside it: never into his face
+    const p = POSE.ready(0, glove), m = glove === 'L' ? -1 : 1, hi = target[1] > 0.7, reach = vsub(target, [0, 0.5, 0]);
+    p['h' + glove] = hi ? [m * 0.41, clamp(target[1], 0.92, 1.08), 0.2] : [clamp(target[0], -0.35, 0.35), clamp(target[1], 0.15, 0.55), clamp(target[2], 0.34, 0.46)];
+    if (hi) p['e' + glove] = [m * 0.75, 0.6, -0.05];
     p.root = [clamp(reach[0] * 0.3, -0.15, 0.15), clamp(0.34 + (target[1] - 0.5) * 0.25, 0.25, 0.45), 0];
-    p.pitch = target[1] < 0.3 ? 0.55 : 0.2;
+    p.pitch = target[1] < 0.3 ? 0.55 : hi ? 0.02 : 0.2;
     return p;
   },
-  jumpCatch(glove = 'L') { return { root: [0, 0.45, 0], pitch: -0.1, fR: [0.1, 0.0, -0.05], fL: [-0.08, 0.12, 0.1], hR: [0.18, 0.5, 0.05], hL: [-0.12, 1.05, 0.12], glove, kL: [-0.2, 0.3, 0.6] }; },
+  jumpCatch(glove = 'L') { // the arm goes up beside that big head, never across the face
+    const P = { root: [0, 0.45, 0], pitch: -0.1, fR: [0.1, 0.0, -0.05], fL: [-0.08, 0.12, 0.1], hR: [0.3, 0.55, 0.1], hL: [-0.42, 1.1, 0.16], eR: [0.7, 0.5, -0.2], eL: [-0.75, 0.62, -0.1], glove: 'L', kL: [-0.2, 0.3, 0.6] }; return glove === 'R' ? mirrorPose(P) : P;
+  },
   dive(glove = 'L', side = -1) { return { root: [side * 0.15, 0.18, 0], roll: -side * 1.2, pitch: 0.6, hL: [-0.45 * -side, 0.25, 0.4], hR: [0.1, 0.3, 0.2], fR: [0.25, 0.25, -0.2], fL: [0.1, 0.12, -0.25], glove }; },
   throwPose(t, glove = 'L', armSlot = 1) { // right-handed thrower facing +f (target)
     const keys = [

@@ -66,7 +66,7 @@ Object.assign(GAME_API, {
     if (S.upd) S.upd(S.t, dt);
     if (S.t >= S.dur) this.endScene();
   },
-  skipScene() { const S = this.scene; if (!S || S.t < 0.4) return; while (S.i < S.marks.length) { const m = S.marks[S.i++]; if (m[2]) m[1](); } this.endScene(); },
+  skipScene() { const S = this.scene; if (!S || S.t < 0.4) return; if (S.skip) { S.skip(); return; } while (S.i < S.marks.length) { const m = S.marks[S.i++]; if (m[2]) m[1](); } this.endScene(); },
   endScene() { const S = this.scene; this.scene = null; UI.sceneEnd(); for (const b of SHOW.bubbles) b.t = 99; S.end(); },
   mates(T, not, n) { // who can come running out: runners first, then the order, then the bench
     const l = [], add = p => { if (p && !p.ko && p !== not && !l.includes(p)) l.push(p); };

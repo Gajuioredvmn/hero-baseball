@@ -127,9 +127,14 @@ const GAME_API = {
     const T = this.bat;
     for (let k = 0; k < 9; k++) {
       const p = T.order[T.idx % 9]; T.idx = (T.idx + 1) % 9;
-      if (p && !p.ko && !p.gone) return p;
+      if (p && !p.ko && !p.gone && !FLD.runners.some(r => r.pl === p)) return p; // (somebody running for a man who was knocked out cannot bat as well)
     }
     return null;
+  },
+  // knocked out between two pitches: another man finishes his turn, and the count stays as it is
+  relieveBatter() {
+    const B = this.batter, T = this.bat, on = FLD.runners.map(r => r.pl), ok = p => p && !p.ko && !p.gone && !on.includes(p); let p = [B.subBy].concat(T.bench.filter(s => !s.inGame)).find(ok);
+    if (p && !T.order.includes(p)) this.subIn(T, B, p, 'bat'); p = p || this.freeMan(); if (!p) return; B.sprite.visible = false; this.batter = p; this.standIn(p); UI.say(`${B.hero.name}打不下去了，${p.hero.name}上來接著打。`, 1);
   },
   uBatterUp(dt) {
     if (this.phaseT <= dt + 1e-6) {
@@ -509,7 +514,7 @@ const GAME_API = {
     if (B.hero.passive.id === 'stormWind') FLD.envMul.dragMul *= 0.82;
     if (P.hero.passive.id === 'headwind' && !P.ko) FLD.envMul.dragMul *= 1.25;
     FLD.quicksand = 0; this.strategyDelay = 0; this.gazeHold = null; FLD.settle = false; FLD.foul = false; FLD.phantomBall = null;
-    for (const f of fielderList()) { f.burnHit = false; f.bowled = false; f.decided = false; f.runTo = null; f.onBase = null; f.hasBall = false; f.zapped = false; f.invDelay = false; f.catchCD = 0; f.killHit = false; f.cowHit = false; f.faceT = 0; f.slipT = 0; }
+    for (const f of fielderList()) { f.burnHit = false; f.bowled = false; f.decided = false; f.runTo = null; f.onBase = null; f.hasBall = false; f.zapped = false; f.invDelay = false; f.catchCD = 0; f.killHit = false; f.cowHit = false; f.faceT = 0; f.noseT = 0; f.slipT = 0; }
     // batter becomes runner
     const br = { pl: B, base: 0, s: 0, dir: 1, tgt: 1, forced: true, isBatter: true, state: 'run', startBase: 0, delay: bunt ? 0.14 : 0.3 }; // a beat to show the follow-through
     FLD.runners.push(br);
@@ -648,7 +653,7 @@ const GAME_API = {
     return true;
   },
   walk(B) {
-    // forced advances
+    B.sprite.visible = true; // forced advances
     const at = k => FLD.runners.find(r => r.base === k && r.state !== 'out' && r.state !== 'scored');
     const r1 = at(1), r2 = at(2), r3 = at(3);
     if (r1) { if (r2) { if (r3) this.forceScore(r3); r2.base = 3; } r1.base = 2; }
@@ -677,7 +682,7 @@ const GAME_API = {
       if (B.ko) { // pinch runner
         const sub = this.bat.bench.find(p => !p.ko && !p.inGame && !p.gone);
         if (sub) { sub.pos = vcopy(B.pos); this.subIn(this.bat, B, sub); this.walk(sub); }
-        else this.toResult(1.4, true);
+        else { const p = this.freeMan(); if (p) { p.pos = vcopy(B.pos); p.lift = 0; p.sprite.visible = true; UI.toast(`代跑：${p.hero.name}`); this.walk(p); } else this.toResult(1.4, true); }
         return;
       }
       this.walk(B);
@@ -704,7 +709,7 @@ const GAME_API = {
     if (this.resultKind === 'pitch') {
       // reset positions & next pitch
       for (const r of FLD.runners) { if (r.stealing) r.stealing = false; }
-      const B = this.batter; B.setAnim('bat'); if (this.ump && Math.abs(this.ump.pos[0]) > 0.6) this.umpPlace();
+      if (this.batter.ko || this.batter.gone) this.relieveBatter(); const B = this.batter; B.setAnim('bat'); if (this.ump && Math.abs(this.ump.pos[0]) > 0.6) this.umpPlace();
       const C = this.fld.pos.C; if (C) C.setAnim(C.hero.stance && C.hero.stance.style === 'sumo' ? 'sumo' : 'squat');
       FLD.ball.state = 'none';
       this.setPhase('pre'); this.aiPitchT = 0.6 + rand() * 0.8 + TAC.pause();
@@ -831,8 +836,8 @@ const GAME_API = {
     const sb = r.isBatter ? 0 : (r.startBase || 0);
     for (const o of FLD.runners) if (o !== r && (o.startBase || 0) > sb) o.forced = false;
     if (this.outs >= 3) {
-      // cancel runs on force outs / batter out before first
-      if (how === 'force' || (r.isBatter && how !== 'fly' && how !== 'k')) {
+      // cancel runs on force outs / batter out before first (a ball caught in the air is that too, however long it hung up there)
+      if (how === 'force' || (r.isBatter && how !== 'k')) {
         for (const rr of this.playRuns) { this.bat.runs--; this.bat.line[this.inning - 1]--; tally(rr.pl, 'sR', -1); if (this.batter && !this.stealPlay) tally(this.batter, 'sRBI', -1); tally(this.fld.pitcher, 'sPR', -1); }
         this.playRuns = [];
       }
@@ -887,7 +892,7 @@ const GAME_API = {
 
   // ---------------- substitutions ----------------
   subIn(T, out, sub, how) {
-    sub.inGame = true; out.gone = true; if (sub === T.rp) T.rpUsed = true;
+    sub.inGame = true; out.gone = true; out.subBy = sub; if (sub === T.rp) T.rpUsed = true;
     const i = T.order.indexOf(out);
     if (i >= 0) T.order[i] = sub;
     if (T.pitcher === out) { // whoever hits or runs for the pitcher stays in the line-up, the next pitcher takes the mound
@@ -915,10 +920,19 @@ const GAME_API = {
       const healthy = Object.values(T.players).filter(p => !p.ko && (T.order.includes(p) || T.pos.P === p)).length;
       if (healthy < 6 && !this.over) { this.endGameKO(T.side); return; }
     }
+    this.standIns();
     // tired pitcher: the computer changes him at once, you decide for yourself until he can hardly stand
     const F = this.fld, mine = this.isUserDefense();
     if (F.pitcher && F.pitcher.stamina < (mine ? 0.04 : 0.2) && F.rp && !F.rpUsed) this.replacePitcher(F, true);
     else if (mine && F.pitcher && F.pitcher.stamina < 0.25 && !F.pitcher.toldTired) { F.pitcher.toldTired = 1; UI.say(`${F.pitcher.hero.name}快沒力了！按「戰術」可以換投手。`, 2); }
+  },
+  // nobody lies knocked out on a base: whoever takes his place in the order runs for him, or else the last one to have batted who is free
+  freeMan(first) { const T = this.bat, on = FLD.runners.map(q => q.pl); return [first].concat(T.order.map((_, k) => T.order[(T.idx + 8 - k + 9) % 9])).find(p => p && !p.ko && !p.gone && !on.includes(p) && p !== this.batter); },
+  standIns() {
+    FLD.runners = FLD.runners.filter(r => {
+      if (!r.pl.ko || r.state === 'out' || r.state === 'scored') return true; const p = this.freeMan(r.pl.subBy);
+      r.pl.sprite.visible = false; if (!p) return false; r.pl = p; r.jog = 0; p.pos = vcopy(basePos(r.base)); p.lift = 0; p.liftV = 0; p.setAnim('stand'); p.sprite.visible = true; UI.toast(`代跑：${p.hero.name}`); return true;
+    });
   },
   replacePitcher(T, tired, pick) {
     T = T || this.fld; TAC.refund(T, 'pitch');
@@ -937,8 +951,8 @@ const GAME_API = {
     }
     np.fpos = 'P'; T.pitcher = np; T.pos.P = np; np.stamina = 1;
     { const i = old ? T.order.indexOf(old) : -1; if (i >= 0 && !T.order.includes(np)) { T.order[i] = np; np.inGame = true; } } // a two-way pitcher's spot goes to the reliever
-    if (old) { old.sprite.visible = false; old.gone = true; } TAC.fit(T);
-    np.pos = vcopy(DEF_POS.P); np.yaw = 0; np.sprite.visible = true;
+    if (old) { old.sprite.visible = false; old.gone = true; old.subBy = np; } TAC.fit(T);
+    if (T === this.fld) { np.pos = vcopy(DEF_POS.P); np.yaw = 0; np.sprite.visible = true; }
     UI.toast(`${tired || pick ? '換投' : '投手退場'}：${np.hero.name} 登板`);
     UI.say(`${T.meta.name}換投，${np.hero.name}登上投手丘。`, 1);
     if (this.phase === 'pre') this.aiPitchT = 1.2;

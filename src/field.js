@@ -104,6 +104,7 @@ function startBallInPlay(contact) {
   FLD.playT = 0; FLD.looseT = 0; FLD.looseLogged = false; FLD.endT = 0; FLD.outsThisPlay = 0; FLD.runsThisPlay = 0; FLD.catchFly = false; FLD.throwSel = null;
   FLD.pred = predictBall(FLD.ball, 10, 1 / 30, FLD.envMul); FLD.predT = 0;
   { const e = FLD.pred[FLD.pred.length - 1]; FLD.ask = FLD.rob = null; FLD.hrAt = contact && contact.hrBound && e.out && !G.autoAll ? e : null; } // where it is going to leave the park
+  FLD.hrMan = null; if (FLD.hrAt) TAC.hrPlan();
   // runners
   for (const r of FLD.runners) { r.startBase = r.base; r.mustReturn = false; r.cmd = null; r.wait = null; r.leftBase = false; r.tagUp = r.tagged = false; }
   const airCatchable = predictCatchable(FLD.pred);
@@ -122,6 +123,9 @@ function startBallInPlay(contact) {
     if (r.state === 'out' || r.state === 'scored') continue;
     if (r.isBatter) { r.dir = 1; r.tgt = 1; r.state = 'run'; continue; }
     if (r.stealing) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
+    if (FLD.hrMan && !twoOut && !r.stealing) { // out of the park, if nobody pulls it back: the ones who can go up after it wait on their bags, the man on first has a look from halfway
+      if (r.base > 1) { r.tagUp = true; r.wait = null; r.tgt = r.base; r.dir = r.s > 0.01 ? -1 : 0; r.state = r.dir ? 'run' : 'base'; } else { r.wait = SEG * 0.4; r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; } continue;
+    }
     if (airCatchable && !twoOut && !r.stealing && FLD.sure > 0.45 && (r.base === 3 && catchT > 1.6 || r.base === 2 && catchT > 2.8)) { r.tagUp = true; r.wait = null; r.tgt = r.base; r.dir = r.s > 0.01 ? -1 : 0; r.state = r.dir ? 'run' : 'base'; } // back to the bag: he goes when it is caught
     else if (airCatchable && !twoOut) { r.wait = clamp((catchT - 1.3) * r.pl.runSpeed * 0.45, 1.0 * MTR, SEG * 0.4); r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
     else if (r.forced || twoOut) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
@@ -267,8 +271,8 @@ function fieldUpdate(dt) {
     else if (b.thr.t >= b.thr.T) throwArrive();
   } else if (b.state === 'held' && b.holder) {
     const H = b.holder;
-    if (H.faceT > 0) { H.faceT -= dt; const k = H.sprite.scale || 1; b.pos = vadd(H.pos, [Math.sin(H.yaw) * 0.3 * k, 1.02 * k + H.lift, Math.cos(H.yaw) * 0.3 * k]); }
-    else b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : H.anim.k !== 'catch' && H.sprite.J ? handAt(H, H.gloveHand) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
+    if (H.noseT > 0) { H.noseT -= dt; const k = H.sprite.scale || 1; b.pos = vadd(H.pos, [Math.sin(H.yaw) * 0.3 * k, 1.02 * k + H.lift, Math.cos(H.yaw) * 0.3 * k]); }
+    else b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : H.dove === 'rob' && H.lift > 0 && H.sprite.J ? CLASH.tip(H) : H.sprite.J ? handAt(H, H.gloveHand) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
   }
   // fair/foul decision
   if (b.standsOut && !b.gr) { b.standsOut = false; if (b.fairDecided && b.fair) { b.gr = true; b.dead = false; } else { b.fairDecided = false; decideFoul(b); } }
@@ -338,6 +342,7 @@ function fielderUpdate(f, dt) {
   if (f.ko) return;
   // jump physics
   if (f.lift > 0 || f.liftV) { f.liftV -= 18 * dt; f.lift += f.liftV * dt; if (f.lift <= 0) { f.lift = 0; f.liftV = 0; } }
+  if (f.hasBall && f.dove === 'rob' && f.lift > 0) { if (f.thinkT > 0) f.thinkT -= dt; f.vel = [0, 0, 0]; if (f.anim.k !== 'act') f.setAnim('act', { f: t => CPOSE.got(t, f.gloveHand) }); return; } // down from the wall, holding it up for all to see
   if (f.catchCD > 0) f.catchCD -= dt;
   if (f.blindT > 0) f.blindT -= dt; if (f.hopT > 0) f.hopT -= dt;
   if (f.stun > 0) { f.stun -= dt; if (mishap(f, dt)) return; if (f.slipT > 0) { f.slipT -= dt; f.setAnim('slip'); } else f.setAnim('hurt'); return; }
@@ -347,6 +352,10 @@ function fielderUpdate(f, dt) {
   if (FLD.rob && FLD.rob.f === f && FLD.rob.up && !f.hasBall && (FLD.rob.t < FLD.rob.end || f.lift > 0)) { f.vel = [0, 0, 0]; f.setAnim('jump'); return; } // up the wall
   const T = f.task;
   const spd = f.runSpeed * (FLD.quicksand > 0 ? 0.4 : 1);
+  if (FLD.hrMan && FLD.hrMan.f === f && FLD.hrAt && !f.hasBall) { // flat out for the wall: he means to climb it
+    const H = FLD.hrMan; if (FLD.playT < reactTime(f)) { faceToward(f, b.pos); f.setAnim('ready'); f.vel = [0, 0, 0]; return; }
+    if (moveToward(f, H.p, Math.min(H.v, Math.max(0, speedToward(f, H.p)) + H.a * dt), dt, 0.12)) { faceToward(f, b.pos); f.setAnim('ready'); f.vel = [0, 0, 0]; } else f.setAnim('run'); return;
+  }
   if (f.dive) { // diving: lunge, try to glove it at full stretch, then get back up
     const D = f.dive; D.t += dt;
     if (D.t < 0.3) { const sp = 2 * D.dist / 0.3 * (1 - D.t / 0.3); f.pos[0] += D.ux * sp * dt; f.pos[2] += D.uz * sp * dt; f.vel = [D.ux * sp, 0, D.uz * sp]; }
@@ -466,13 +475,13 @@ function secureCatch(f, b, how) {
   } else SFX.mitt(0.6);
   if (how) { // highlight-reel play
     EMO.show(f, 'spark', 1.5, 0.1);
-    FX.text3d(vadd(f.pos, [0, 2.6 + f.lift, 0]), how === 'rob' ? '沒收全壘打!!' : '美技!', '#ffe07a', true);
+    if (!CLASH.quiet) FX.text3d(vadd(f.pos, [0, 2.6 + f.lift, 0]), how === 'rob' ? '沒收全壘打!!' : '美技!', '#ffe07a', true);
     SFX.cheer(how === 'rob' ? 2.2 : 1.4); ST.cheerTarget = 1;
     if (G && !G.autoAll) { G.slowT = Math.max(G.slowT || 0, how === 'rob' ? 1.3 : 0.9); FX.hitstop = Math.max(FX.hitstop, 0.08); FX.shake = Math.max(FX.shake, 0.3); }
-    UI.say(how === 'rob' ? `美技！${f.hero.name}在全壘打牆前高高躍起，沒收了這支全壘打！` : `美技！${f.hero.name}飛身撲接，把球攔了下來！`, 2);
+    UI.say(CLASH.quiet ? `${f.hero.name}在牆頂比贏了力氣，硬是把全壘打搶了回來！` : how === 'rob' ? `美技！${f.hero.name}在全壘打牆前高高躍起，沒收了這支全壘打！` : `美技！${f.hero.name}飛身撲接，把球攔了下來！`, 2);
   }
   if (FLD.gag && FLD.gag.k === 'face' && !FLD.gag.st && !how && f.fpos !== 'C') { // stopped it with his nose
-    FLD.gag.st = 1; damage(f, 13, 'ball', b.pos); if (!f.ko) { f.stun = 1.1; f.faceT = 1.1; } GAG.close(f, 1.25, { d: 3.4 }); setTimeout(() => comic(vadd(f.pos, [0, 1.3, 0]), '噗！！'), 60); SFX.bonk(); SHOW.say(f, '接、接到了……', 1.5); GAG.tell('臉部接球', `${f.hero.name}用臉把球接了下來！好痛，但是有接到！`);
+    FLD.gag.st = 1; damage(f, 13, 'ball', b.pos); if (!f.ko) { f.stun = 1.1; f.noseT = 1.1; } GAG.close(f, 1.25, { d: 3.4 }); setTimeout(() => comic(vadd(f.pos, [0, 1.3, 0]), '噗！！'), 60); SFX.bonk(); SHOW.say(f, '接、接到了……', 1.5); GAG.tell('臉部接球', `${f.hero.name}用臉把球接了下來！好痛，但是有接到！`);
   }
   if (how !== 'dive') f.setAnim(how === 'rob' ? 'jump' : 'catch', { tgt: vcopy(b.pos) }); if (how === 'rob') f.thinkT = 0.75; // he has to come down first
   if (b.mask === 'snowball') { f.thinkT = (f.thinkT || 0) + 0.3; setFace(f, 'w w u J', 1); SHOW.say(f, '怎麼這麼大顆？！', 1.1); }

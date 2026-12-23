@@ -10,7 +10,7 @@ const MAIN = {
     if (F && F.load) { Promise.all(['HB Pop', 'HB Round'].map(n => F.load(`40px "${n}"`, '英'))).then(go, go); setTimeout(go, 3000); } else go();
   },
   boot1(canvas) {
-    glPrograms(); postPrograms(); toonPrograms(); stagePrograms(); glParticlesInit(); glRibbonInit();
+    glPrograms(); postPrograms(); toonPrograms(); stagePrograms(); try { clashPrograms(); } catch (e) { PROG.clash = null; console.warn('clash', e); } glParticlesInit(); glRibbonInit();
     buildStadium();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -30,7 +30,7 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS, CLASH, mk: makeHeroSprite };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -68,9 +68,9 @@ const MAIN = {
   },
   startGame(opts) {
     this.paused = false;
-    UI.hideScreens();
+    UI.hideScreens(); document.getElementById('hud').classList.remove('dojo');
     for (const p of this.demo) p.sprite.visible = false;
-    GAG.reset(); drawScoreboard(null);
+    CLASH.drop(); GAG.reset(); drawScoreboard(null);
     newGame({ userTeam: opts.team, innings: opts.innings, diff: opts.diff, userBatsFirst: !!opts.first, cpuOnly: opts.cpuOnly });
     UI.startHud();
     if (!opts.cpuOnly) for (const k of [opts.team, 'def', 'hr', 'gag', 'clutch']) MUSIC.load(k);
@@ -78,13 +78,13 @@ const MAIN = {
   },
   pause(on) {
     if (!G || G.over) return;
-    this.paused = on;
+    this.paused = on; if (CLASH.c && /pick|show|push/.test(CLASH.c.st)) SFX.hum(!on);
     MUSIC.pause(on);
     UI.show(on ? 'scrPause' : null);
     if (!on) UI.hideScreens();
   },
   toTitle() {
-    G = null; this.paused = false; MUSIC.stop(); W8set(null); GAG.reset(); UI.sceneEnd(); MUSIC.play('title');
+    CLASH.drop(); G = null; this.paused = false; MUSIC.stop(); W8set(null); GAG.reset(); UI.sceneEnd(); MUSIC.play('title');
     document.getElementById('hud').hidden = true;
     UI.clearBaseBtns(); UI.closePad();
     for (const t of FX.texts) t.el.remove(); FX.texts = [];
@@ -93,7 +93,8 @@ const MAIN = {
   },
   onBallEvent(b, ev) {
     if (b !== FLD.ball) return;
-    if (ev === 'hr') { if (tryRobHR(b)) return; FX.homeRun(b); }
+    if (CLASH.c) { b.hr = false; return; } // it is being held on top of the wall
+    if (ev === 'hr') { if (CLASH.start(b) || (G.autoAll || !PROG.clash) && tryRobHR(b)) return; FX.homeRun(b); }
     if (ev === 'wall') { SFX.thud(); FX.burst(b.pos, [0.9, 0.85, 0.7], 10, 3); }
     if (ev === 'land' && b.pos[2] < -5) FX.burst(b.pos, [0.75, 0.6, 0.45], 6, 2, 0.06);
   },
@@ -230,7 +231,7 @@ const MAIN = {
     if (G) {
       // batting view = the catcher's eyes: leave the catcher and umpire out so nobody stands beside the batter
       const vm = this.viewMode(), batCam = vm === 'bat' || vm === 'intro' || (vm === 'chase' && (G.chase.up || R.camPos[2] > -2)), C = G.fld && G.fld.pos.C;
-      const S = STAGE.back && G.cut && G.cut.shots[G.cut.i], on = p => (!S || p === S.who || p.anim.k === 'act') && !(vm.startsWith('gag') && p !== G.gagCam.who && vdistXZ(p.pos, R.camPos) < 2.2); // in front of a painted backdrop only the cast is there; and nobody's back in front of a close-up
+      const S = STAGE.back && G.cut && G.cut.shots[G.cut.i], on = p => (!S || p === S.who || p.anim.k === 'act') && !(CLASH.c && G.scene && p !== CLASH.c.f) && !(vm.startsWith('gag') && p !== G.gagCam.who && vdistXZ(p.pos, R.camPos) < 2.2); // in front of a painted backdrop only the cast is there; and nobody's back in front of a close-up
       for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !(batCam && p === C) && on(p)) out.push(p); }
       if (G.ump && !batCam && on(G.ump)) out.push(G.ump);
     }
@@ -239,6 +240,7 @@ const MAIN = {
   },
   render() {
     const gl = R.gl;
+    if (G && G.scene && G.scene.paint && G.scene.shot === 1) { this.visMode = 'clash'; CLASH.paint(); return; } // the duel on top of the wall has a stage of its own
     postBegin(); FACE.left = 2;
     drawStadium(); STAGE.drawBack();
     const players = this.allSprites();

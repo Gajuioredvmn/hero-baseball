@@ -139,7 +139,7 @@ const INPUT = {
   onDown(e) {
     SFX.init(); MUSIC.unlock();
     if (G && G.cut) { e.preventDefault(); G.advanceCut(); return; }
-    if (G && G.scene) { e.preventDefault(); G.skipScene(); return; }
+    if (G && G.scene) { e.preventDefault(); if (G.scene.tap) G.scene.tap(e); else G.skipScene(); return; }
     if (G && G.introT > 0) { e.preventDefault(); G.skipIntro(); return; }
     this.mode = this.role();
     if (!this.mode) return;
@@ -173,7 +173,7 @@ const INPUT = {
     if (this.mode === 'pitch') UI.drawStroke(this.pts, false);
   },
   onUp(e) {
-    if (!this.down) return;
+    if (CLASH.c) CLASH.lift(); if (!this.down) return;
     this.down = false;
     if (this.mode === 'pitch') { UI.drawStroke(null); this.evalPitch(); }
     if (this.mode === 'swing' && G) {

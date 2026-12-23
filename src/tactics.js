@@ -226,13 +226,18 @@ Object.assign(TAC, {
   // chance of holding on to it: nothing done = whatever his glove is worth
   askP(A, base) { return !A || A.got === undefined ? base : A.got === 2 ? 0.97 : A.got === 1 ? Math.max(base, 0.8) : base * 0.8; },
   // a home run that will just clear the wall, with somebody under it
-  robWatch() {
-    const e = FLD.hrAt, left = e.t - FLD.playT, mine = G.isUserDefense(); if (left > 0.42) return; FLD.hrAt = null; if (left < 0.1) return; const up = e.p[1] - FIELD.fenceH;
-    let best = null, bd = 9; for (const f of fielderList()) { // the Tengu flies: he gets to higher and wider ones than anybody
-      if (!ableFielder(f)) continue; const wing = f.hero.passive.id === 'skyLeap', d = vdistXZ(f.pos, e.p) - (wing ? 0.8 : 0);
-      if (up < (mine ? 3.4 : 1) + (wing ? 1.2 : 0) && d < (mine ? 1.7 : 1.5) && d < bd) { bd = d; best = f; }
+  // the moment it is hit: which of them can be under it in time? Gods run faster when it matters. Only the really big ones are out of everybody's reach
+  hrPlan() {
+    const e = FLD.hrAt, mine = G.isUserDefense(), up = e.p[1] - FIELD.fenceH, r = Math.hypot(e.p[0], e.p[2]), k = (r - 1.3) / r, p = [e.p[0] * k, 0, e.p[2] * k], a = TUNE.acc * MTR * 1.7; let best = null, bq = 2.1, bv = 0;
+    for (const f of [FLD.fielders.LF, FLD.fielders.CF, FLD.fielders.RF]) {
+      if (!ableFielder(f)) continue; const wing = f.hero.passive.id === 'skyLeap'; if (up > (wing ? 7.5 : 5.5)) continue; // the Tengu flies: he gets to higher ones than anybody
+      const T = e.t - 0.6 - reactTime(f), D = T * T - 2 * vdistXZ(f.pos, p) / a; if (T <= 0 || D < 0) continue; const v = a * (T - Math.sqrt(D)), q = v / f.runSpeed / (wing ? 1.3 : 1); if (q < bq) { bq = q; best = f; bv = v; }
     }
-    if (!best) return; const A = FLD.rob = mine ? this.ask('rob', best, left - 0.05) : { k: 'rob', f: best, t: 0 }; if (!A) return; // the ring closes a moment before the ball is there
+    if (best && (mine || CLASH.always || rand() < (best.hero.passive.id === 'skyLeap' ? 1 : { easy: 0.6, normal: 0.8, hard: 1 }[G.diffName] || 0.8))) FLD.hrMan = { f: best, p, a, v: Math.max(bv * 1.05, best.runSpeed) }; // his men do not try it every time
+  },
+  robWatch() {
+    const e = FLD.hrAt, left = e.t - FLD.playT, mine = G.isUserDefense(); if (left > 0.5) return; const M = FLD.hrMan, best = M && M.f; FLD.hrAt = FLD.hrMan = null; if (left < 0.1 || !best || !ableFielder(best) || best.hasBall || vdistXZ(best.pos, e.p) > 2.6) return; const up = e.p[1] - FIELD.fenceH;
+    const A = FLD.rob = mine ? this.ask('rob', best, left - 0.05) : { k: 'rob', f: best, t: 0 }; if (!A) return; // the ring closes a moment before the ball is there
     if (!mine) { G.slowT = Math.max(G.slowT || 0, 0.9); G.slowK = 0.4; } // your own home run: hold your breath
     const r = Math.hypot(e.p[0], e.p[2]), k = (r - 0.62) / r; A.spot = [e.p[0] * k, 0, e.p[2] * k]; A.high = mine && up > 1; A.H = Math.max(0.5, e.p[1] - 1.2); A.from = vcopy(best.pos); A.end = left;
   },

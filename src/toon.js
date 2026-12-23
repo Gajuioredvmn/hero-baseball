@@ -6,8 +6,9 @@ const TOON_VS = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec3 aSN; layout(location=3) in vec2 aUV;
 layout(location=4) in vec4 aJ; layout(location=5) in vec4 aW; layout(location=6) in vec3 aFist; layout(location=7) in vec4 aCol;
 uniform vec4 uJ[78]; uniform mat4 uVP; uniform vec3 uOrg, uRot; uniform vec2 uFist, uSq, uRes; uniform float uOL;
-out vec3 vN; out vec3 vP; out vec2 vUV; out vec4 vC;
+uniform vec4 uFc; out vec3 vN; out vec3 vP; out vec2 vUV; out vec4 vC; out vec3 vF;
 void main(){
+  vF = vec3(aPos.x*uFc.x + 0.5, 0.5 - (aPos.y - uFc.y)*uFc.x, aNor.z); // where this point is on the front view of the head
   float f = aPos.x > 0.0 ? uFist.x : uFist.y;
   vec3 fd = aPos - aFist; float moved = step(0.0004, dot(fd, fd)*100.0) * f;
   vec4 p0 = vec4(mix(aPos, aFist, f), 1.0);
@@ -26,12 +27,14 @@ void main(){
 }`;
 function toonPrograms() {
   PROG.toon = glProgram(TOON_VS, `
-in vec3 vN; in vec3 vP; in vec2 vUV; in vec4 vC;
-uniform sampler2D uTex; uniform vec3 uKey, uView, uEnv, uTint, uFlash, uCam, uFogCol; uniform vec2 uFog, uLook; uniform float uGray, uInk;
+in vec3 vN; in vec3 vP; in vec2 vUV; in vec4 vC; in vec3 vF;
+uniform sampler2D uTex, uFace; uniform vec4 uFw; uniform vec3 uKey, uView, uEnv, uTint, uFlash, uCam, uFogCol; uniform vec2 uFog, uLook; uniform float uGray, uInk, uDis;
 out vec4 o;
 void main(){
+  if(uDis > 0.0){ ivec2 q = ivec2(gl_FragCoord.xy) & 3; int m[16] = int[16](0,8,2,10,12,4,14,6,3,11,1,9,15,7,13,5); if((float(m[q.y*4+q.x])+0.5)/16.0 < uDis) discard; } // see-through
   if(uInk > 0.5){ vec3 k = vec3(0.13,0.07,0.13); float fd = clamp((length(vP-uCam)-uFog.x)/(uFog.y-uFog.x),0.0,1.0); o = vec4(mix(k + uFlash*0.5, uFogCol, fd*fd*0.85), 1.0); return; }
   vec3 c = texture(uTex, vUV).rgb * vC.rgb;
+  if(uFw.w > 0.5){ vec2 q = (vF.xy - uFw.xy)/uFw.z; if(q.x > 0.0 && q.x < 1.0 && q.y > 0.0 && q.y < 1.0){ vec4 f = texture(uFace, q)*smoothstep(0.02, 0.22, vF.z); c = c*(1.0 - f.a) + f.rgb; } }
   float l = dot(c, vec3(0.3333)); c = mix(vec3(l), c, uLook.x);
   vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
   float d = dot(n, uKey), e = smoothstep(0.02, 0.09, d);
@@ -44,7 +47,7 @@ void main(){
   o = vec4(mix(c, uFogCol, fd*fd*0.85), 1.0);
 }`);
   TOON.white = R.white;
-  const gl = R.gl, d = TOON.dyn = { max: 24000, n: 0 };
+  const gl = R.gl, d = TOON.dyn = { max: 30000, n: 0 };
   d.f = new Float32Array(d.max * 6); d.c = new Uint8Array(d.max * 4);
   d.vao = gl.createVertexArray(); gl.bindVertexArray(d.vao);
   d.fb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, d.fb); gl.bufferData(gl.ARRAY_BUFFER, d.f.byteLength, gl.DYNAMIC_DRAW);
@@ -173,13 +176,13 @@ function toonBegin(W, H) {
   // the key light rides with the camera, over its right shoulder: faces always read
   gl.uniform3fv(pr.u.uKey, vnorm(vadd(vadd(vscale(R.camRight, 0.42), vscale([0, 1, 0], 0.62)), vscale(R.camFwd, -0.62))));
   gl.uniform3fv(pr.u.uCam, R.camPos); gl.uniform2f(pr.u.uRes, W, H); gl.uniform2f(pr.u.uLook, TOON.sat, TOON.gain);
-  gl.uniform3fv(pr.u.uFogCol, R.env.fogCol); gl.uniform2fv(pr.u.uFog, R.env.fog); gl.uniform1f(pr.u.uGray, 0); gl.uniform3f(pr.u.uFlash, 0, 0, 0); gl.uniform3f(pr.u.uTint, 1, 1, 1);
+  gl.uniform3fv(pr.u.uFogCol, R.env.fogCol); gl.uniform2fv(pr.u.uFog, R.env.fog); gl.uniform1i(pr.u.uFace, 1); gl.uniform4f(pr.u.uFw, 0, 0, 1, 0); gl.uniform1f(pr.u.uGray, 0); gl.uniform1f(pr.u.uDis, 0); gl.uniform3f(pr.u.uFlash, 0, 0, 0); gl.uniform3f(pr.u.uTint, 1, 1, 1);
   gl.vertexAttrib4f(4, 0, 0, 0, 0); gl.vertexAttrib4f(5, 1, 0, 0, 0); gl.vertexAttrib4f(7, 1, 1, 1, 1); gl.vertexAttrib4f(3, 0.5, 0.5, 0, 0);
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
 }
 function toonDraw(sp, env, H, opt = {}) {
   if (!sp.visible || !sp.pose) return;
-  const gl = R.gl, u = PROG.toon.u, P = sp.pose, look = sp.look, m = sp.model && sp.model.ready ? toonBuffers(sp.model) : null;
+  const gl = R.gl, u = PROG.toon.u, P = sp.pose, look = sp.look; let m = sp.model && sp.model.ready ? toonBuffers(sp.model) : null;
   const s = sp.scale * (sp.vis || 1), y = sp.pos[1] + sp.lift;
   const D = (sp.pos[0] - R.camPos[0]) * R.camFwd[0] + (y + 0.6 * s - R.camPos[1]) * R.camFwd[1] + (sp.pos[2] - R.camPos[2]) * R.camFwd[2];
   if (D < 0.2) return;
@@ -187,6 +190,7 @@ function toonDraw(sp, env, H, opt = {}) {
   const ink = clamp(ppm * s * 0.0135, 0.9, H * 0.0042);
   gl.uniform3f(u.uOrg, sp.pos[0], y, sp.pos[2]); gl.uniform3f(u.uRot, Math.cos(sp.yaw), Math.sin(sp.yaw), s); gl.uniform2f(u.uSq, sp.sq[0], sp.sq[1]);
   gl.uniform3fv(u.uEnv, env); gl.uniform3f(u.uTint, sp.tint[0], sp.tint[1], sp.tint[2]); gl.uniform3f(u.uFlash, sp.flash, sp.flash, sp.flash); gl.uniform1f(u.uGray, sp.gray || 0);
+  const ft = m && sp.face && FACE_D[m.id] && ppm * s > 26 ? FACE.get(sp, m.id) : null; // the look on his face (too small to read from very far away)
   // ---- pose
   if (!look._ws) look._ws = { P: null, t: 0 };
   const J0 = solveSkeleton(P, look), J = Object.assign({}, J0); let mp = null;
@@ -194,6 +198,8 @@ function toonDraw(sp, env, H, opt = {}) {
     mp = meshPose(m, P, J0, look);
     for (const k of ['R', 'L']) { const S = k === 'R' ? 'Right' : 'Left', h = m.byName[S + 'Hand'], f = m.byName[S + 'Foot']; J['ha' + k] = mp.hand[k]; J['el' + k] = mp.p[m.byName[S + 'ForeArm']]; if (f !== undefined) J['ft' + k] = [mp.p[f][0], Math.max(0, mp.p[f][1] - 0.1), mp.p[f][2]]; }
   }
+  if (mp) sp.hd = { c: vmad(mp.p[m.byName.Head], J0.hB.U, 0.0), B: J0.hB, b: m.b[m.byName.Head] };
+  if (sp.xray && mp) { drawBones(sp, J, mp, m, H, ink); sp.J = J; return; }
   // ---- held things
   const M = look._mat, dyn = TOON.dyn, props = []; dyn.n = 0;
   let P2 = P; if (P.ball) { const k = vlen(vsub(P.ball, J0.haR)) < vlen(vsub(P.ball, J0.haL)) ? 'R' : 'L'; P2 = Object.assign({}, P, { ball: vadd(P.ball, vsub(J['ha' + k], J0['ha' + k])) }); }
@@ -226,15 +232,32 @@ function toonDraw(sp, env, H, opt = {}) {
     if (pass) gl.disable(gl.CULL_FACE); else { gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); }
     if (m) {
       gl.uniform4fv(u.uJ, TJ, 0, mp.R.length * 12); gl.uniform2f(u.uFist, holds('R'), holds('L'));
+      if (pass && ft) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, ft); gl.activeTexture(gl.TEXTURE0); gl.uniform4f(u.uFc, 1 / 0.68, FACE_D[m.id].c, 0, 0); gl.uniform4f(u.uFw, FACE.U0, FACE.V0, FACE.W, 1); }
       gl.bindTexture(gl.TEXTURE_2D, m.gt); gl.bindVertexArray(m.vao); gl.drawElements(gl.TRIANGLES, m.idx.length, gl.UNSIGNED_SHORT, 0);
+      if (pass && ft) gl.uniform4f(u.uFw, 0, 0, 1, 0);
     }
     gl.uniform2f(u.uFist, 0, 0);
     for (const [q, mt] of props) { for (let k = 0; k < 3; k++) TJ1.set(mt[k], k * 4); gl.uniform4fv(u.uJ, TJ1); gl.bindTexture(gl.TEXTURE_2D, q.gt); gl.bindVertexArray(q.vao); gl.drawElements(gl.TRIANGLES, q.idx.length, gl.UNSIGNED_SHORT, 0); }
     if (dyn.n) { TJ1.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]); gl.uniform4fv(u.uJ, TJ1); gl.bindTexture(gl.TEXTURE_2D, TOON.white); gl.bindVertexArray(dyn.vao); gl.drawArrays(gl.TRIANGLES, 0, dyn.n); }
   };
+  if (sp.dis > 0) gl.uniform1f(u.uDis, Math.min(1, sp.dis));
   all(0); all(1);
+  if (sp.dis > 0) gl.uniform1f(u.uDis, 0);
   gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
   sp.J = J;
+}
+// struck by lightning: for a moment you can see his bones
+function drawBones(sp, J, mp, m, H, ink) {
+  const gl = R.gl, u = PROG.toon.u, dyn = TOON.dyn, W = [255, 255, 246], K = [24, 18, 34], n = m.byName, p = k => mp.p[n[k]]; dyn.n = 0;
+  const cap = (a, b, r1, r2 = r1) => { const l = vdist(a, b); tpLathe(a, vsub(b, a), [[-r1 * 0.8, 1e-4, W], [-r1 * 0.3, r1 * 0.9, W], [0, r1, W], [l, r2, W], [l + r2 * 0.8, 1e-4, W]], 6); }, ball = (c, q, col = W) => tpLathe(vmad(c, [0, 1, 0], -q), [0, 1, 0], [[0, 1e-4, col], [q * 0.4, q * 0.8, col], [q, q, col], [q * 1.6, q * 0.8, col], [q * 2, 1e-4, col]], 6);
+  const bone = (a, b, r) => { cap(a, b, r); const d = vnorm(vsub(b, a)), s = vnorm(vcross(d, [0.01, 0.02, 1])); for (const e of [a, b]) for (const q of [-1, 1]) ball(vmad(e, s, q * r), r * 1.35); };
+  for (const S of ['Right', 'Left']) { const h = S[0]; bone(p(S + 'Arm'), p(S + 'ForeArm'), 0.024); bone(p(S + 'ForeArm'), mp.hand[h], 0.022); bone(p(S + 'UpLeg'), p(S + 'Leg'), 0.03); bone(p(S + 'Leg'), p(S + 'Foot'), 0.026); const f = p(S + 'Foot'); cap(f, vadd(f, vscale(J.pB.F, 0.1)), 0.026, 0.016); for (let i = -1; i < 2; i++) cap(mp.hand[h], vadd(mp.hand[h], [i * 0.035, -0.055, 0.03]), 0.013, 0.008); }
+  const hip = p('Hips'), ch = p('Spine2'), nk = vadd(p('Head'), vscale(J.hB.U, -0.02)); cap(hip, nk, 0.024, 0.02); tpEllipsoid(vadd(hip, vscale(J.pB.U, -0.01)), J.pB, [0.11, 0.045, 0.05], W);
+  for (let i = 0; i < 4; i++) { const c = vlerp(hip, nk, 0.36 + i * 0.15), r = [0.095, 0.125, 0.13, 0.11][i]; for (let k = 0; k < 9; k++) { const q = x => L.at(c, J.cB, Math.cos(x) * r, 0, Math.sin(x) * r * 0.72); cap(q(k / 9 * TAU), q((k + 1) / 9 * TAU), 0.015); } }
+  const hc = vadd(p('Head'), vscale(J.hB.U, 0.24)), B = J.hB, at = (x, y, z) => L.at(hc, B, x, y, z); tpEllipsoid(hc, B, [0.25, 0.23, 0.23], W); tpEllipsoid(at(0, -0.18, 0.07), B, [0.14, 0.1, 0.13], W); for (const s of [-1, 1]) tpEllipsoid(at(s * 0.095, -0.01, 0.185), B, [0.07, 0.08, 0.05], K); tpEllipsoid(at(0, -0.09, 0.215), B, [0.024, 0.032, 0.02], K); for (let i = -2; i < 3; i++) tpLathe(at(i * 0.036, -0.15, 0.18), vscale(B.U, -1), [[0, 0.007, K], [0.075, 0.007, K]], 5);
+  gl.bindBuffer(gl.ARRAY_BUFFER, dyn.fb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dyn.f, 0, dyn.n * 6); gl.bindBuffer(gl.ARRAY_BUFFER, dyn.cb); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dyn.c, 0, dyn.n * 4);
+  gl.uniform3f(u.uTint, 1.05, 1.05, 1.0); gl.uniform1f(u.uGray, 0); gl.uniform2f(u.uFist, 0, 0); TJ1.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0]); gl.uniform4fv(u.uJ, TJ1); gl.bindTexture(gl.TEXTURE_2D, TOON.white); gl.bindVertexArray(dyn.vao);
+  gl.uniform1f(u.uInk, 1); gl.uniform1f(u.uOL, ink); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.drawArrays(gl.TRIANGLES, 0, dyn.n); gl.disable(gl.CULL_FACE); gl.uniform1f(u.uInk, 0); gl.uniform1f(u.uOL, 0); gl.drawArrays(gl.TRIANGLES, 0, dyn.n); gl.bindVertexArray(null);
 }
 // a hero drawn into a small transparent picture (menus, roster, rival screen)
 function toonPicture(sp, w, h, o = {}) {

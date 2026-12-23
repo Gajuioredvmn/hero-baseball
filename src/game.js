@@ -38,7 +38,7 @@ function newGame(opts) {
   };
   Object.assign(G, GAME_API);
   G.ump = new Player(UMP_HERO, -1); G.ump.pos = [0.12, 0, 2.3]; G.ump.yaw = PI; G.ump.setAnim('stand');
-  G.slowT = 0; G.camHold = 0; G.launchCam = 0; G.camPrev = null; G.chase = null; SPD.reset();
+  G.slowT = 0; G.slowK = 0; G.camHold = 0; G.launchCam = 0; G.camPrev = null; G.chase = null; SPD.reset();
   FLD.ball.reset(); FLD.runners = [];
   drawScoreboard(G);
   return G;
@@ -57,7 +57,7 @@ const GAME_API = {
     if (this.cut) {
       for (const T of this.teams) for (const id in T.players) animatePlayer(T.players[id], dtReal);
       if (this.ump) animatePlayer(this.ump, dtReal);
-      this.uCut(dtReal);
+      SHOW.update(dtReal); this.uCut(dtReal);
       return;
     }
     // cinematic timers run on real (hitstop-scaled) time
@@ -65,7 +65,7 @@ const GAME_API = {
     if (this.launchCam > 0) this.launchCam -= dtReal;
     if (this.gagCam && ((this.gagCam.t -= dtReal) <= 0 || (this.phase !== 'play' && !(this.gagCam.res && this.phase === 'result')))) this.gagCam = null;
     if (this.introT > 0) { this.introT -= dtReal; if (this.introT <= 0) UI.hideIntro(); }
-    if (this.slowT > 0) { this.slowT -= dtReal; this.slowmo = this.slowT <= 0 ? 1 : this.slowT < 0.4 ? lerp(1, 0.3, this.slowT / 0.4) : 0.3; }
+    if (this.slowT > 0) { this.slowT -= dtReal; const k = this.slowK || 0.3; this.slowmo = this.slowT <= 0 ? 1 : this.slowT < 0.4 ? lerp(1, k, this.slowT / 0.4) : k; if (this.slowT <= 0) this.slowK = 0; }
     const dt = dtReal * this.timeScale * this.slowmo;
     this.phaseT += dt;
     for (const T of this.teams) for (const id in T.players) animatePlayer(T.players[id], dt);
@@ -76,6 +76,7 @@ const GAME_API = {
       else if (this.phase !== 'play' && this.phase !== 'scene') U.yaw = PI;
       animatePlayer(U, dt);
     }
+    if (POST.satK !== undefined && !(this.phase === 'flight' && this.pitch && this.pitch.slowmo)) { POST.satK = lerp(POST.satK, 1, 1 - Math.exp(-dtReal * 6)); if (POST.satK > 0.97) POST.satK = undefined; } // colour comes back when time does
     if (this.phase === 'scene') { this.uScene(dt); return; }
     if (FLD.quicksand > 0) FLD.quicksand -= dt;
     switch (this.phase) {
@@ -135,7 +136,7 @@ const GAME_API = {
       if (T.armed && T.armed.kind === 'bat') { T.armed = null; T.gauge = 100; UI.updateGauges(); }
       const L = b.hero.bats === 'L';
       b.pos = [L ? 0.95 : -0.95, 0, 0.08]; b.yaw = L ? -PI / 2 : PI / 2;
-      b.sprite.visible = true; b.setAnim('bat'); b.out = false;
+      b.sprite.visible = true; b.anim = { k: 'bat', t: 0 }; b.animT = 0; b.act = undefined; b.out = false; // his entrance starts from the beginning
       this.hideIdleBatters();
       if (this.ump) { this.ump.pos = [L ? -0.48 : 0.48, 0, 2.25]; this.ump.yaw = PI; this.ump.setAnim('stand'); }
       // pitcher on mound
@@ -143,7 +144,7 @@ const GAME_API = {
       this.camMode = this.isUserOffense() ? 'bat' : (this.isUserDefense() ? 'pitch' : 'bat');
       UI.batterCard(b, P);
       UI.updateHud(); drawScoreboard(this);
-      GAG.warm(0.22); if (GAG.roll(0.042, ['invader'])) GAG.invader();
+      GAG.warm(0.22);
       // ---- story beats: rival showdown, awakening ----
       for (const T2 of this.teams) for (const id in T2.players) T2.players[id].awake = false;
       this.clutch = null;
@@ -157,17 +158,18 @@ const GAME_API = {
         this.rivalsDone[rv.key] = true;
         this.gauge(this.teams[0], 20); this.gauge(this.teams[1], 20);
         shots.push({ kind: 'vs', p: P, b, theme: rv.theme, dur: 2.1, sfx: () => { SFX.rival(); MUSIC.duck(1.6); } },
-          { kind: 'face', who: P, line: rv.lp, dur: lineDur(rv.lp) },
-          { kind: 'bat', who: b, line: rv.lb, dur: lineDur(rv.lb) });
+          { kind: 'face', who: P, line: rv.lp, dur: lineDur(rv.lp), face: 'proud' },
+          { kind: 'bat', who: b, line: rv.lb, dur: lineDur(rv.lb), face: 'effort' });
         UI.say(`宿敵對決！${P.hero.name}對上${b.hero.name}，雙方必殺槽 +20%`, 2);
       }
       if (b.awakeNext) {
         const why = b.awakeNext; b.awakeNext = null; b.awake = true;
         const pool = AWAKE_LINES[why.kind], line = pool[Math.floor(rand() * pool.length)].replace('{n}', why.n || '');
-        shots.push({ kind: 'bat', who: b, line, stamp: '覺醒', dur: lineDur(line) + 0.3, sfx: () => { SFX.awaken(); FX.awaken(b); } });
+        shots.push({ kind: 'bat', who: b, line, stamp: '覺醒', face: 'cast', dur: lineDur(line) + 0.3, sfx: () => { SFX.awaken(); FX.awaken(b); } });
         UI.say(`${b.hero.name}覺醒了！這個打席力量與擊球時機都提升`, 2);
       }
       if (MAIN.debug && (rv || b.awake)) console.log('LOG story', rv ? rv.key : '', b.awake ? 'awake ' + b.hero.name : '');
+      if (!shots.length && GAG.roll(0.05, ['invader'])) GAG.invader();
       if (shots.length && !this.autoAll) this.startCut(shots);
       // at-bat intro: front close-up of the batter with name and batting style (tap to skip)
       else if (!this.autoAll) { this.introT = 1.7; UI.intro(b, T); UI.say(this.batterLine(b), 0); }
@@ -190,12 +192,12 @@ const GAME_API = {
   rollWeather() {
     const first = this.inning === 1 && this.half === 0;
     let kind = null;
-    if (!first && rand() < 0.25) { const r = rand(); kind = r < 0.3 ? 'rain' : r < 0.6 ? 'wind' : r < 0.82 ? 'fog' : 'storm'; }
+    if (!first && rand() < 0.3) { const r = rand(); kind = r < 0.19 ? 'rain' : r < 0.38 ? 'wind' : r < 0.52 ? 'fog' : r < 0.66 ? 'storm' : r < 0.84 ? 'snow' : 'fish'; }
     if (MAIN.forceW8 !== undefined) kind = MAIN.forceW8 || null;
     W8set(kind);
     if (!kind) return;
     const W = WEATHER[kind];
-    if (!this.autoAll) setTimeout(() => { if (G === this && W8.kind === kind && !this.cut) { UI.banner('天候異變', `${W8label()}：${W8desc()}`, W.chip, 2.3); if (kind === 'storm') SFX.thunder(); else if (kind === 'wind') SFX.wind(); } }, 1900);
+    if (!this.autoAll) setTimeout(() => { if (G === this && W8.kind === kind && !this.cut) { UI.banner('天候異變', `${W8label()}：${W8desc()}`, W.chip, 2.3); if (kind === 'storm') SFX.thunder(); else if (kind === 'wind' || kind === 'snow') SFX.wind(); else if (kind === 'fish') SFX.splat(); } }, 1900);
     UI.say(`天候異變！${W8label()}，${W8desc()}。`, 2);
   },
   batterLine(b) {
@@ -215,12 +217,13 @@ const GAME_API = {
     if (this.autoAll || !shots || !shots.length) { if (done) done(); return false; }
     this.skipIntro();
     this.cut = { shots, i: 0, t: 0, done }; EMO.clear();
-    UI.cutShot(shots[0]); if (shots[0].sfx) shots[0].sfx();
+    UI.cutShot(shots[0]); if (shots[0].face && shots[0].who) setFace(shots[0].who, shots[0].face, shots[0].dur + 0.2); if (shots[0].sfx) shots[0].sfx(); if (shots[0].begin) shots[0].begin();
     return true;
   },
   advanceCut(all) {
     const c = this.cut; if (!c) return;
     if (!all && !UI.cutTypeDone()) { UI.cutFinishType(); return; }
+    if (c.shots[c.i].finish) c.shots[c.i].finish();
     c.i++; c.t = 0;
     if (all || c.i >= c.shots.length) {
       this.cut = null; UI.cutEnd();
@@ -228,18 +231,18 @@ const GAME_API = {
       if (this.deferredPitch) { const prm = this.deferredPitch; this.deferredPitch = null; this.beginPitch(prm); }
       return;
     }
-    const s = c.shots[c.i]; UI.cutShot(s); if (s.sfx) s.sfx();
+    const s = c.shots[c.i]; UI.cutShot(s); if (s.face && s.who) setFace(s.who, s.face, s.dur + 0.2); if (s.sfx) s.sfx(); if (s.begin) s.begin();
   },
   uCut(dt) {
     const c = this.cut, s = c.shots[c.i];
-    c.t += dt;
+    c.t += dt; if (s.tick) s.tick(c.t, dt); if (this.cut !== c) return;
     if (c.t >= (s.dur || 2.4)) { UI.cutFinishType(); this.advanceCut(); }
   },
-  // special move cut-in (replaces the old banner); pauses the game for a beat
-  specialCut(pl, a) {
+  // a special move: its own little scene plays, the game waits, then after() makes it count
+  specialCut(pl, a, after) {
     UI.say(`${pl.hero.name}發動${pl.hero.delivery && pl === this.fld.pos.P ? '魔球' : '必殺技'}「${a.name}」！`, 2);
-    if (this.autoAll) return;
-    this.startCut([{ kind: 'cutin', who: pl, dur: 2.0, sfx: () => { FX.cutinFx(pl); } }]);
+    if (this.autoAll) { if (after) after(); return; }
+    const s = makeCast(pl, a); if (!s) { if (after) after(); return; } MUSIC.duck(s.dur); this.startCut([s], after);
   },
   // 關鍵時刻: bases loaded / last inning, behind (or tied at home) / two outs, full count
   checkClutch(when) {
@@ -254,7 +257,7 @@ const GAME_API = {
     this.clutchSeen[id] = true;
     this.clutch = { why };
     if (this.autoAll) return;
-    const show = () => { if (!G || G !== this) return; UI.banner('關鍵時刻', why, '#ff5a3a', 1.9); EMO.show(this.batter, 'fire', 2.4, 0.5); EMO.show(this.fld.pos.P, 'sweat', 2.4, 0.5); SFX.taiko(); SFX.cheer(1.4); ST.cheerTarget = 1; MUSIC.clutch(true); };
+    const show = () => { if (!G || G !== this) return; UI.banner('關鍵時刻', why, '#ff5a3a', 1.9); EMO.show(this.batter, 'fire', 2.4, 0.5); EMO.show(this.fld.pos.P, 'sweat', 2.4, 0.5); const P = this.fld.pos.P, B = this.batter; setFace(B, 'effort', 4); if (P) setFace(P, 'scared', 4); SHOW.after(2.0, () => { if (this.phase !== 'pre' && this.phase !== 'windup' || STAGE.panels.length) return; if (this.isUserDefense()) STAGE.panel(B, { face: 'effort', pose: 'angry', text: ['來啊！', '這球我要了！', '別想逃！'][Math.floor(rand() * 3)], side: 1, sec: 1.7, top: 0.3, back: ['flames', ['#8a1016', '#ff4a1c', '#ffb020']] }); else if (P) STAGE.panel(P, { face: 'scared', pose: 'scared', text: ['冷靜……冷靜……', '不能投歪……', '手在抖……'][Math.floor(rand() * 3)], side: B.hero.bats === 'L' ? -1 : 1, sec: 1.7, top: 0.3, back: ['stripes', ['#3b4a78', '#4d5e92', '#5f71a8']] }); }); SFX.taiko(); SFX.cheer(1.4); ST.cheerTarget = 1; MUSIC.clutch(true); };
     if (when === 'count') setTimeout(show, 950); else show();
     UI.say(`關鍵時刻！${why}，${this.batter.hero.name}站上打擊區，全場沸騰！`, 2);
   },
@@ -269,7 +272,7 @@ const GAME_API = {
   uPre(dt) {
     const P = this.fld.pos.P;
     if (!P || P.ko) { this.replacePitcher(); return; }
-    P.setAnim('pstand');
+    if (this.holdT > 0) this.holdT -= dt; if (P.busy > 0) P.busy -= dt; else P.setAnim('pstand');
     if (this.phaseT <= dt + 1e-6) {
       if (MAIN.gaugeCheat) { for (const T of this.teams) T.gauge = 100; }
       UI.prePitch();
@@ -277,7 +280,8 @@ const GAME_API = {
       if (!this.isUserOffense()) AI.preBatting(this);
       if (!this.isUserDefense()) AI.preRunning(this);
     }
-    if (this.phaseT <= dt + 1e-6 && this.balls + this.strikes === 0 && !this.batter.awake && !this.cut && GAG.roll(0.03, ['poop'])) GAG.poop(this.batter);
+    if (this.phaseT <= dt + 1e-6 && this.balls + this.strikes === 0 && !this.batter.awake && !this.cut && !this.bat.armed && GAG.roll(0.03, ['poop'])) GAG.poop(this.batter);
+    else if (this.phaseT <= dt + 1e-6 && !this.cut && !this.bat.armed && !this.fld.armed && !FLD.runners.some(r => r.stealing) && GAG.roll(0.028, ['fart', 'phone'])) { if ((GAG.force || (rand() < 0.5 ? 'fart' : 'phone')) === 'fart') GAG.fart(); else GAG.phoneCall(); }
     if (!this.isUserDefense() && !this.padOpen) {
       this.aiPitchT -= dt;
       if (this.aiPitchT <= 0) { const prm = AI.choosePitch(this); this.beginPitch(prm); }
@@ -286,6 +290,7 @@ const GAME_API = {
   beginPitch(prm) {
     if (this.phase !== 'pre') return;
     if (this.cut) { this.deferredPitch = prm; return; } // a cut-in is playing: pitch right after it
+    if (this.holdT > 0) { const g = this, h = this.holdT; this.holdT = 0; this.aiPitchT = 9; setTimeout(() => { if (G === g && g.phase === 'pre') g.beginPitch(prm); }, h * 1000); return; } // let them finish what they are doing
     this.pendingPitch = prm;
     const P = this.fld.pos.P;
     P.setAnim('pitch'); P.anim.dur = (P.hero.delivery && P.hero.delivery.type === 'tornado') ? 1.25 : 1.05;
@@ -318,7 +323,7 @@ const GAME_API = {
     let P0 = P.sprite.localToWorld(hand);
     P0[1] = Math.max(0.6, P0[1]);
     if (P.hero.passive.id === 'shiftyRelease') P0 = vadd(P0, [rrange(-0.5, 0.5), rrange(-0.3, 0.4), 0]);
-    let kmh = prm.kmh * (P.aged ? 0.78 : 1) * (0.9 + 0.1 * P.stamina);
+    let kmh = prm.kmh * (P.aged ? 0.78 : 1) * (0.9 + 0.1 * P.stamina); if (P.momCall) { P.momCall = 0; kmh *= 0.86; } // his mind is elsewhere
     const tgt = vcopy(prm.target);
     const p = { P0, P1: [tgt[0], tgt[1], 0], B: [prm.brk[0], prm.brk[1], 0], kmh, special: prm.special || null, type: prm.type };
     if (prm.shape) { // the user's drawn path: straight line plus the drawn bends
@@ -338,7 +343,7 @@ const GAME_API = {
     this.swing = null;
     this.setPhase('flight');
     SFX.whoosh(0.6 + kmh / 400);
-    FX.onPitchRelease(p, P0);
+    FX.onPitchRelease(p, P0); guard(() => MOVE.release(p, P));
     // only CPU batters get a swing plan (a leftover plan used to make the user's batter swing by itself)
     this.aiSwing = this.isUserOffense() ? null : AI.planSwing(this, p);
     if (this.isUserOffense()) UI.hideHint(); // keep the zone clear while the ball is coming
@@ -348,7 +353,7 @@ const GAME_API = {
   uFlight(dt) {
     const p = this.pitch, b = FLD.ball;
     p.t += dt;
-    b.pos = pitchPos(p, p.t);
+    b.pos = pitchPos(p, p.t); guard(() => MOVE.flight(p, dt));
     for (const r of FLD.runners) if (r.stealing) runnerUpdate(r, dt);
     // AI swing commit
     if (this.aiSwing && !this.swing && p.t >= this.aiSwing.commitT) this.doSwing(this.aiSwing);
@@ -358,8 +363,8 @@ const GAME_API = {
     const B = this.batter;
     if (!p.hbpChecked && !p.junk && b.pos[2] > B.pos[2] - 0.05) {
       p.hbpChecked = true;
-      const dx = Math.abs(b.pos[0] - B.pos[0]) / (B.sprite.scale || 1);
-      if (dx < 0.3 && b.pos[1] < 1.3 * (B.sprite.scale || 1) && !(this.swing && this.swing.done && this.swing.hit)) { this.hitByPitch(); return; }
+      const bs = B.hero.look.scale || 1, dx = Math.abs(b.pos[0] - B.pos[0]) / bs; // (his own size: a giant does not get hit by strikes)
+      if (dx < 0.3 && b.pos[1] < 1.3 * bs && !(this.swing && this.swing.done && this.swing.hit)) { this.hitByPitch(); return; }
     }
     // reached catcher
     if (b.pos[2] >= 0.95 || p.t > p.T + 0.5) this.callPitch();
@@ -384,6 +389,7 @@ const GAME_API = {
     const ctx = { W, dt: dtT, plate, power: this.swing.power, angle: this.swing.angle, B, P, pitch: p, auto: false, reach: true };
     ABIL.modifyContact(ctx, this);
     if (B.awake) ctx.W *= 1.12; // awakened batter: a wider timing window
+    if (B.stinkT) { B.stinkT = 0; ctx.W *= 0.85; } // tears in his eyes
     if (B.hero.archer) ctx.W *= 1.15; // 百步穿楊: an arrow is easier to put on the ball than a bat
     W = ctx.W;
     let dtE = ctx.dt;
@@ -510,7 +516,7 @@ const GAME_API = {
     SFX.crack(q, ev, tier);
     this.camPrev = this.camMode;
     this.camHold = [0.08, 0.18, 0.32, 0][tier];
-    if (hrBound) { this.launchCam = 1.35; this.slowmo = 0.3; this.slowT = 1.35; br.delay = 0.6; ST.cheerTarget = 1; }
+    if (hrBound) { this.launchCam = 1.35; this.slowK = 0; this.slowmo = 0.3; this.slowT = 1.35; br.delay = 0.6; ST.cheerTarget = 1; }
     this.camMode = 'field';
     if (!this.autoAll && !foulBack) MUSIC.play(this.song());
     this.setPhase('play');
@@ -534,7 +540,7 @@ const GAME_API = {
     if (this.umpDizzy && !swung) { this.umpDizzy = false; if (rand() < 0.75) { good = !inZone; GAG.tell('主審亂判', good ? '主審頭還在暈，把壞球判成好球！' : '主審頭還在暈，把好球判成壞球！'); } }
     if (swung || good) { call = 'strike'; this.strikes++; }
     else { call = 'ball'; this.balls++; }
-    this.lastCall = call;
+    this.lastCall = call; if (p.special || p.love) guard(() => MOVE.caught(p, C, B, swung));
     // ---- catch feel: mitt pop, dust, umpire call ----
     const k3 = call === 'strike' && this.strikes >= 3 && !(B.hero.passive.id === 'rewind' && !this.rewindUsed[B.id]);
     const mitt = C ? vadd(C.pos, [0, 0.62, -0.3]) : vcopy(plate);
@@ -615,6 +621,7 @@ const GAME_API = {
     const took = damage(B, dmg, kind, B.pos);
     this.gauge(this.bat, 12);
     UI.say(took ? `觸身球！${B.hero.name}被${Math.round(p.kmh)}公里的球砸中，受到 ${took} 點傷害。` : `觸身球！還好${B.hero.name}毫髮無傷。`, 1);
+    if (!B.ko) SHOW.after(0.3, () => react(B, 'hurt', { force: 1 }));
     if (!B.ko && took) B.awakeNext = { kind: 'hbp' }; // he'll come back angry next time up
     const next = () => {
       if (B.ko) { // pinch runner
@@ -650,7 +657,8 @@ const GAME_API = {
 
   // ---------------- play results ----------------
   clearStatus() {
-    for (const T of this.teams) for (const id in T.players) { const p = T.players[id]; p.petrify = 0; p.stun = 0; p.sprite.tint = [1, 1, 1, 1]; p.flyVel = null; p.lift = 0; p.liftV = 0; p.giant = 0; }
+    for (const T of this.teams) for (const id in T.players) { const p = T.players[id]; p.petrify = 0; p.stun = 0; p.sprite.tint = p.stoned ? p.sprite.tint : [1, 1, 1, 1]; p.flyVel = null; p.lift = 0; p.liftV = 0; }
+    MOVE.over();
   },
   endPlay() {
     if (this.phase !== 'play') return;
@@ -777,7 +785,7 @@ const GAME_API = {
       for (const r of FLD.runners) r.pl.sprite.visible = false;
       FLD.runners = [];
       drawScoreboard(this);
-      if (W8.kind) { UI.say({ rain: '雨停了。', storm: '雷雨停了。', wind: '風勢減弱了。', fog: '濃霧散了。' }[W8.kind], 0); W8set(null); } // weather lasts one half inning
+      if (W8.kind) { UI.say({ rain: '雨停了。', storm: '雷雨停了。', wind: '風勢減弱了。', fog: '濃霧散了。', snow: '雪停了，地上的雪人也融化了。', fish: '魚雨停了，廚房表示今晚加菜。' }[W8.kind], 0); W8set(null); } // weather lasts one half inning
     }
     if (this.phaseT < 0.6) return;
     const [a, h] = [this.teams[0].runs, this.teams[1].runs];
@@ -888,34 +896,36 @@ const GAME_API = {
 function isActive(T, p) { return T.order.includes(p) || T.pos.P === p || Object.values(T.pos).includes(p); }
 
 // ---------------- animation driver ----------------
+// everybody is properly crouched while the ball is live; between pitches they stand about the way they please
+const LIVE = { windup: 1, flight: 1, aim: 1, play: 1 };
 function playerPose(pl, t) {
-  const a = pl.anim, h = pl.hero;
+  const a = pl.anim, h = pl.hero, M = MV[h.id];
   const L = (h.bats === 'L');
   const TL = (h.throws === 'L');
   let pose;
   switch (a.k) {
-    case 'bat': if (h.archer) { pose = bowStance(t, 0.35 + 0.65 * batterLoadAmt(pl)); if (L) pose = mirrorPose(pose); break; } { pose = batStance(h.stance || {}, t); const ld = batterLoadAmt(pl); if (ld > 0) pose = lerpPose(pose, batLoad(h.stance || {}, batStance(h.stance || {}, 0)), ld); if (L) pose = mirrorPose(pose); break; }
+    case 'bat': if (h.archer) { pose = bowStance(t, 0.35 + 0.65 * batterLoadAmt(pl)); if (L) pose = mirrorPose(pose); break; } { pose = batStance(h.stance || {}, t); const ld = batterLoadAmt(pl); if (ld > 0) pose = lerpPose(pose, batLoad(h.stance || {}, batStance(h.stance || {}, 0)), ld); if (M && M.intro && G && G.introT > 0 && G.phase === 'batterUp' && pl === G.batter) pose = M.intro(pl.anim.t, pose); if (L) pose = mirrorPose(pose); break; }
     case 'swing': if (h.archer) { pose = bowShoot(clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0); if (L) pose = mirrorPose(pose); break; } pose = batSwing(h.stance || {}, clamp(a.t / (a.dur || 0.36), 0, 1), a.up || 0, a.pre || 0); if (L) pose = mirrorPose(pose); break;
     case 'pitch': if (a.bowShot) { pose = bowPitch(clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; } { const d = h.delivery || { type: 'over', kick: 0.3 }; pose = pitchDelivery(d, clamp(t / (a.dur || 1.05), 0, 1)); if (TL) pose = mirrorPose(pose); break; }
     case 'pstand': if (h.archer && G && G.fld && G.fld.armed && G.fld.armed.kind === 'pitch' && G.fld.pos.P === pl) { pose = bowPitch(0.2 + 0.08 * Math.sin(t * 3)); if (TL) pose = mirrorPose(pose); break; } // 射日神箭 armed: bow up, ball nocked
-    case 'pstand': { pose = POSE.stand(t); pose.glove = 'L'; pose.yaw = 0; pose.hR = [0.05, 0.55, 0.15]; pose.hL = [-0.05, 0.56, 0.16]; if (TL) pose = mirrorPose(pose); break; }
-    case 'run': pose = POSE.run(t * (pl.runSpeed * 1.25), a.runner ? null : pl.gloveHand, 1); break;
-    case 'ready': pose = POSE.ready(t, pl.gloveHand); break;
+    case 'pstand': { pose = POSE.stand(t); pose.glove = 'L'; pose.yaw = 0; pose.hR = [0.05, 0.55, 0.15]; pose.hL = [-0.05, 0.56, 0.16]; if (M && G && !LIVE[G.phase]) { const k = win1(t % 6.5, 1.6, 4.4, 0.4); if (k > 0) pose = lerpPose(pose, M.idle(t), k); } if (TL) pose = mirrorPose(pose); pose.glove = pl.gloveHand; break; }
+    case 'run': if (M) { pose = M.run(t * (pl.runSpeed * 1.25), t); if (!a.runner) pose.glove = pl.gloveHand; break; } pose = POSE.run(t * (pl.runSpeed * 1.25), a.runner ? null : pl.gloveHand, 1); break;
+    case 'ready': if (M && G && !LIVE[G.phase]) { pose = Object.assign({}, M.idle(t), { glove: pl.gloveHand }); break; } pose = POSE.ready(t, pl.gloveHand); break;
     case 'squat': pose = POSE.squat(t, pl.gloveHand); break;
     case 'sumo': pose = POSE.sumo(t, pl.gloveHand); break;
     case 'catchP': { pose = (h.stance && h.stance.style === 'sumo') ? POSE.sumo(t, pl.gloveHand) : POSE.squat(t, pl.gloveHand); pose.hL = [-0.05, 0.62, 0.32]; break; }
     case 'catch': { const tg = a.tgt ? worldToLocal(pl, a.tgt) : [0, 0.8, 0.3]; pose = POSE.catchAt(tg, pl.gloveHand); break; }
     case 'jump': pose = POSE.jumpCatch(pl.gloveHand); break;
-    case 'throw': pose = POSE.throwPose(clamp(t / 0.4, 0, 1), pl.gloveHand); if (h.throws === 'L') pose = mirrorPose(pose); break;
+    case 'throw': pose = heroThrow(h.id, clamp(t / 0.4, 0, 1), pl.gloveHand); if (h.throws === 'L') pose = mirrorPose(pose); break;
     case 'hurt': pose = POSE.hurt(clamp(t * 3, 0, 1)); break;
     case 'ko': pose = t < 0.5 ? POSE.hurt(1) : POSE.lying(t); break;
     case 'slide': pose = POSE.slide(t); break;
     case 'dive': pose = POSE.dive(pl.gloveHand, a.side || -1); break;
-    case 'cheer': pose = POSE.cheer(t); break;
-    case 'fist': pose = POSE.fistPump(t); break;
-    case 'sad': pose = POSE.sad(t); break;
+    case 'cheer': case 'fist': pose = M ? M.win(t) : a.k === 'cheer' ? POSE.cheer(t) : POSE.fistPump(t); break;
+    case 'sad': pose = M ? M.sad(t) : POSE.sad(t); break;
+    case 'act': pose = a.f(t, pl); break; // somebody else's directions: a scene or an incident
     case 'lead': pose = POSE.lead(t); break;
-    case 'trot': pose = POSE.trot(t, a.style); break;
+    case 'trot': if (M) { pose = M.run(t * 11, t); const k = win1(t % 2.6, 0.9, 2.3, 0.25); if (k > 0 && h.id !== 'wukong' && h.id !== 'fujin') { const q = POSE.trot(t, a.style); pose = Object.assign({}, pose, { hR: lerpV(pose.hR, q.hR, k), hL: lerpV(pose.hL, q.hL, k), eR: q.eR, eL: q.eL }); } break; } pose = POSE.trot(t, a.style); break;
     case 'toss': pose = POSE.toss(t); break;
     case 'kneel': pose = POSE.kneel(t); break;
     case 'slip': pose = POSE.slip(t); break;
@@ -925,7 +935,7 @@ function playerPose(pl, t) {
     case 'umpK': pose = POSE.umpK(t); if (pl.pos[0] < 0) pose = mirrorPose(pose); break;
     case 'umpHR': pose = POSE.umpHR(t); if (pl.pos[0] < 0) pose = mirrorPose(pose); break;
     case 'umpFoul': pose = POSE.umpFoul(t); break;
-    default: pose = POSE.stand(t);
+    default: pose = M && G && G.phase !== 'scene' ? M.idle(t) : POSE.stand(t);
   }
   return pose;
 }
@@ -942,6 +952,7 @@ const ANIM_FPS = 60;
 function animatePlayer(pl, dt) {
   pl.anim.t += dt; pl.animT += dt;
   if (pl.dizzy > 0) pl.dizzy -= dt;
+  if (pl.hotT > 0) { pl.hotT -= dt; acting(pl, HOTHAND); if (rand() < 0.6) puff(handAt(pl, pl.gloveHand), 1, [0.92, 0.9, 0.88], 0.3, 0.3, 0.9); if (pl.hotT <= 0) pl.setAnim(pl.fpos === 'C' ? 'squat' : 'ready'); }
   if (pl.sootT > 0) { pl.sootT -= dt; const k = clamp(pl.sootT / 0.5, 0, 1) * 0.72; pl.sprite.tint = [1 - k, 1 - k, 1 - k * 0.96, 1]; }
   if (pl.sprite.flash > 0) pl.sprite.flash = Math.max(0, pl.sprite.flash - dt * 4);
   if (pl.flyVel) {
@@ -951,19 +962,26 @@ function animatePlayer(pl, dt) {
   }
   if ((pl.lift > 0 || pl.liftV) && G.phase !== 'play' && !pl.koFly) { pl.liftV -= 18 * dt; pl.lift += pl.liftV * dt; if (pl.lift <= 0) { pl.lift = 0; pl.liftV = 0; } }
   if (pl.ko && pl.anim.k !== 'ko') pl.setAnim('ko');
-  pl.sprite.lift = pl.lift;
+  pl.sprite.lift = pl.lift - (pl.sink || 0) + (pl.hopT > 0 ? Math.sin(clamp(pl.hopT / 0.3, 0, 1) * PI) * 0.45 : 0); if (pl.xrayT > 0) pl.xrayT -= dt; if (pl.wear) wearTick(pl, dt); if (pl.spinT > 0) { pl.spinT -= dt; pl.yaw += dt * 22; }
   pl.sprite.pos = pl.pos; pl.sprite.yaw = pl.yaw;
-  pl.sprite.scale = (pl.hero.look.scale || 1) * (pl.giant ? 2.4 : 1);
-  pl.sprite.sq = pl.anim.k === 'swing' && !pl.hero.archer ? swingSq(clamp(pl.anim.t / (pl.anim.dur || 0.36), 0, 1)) : [1, 1];
-  if (pl.giant > 0) { pl.giant -= dt; if (pl.giant < 0) pl.giant = 0; }
+  { const T = pl.bigT || 1, k = pl.big || 1; if (T !== k || pl.bigV) { pl.bigV = ((pl.bigV || 0) + (T - k) * 260 * dt) * Math.exp(-dt * 13); pl.big = Math.max(0.3, k + pl.bigV * dt); if (Math.abs(T - pl.big) < 0.004 && Math.abs(pl.bigV) < 0.02) { pl.big = T; pl.bigV = 0; } } } // growing and shrinking, with a wobble
+  if (pl.sinkT !== undefined && pl.sink !== pl.sinkT) pl.sink = lerp(pl.sink || 0, pl.sinkT, Math.min(1, dt * 5)) * (Math.abs((pl.sink || 0) - pl.sinkT) < 0.004 ? 0 : 1) + (Math.abs((pl.sink || 0) - pl.sinkT) < 0.004 ? pl.sinkT : 0);
+  pl.sprite.scale = (pl.hero.look.scale || 1) * (pl.big || 1);
+  pl.sprite.sq = pl.anim.k === 'swing' && !pl.hero.archer ? swingSq(clamp(pl.anim.t / (pl.anim.dur || 0.36), 0, 1)) : pl.fat ? [pl.fat, 1 - (pl.fat - 1) * 0.3] : [1, 1];
   // quantized pose time
   const f = Math.floor(pl.anim.t * ANIM_FPS); // the swing is fast: every frame of it is drawn
-  const key = pl.anim.k + ':' + f;
-  if (key !== pl.poseKeyRaw) {
+  const act = pl.anim.k + (pl.anim.k === 'ready' && G && LIVE[G.phase] ? '!' : ''), key = act + ':' + f, sp = pl.sprite;
+  if (act !== pl.act) { // no jump between one pose and the next
+    const d = BLEND[pl.anim.k]; if (sp.pose && d !== 0 && !(pl.act === undefined)) { pl.from = sp.pose; pl.fromT = 0; pl.fromD = d || 0.15; } else pl.from = null; pl.act = act;
+  }
+  if (key !== pl.poseKeyRaw || pl.from) {
     pl.poseKeyRaw = key;
     const tq = f / ANIM_FPS;
-    pl.sprite.look._t = pl.animT;
-    pl.sprite.pose = playerPose(pl, pl.anim.k === 'bat' || pl.anim.k === 'swing' || pl.anim.k === 'ready' || pl.anim.k === 'squat' || pl.anim.k === 'sumo' || pl.anim.k === 'pstand' || pl.anim.k === 'lead' || pl.anim.k === 'umpSet' ? pl.animT : tq);
-    pl.sprite.poseKey = key + ':' + (pl.ko ? 1 : 0);
+    sp.look._t = pl.animT;
+    let P = playerPose(pl, LOOPS[pl.anim.k] ? pl.animT : tq);
+    if (pl.from) { pl.fromT += dt; const k = pl.fromT / pl.fromD; if (k < 1) { const q = pl.from, turn = Math.round(((q.yaw || 0) - (P.yaw || 0)) / TAU) * TAU; P = lerpPose(turn ? Object.assign({}, q, { yaw: q.yaw - turn }) : q, P, smooth(k)); } else pl.from = null; }
+    sp.pose = P; sp.poseKey = key + ':' + (pl.ko ? 1 : 0);
   }
+  sp.face = bruised(pl, moodOf(pl, dt));
 }
+const BLEND = { swing: 0, hurt: 0.06, ko: 0.08, catch: 0.07, throw: 0.05, dive: 0.05, jump: 0.05, slip: 0.05, bat: 0.22, pitch: 0.12 }, LOOPS = { bat: 1, swing: 1, ready: 1, squat: 1, sumo: 1, pstand: 1, lead: 1, umpSet: 1, stand: 1 };

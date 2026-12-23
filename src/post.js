@@ -22,7 +22,7 @@ void main(){
   o = vec4(c, 1.0);
 }`, ['aCorner']);
   PROG.comp = glProgram(VS, `in vec2 vUV; uniform sampler2D uScene, uBlur, uBloomT, uDepth;
-uniform vec2 uFocus; uniform float uNear, uFar, uBloom, uDof, uVig, uSat, uFlash; uniform vec3 uLift, uGain, uFlashCol; uniform int uFull;
+uniform vec2 uFocus; uniform float uNear, uFar, uBloom, uDof, uVig, uSat, uFlash; uniform vec3 uLift, uGain, uFlashCol; uniform int uFull; uniform vec4 uCut;
 out vec4 o;
 vec3 fxaa(vec2 uv){ // smooths the ink lines
   vec2 px = 1.0/vec2(textureSize(uScene, 0)); const vec3 W = vec3(0.299,0.587,0.114);
@@ -38,21 +38,23 @@ vec3 fxaa(vec2 uv){ // smooths the ink lines
 }
 float linZ(float d){ float z = d*2.0-1.0; return 2.0*uNear*uFar/(uFar+uNear - z*(uFar-uNear)); }
 void main(){
-  vec3 s = fxaa(vUV);
+  float sd = 0.0; vec2 uv = vUV; if(uCut.w > 0.0){ sd = dot(vUV - 0.5, uCut.xy); uv += vec2(-uCut.y, uCut.x)*(sd > 0.0 ? uCut.z : -uCut.z); } // sliced in two along a line
+  vec3 s = fxaa(uv);
   vec3 c = s;
   if(uFull == 1){
-    vec3 b = texture(uBlur, vUV).rgb;
-    float z = linZ(texture(uDepth, vUV).r);
+    vec3 b = texture(uBlur, uv).rgb;
+    float z = linZ(texture(uDepth, uv).r);
     float coc = clamp((abs(z - uFocus.x) - uFocus.y) / (uFocus.y*2.0 + z*0.35), 0.0, 1.0);
     coc *= uDof;
     c = mix(s, b, coc);
-    c += texture(uBloomT, vUV).rgb * uBloom;
+    c += texture(uBloomT, uv).rgb * uBloom;
   }
   c = c*uGain + uLift*(1.0-c);
   float l = dot(c, vec3(0.299,0.587,0.114));
   c = mix(vec3(l), c, uSat);
   vec2 q = vUV - 0.5; c *= 1.0 - dot(q,q)*uVig;
   c = mix(c, uFlashCol, uFlash);
+  if(uCut.w > 0.0) c = mix(c, vec3(1.0), step(abs(sd), uCut.w));
   c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898,78.233)))*43758.5453) - 0.5)/255.0;
   o = vec4(c, 1.0);
 }`, ['aCorner']);
@@ -116,10 +118,11 @@ function postEnd() {
   gl.uniform2fv(pr.u.uFocus, POST.focus);
   gl.uniform1f(pr.u.uNear, R.near); gl.uniform1f(pr.u.uFar, R.far);
   gl.uniform1f(pr.u.uBloom, POST.bloom); gl.uniform1f(pr.u.uDof, POST.dof);
-  gl.uniform1f(pr.u.uVig, POST.vig); gl.uniform1f(pr.u.uSat, POST.sat);
+  gl.uniform1f(pr.u.uVig, POST.vig); gl.uniform1f(pr.u.uSat, POST.sat * (POST.satK === undefined ? 1 : POST.satK));
   gl.uniform3fv(pr.u.uLift, POST.lift); gl.uniform3fv(pr.u.uGain, POST.gain);
   gl.uniform1f(pr.u.uFlash, POST.flash); gl.uniform3fv(pr.u.uFlashCol, POST.flashCol);
   gl.uniform1i(pr.u.uFull, full ? 1 : 0);
+  { const k = STAGE.slash; if (k) { const q = clamp(k.t / 0.07, 0, 1), o = clamp((k.sec - k.t) / 0.22, 0, 1); gl.uniform4f(pr.u.uCut, Math.sin(k.a), Math.cos(k.a), k.off * smooth(clamp((k.t - 0.06) / 0.2, 0, 1)) * o, Math.max(0.0008, 0.012 * q * o)); } else gl.uniform4f(pr.u.uCut, 0, 1, 0, 0); }
   gl.bindVertexArray(R.quadVAO);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   gl.bindVertexArray(null);

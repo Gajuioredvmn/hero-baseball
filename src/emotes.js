@@ -41,9 +41,10 @@ const EMO = {
   strikeout(B, P, swung) {
     const r = rand(); if (!swung && r < 0.6) this.show(B, 'soul', 1.6, 0.35); else if (r < 0.45) { B.cry = 1.5; this.show(B, 'gloom', 1.6); } else if (r < 0.75) this.show(B, 'vein', 1.4, 0.2); else this.show(B, 'gloom', 1.6, 0.1);
     if (P && !P.ko) { P.setAnim('fist'); this.show(P, 'spark', 1.2, 0.15); if (G.isUserDefense() && G.outs < 3) G.gagCam = { who: P, t: 1.15, d: 3, h: 0.75, side: rand() < 0.5 ? 1 : -1, id: 'k' + (this.kn = (this.kn || 0) + 1), up: 0.9, res: 1, front: 1 }; }
+    if (rand() < 0.75) SHOW.after(0.35, () => { if (B.ko || G.phase !== 'result') return; if (G.isUserDefense() && P && !P.ko && VOICE[P.hero.id].k && rand() < 0.4) react(P, 'k', { side: 1, top: 0.56 }); else react(B, 'out', G.isUserDefense() ? { side: -1, top: 0.56 } : {}); });
   },
   result(kind, B, P) { // after the play
-    if (kind === 'hr') { if (P) this.show(P, 'gloom', 2); } else if (kind === 'hit') { if (P) this.show(P, rand() < 0.5 ? 'vein' : 'sweat', 1.3); this.show(B, 'note', 1.3); } else if (kind === 'out') { if (rand() < 0.4) this.show(B, rand() < 0.5 ? 'vein' : 'sweat', 1.2); }
+    if (kind === 'hr') { if (P) this.show(P, 'gloom', 2); } else if (kind === 'hit') { if (P) this.show(P, rand() < 0.5 ? 'vein' : 'sweat', 1.3); this.show(B, 'note', 1.3); if (rand() < 0.5) SHOW.after(0.25, () => { if (G.phase === 'result') react(B, 'hit', { side: 1, top: 0.5 }); }); } else if (kind === 'out') { if (rand() < 0.4) this.show(B, rand() < 0.5 ? 'vein' : 'sweat', 1.2); }
   },
 };
 

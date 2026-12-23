@@ -1,12 +1,15 @@
 // ===== show.js : staged scenes (home-run lap, brawls, protests) and the silly things that happen during a game =====
+// a joke that trips over itself must not take the game down with it
+const guard = (fn, fail) => { try { return fn(); } catch (e) { console.error('show: ' + (e && e.stack || e)); if (fail) fail(); } };
 const SHOW = {
-  actors: [], bubbles: [], confetti: 0, _acc: 0,
+  actors: [], bubbles: [], timers: [], confetti: 0, _acc: 0,
+  after(sec, fn) { this.timers.push({ t: sec, fn, g: G }); }, // on the clock of the game: waits in slow motion and while paused
   // actor: { m: prop name | fn(a), pos, yaw, scale, rot, sq, life, upd(a, dt), shadow, small: no enlarging in wide shots }
-  add(a) { a = Object.assign({ pos: [0, 0, 0], yaw: 0, scale: 1, t: 0, life: 3 }, a); this.actors.push(a); return a; },
-  clear() { this.actors = []; for (const b of this.bubbles) b.el.remove(); this.bubbles = []; this.confetti = 0; EMO.clear(); },
+  add(a) { a = Object.assign({ pos: [0, 0, 0], yaw: 0, scale: 1, t: 0, life: 3, tag: this.tag }, a); this.actors.push(a); return a; },
+  clear() { this.actors = []; this.timers = []; ST.awol = 0; for (const b of this.bubbles) b.el.remove(); this.bubbles = []; this.confetti = 0; EMO.clear(); },
   update(dt) {
-    EMO.update(dt);
-    for (let i = this.actors.length - 1; i >= 0; i--) { const a = this.actors[i]; a.t += dt; if (a.upd) a.upd(a, dt); if (a.t >= a.life || a.dead) { if (a.end) a.end(a); this.actors.splice(this.actors.indexOf(a), 1); } }
+    EMO.update(dt); if (this.timers.length) { const due = []; this.timers = this.timers.filter(q => (q.t -= dt) > 0 || !due.push(q)); for (const q of due) if (q.g === G) guard(q.fn); }
+    for (let i = this.actors.length - 1; i >= 0; i--) { const a = this.actors[i]; a.t += dt; if (a.upd) guard(() => a.upd(a, dt), () => { a.dead = true; a.end = null; }); if (a.t >= a.life || a.dead) { if (a.end) guard(() => a.end(a)); const k = this.actors.indexOf(a); if (k >= 0) this.actors.splice(k, 1); } }
     if (this.confetti > 0 && R.camPos) { // paper streamers drifting down in front of the lens
       this.confetti -= dt; this._acc += dt * 46; const C = [[1, 0.24, 0.2], [1, 0.84, 0.2], [0.2, 0.55, 1], [0.3, 0.85, 0.45], [1, 0.5, 0.75], [1, 1, 1]];
       while (this._acc >= 1) { this._acc -= 1; const d = rrange(3.5, 13), p = vadd(vmad(vmad(R.camPos, R.camFwd, d), R.camRight, gauss() * d * 0.34), [0, d * rrange(0.25, 0.62), 0]), c = C[Math.floor(rand() * 6)]; FX.emit({ x: p[0], y: p[1], z: p[2], vx: gauss() * 0.7, vy: -rrange(0.5, 1.6), vz: gauss() * 0.7, life: rrange(1.6, 2.8), size: rrange(0.05, 0.1) * (0.7 + d * 0.05), r: c[0], g: c[1], b: c[2], grav: 0.5, drag: 0.4 }); }
@@ -20,13 +23,15 @@ const SHOW = {
       const b = this.bubbles[i]; b.t += dt; if (b.t > b.life || !G) { b.el.remove(); this.bubbles.splice(i, 1); }
     }
   },
+  // a stand-in for a hero (shadow doubles, tiny monkeys ...): a: { hero, pose: t => ..., face, dis: see-through } and whatever an actor has
+  double(a) { a = this.add(a); a.sp = makeHeroSprite(a.hero.hero || a.hero); a.k0 = a.sp.scale; return a; },
   // called after the camera has moved
   layout() {
-    EMO.layout();
+    EMO.layout(); const ttl = document.getElementById('spT'), top = ttl && !ttl.hidden && ttl.className === 'w' ? Math.max(128, innerHeight * 0.285) : 128; // under the headline
     for (const b of this.bubbles) {
       const w = b.who, p = w.sprite ? [w.pos[0], w.pos[1] + w.lift + 1.42 * (w.sprite.scale || 1) * (w.sprite.vis || 1), w.pos[2]] : vadd(w.pos, [0, (w.h || 1.5) * wideScale(w.pos), 0]), s = worldToScreen(p);
       const off = s[2] <= 0 || (w.sprite && !w.sprite.visible); b.el.style.opacity = off ? 0 : 1; if (off) continue;
-      const hw = b.el.offsetWidth / 2 + 8, x = clamp(s[0], hw, innerWidth - hw), y = clamp(s[1] - 14, 128 + b.el.offsetHeight, innerHeight - 90);
+      const hw = b.el.offsetWidth / 2 + 8, x = clamp(s[0], hw, innerWidth - hw), y = clamp(s[1] - 14, top + b.el.offsetHeight, innerHeight - 90);
       b.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`; b.el.style.setProperty('--tx', clamp(s[0] - x, -hw + 26, hw - 26).toFixed(0) + 'px');
     }
   },
@@ -38,9 +43,10 @@ const SHOW = {
   },
   draw(H) {
     for (const a of this.actors) {
-      if (a.hide) continue; const m = typeof a.m === 'function' ? a.m(a) : a.m; if (!m) continue;
-      const k = a.small ? 1 : wideScale(a.pos, a.scale);
-      toonMesh(prop(m), { pos: a.pos, yaw: a.yaw, scale: a.scale * k, rot: a.rot, sq: a.sq, tint: a.tint, flash: a.flash, pivot: a.pivot }, H);
+      if (a.hide) continue; const k = a.small ? 1 : wideScale(a.pos, a.scale);
+      if (a.sp) { const q = a.sp; q.pos = a.pos; q.lift = 0; q.yaw = a.yaw; q.vis = k; q.scale = a.k0 * a.scale; q.look._t = a.t; q.pose = a.pose(a.t, a); q.face = typeof a.face === 'function' ? a.face(a.t, a) : a.face; q.dis = a.dis || 0; q.sq = a.sq || [1, 1]; q.tint = a.tint || [1, 1, 1, 1]; q.flash = a.flash || 0; toonDraw(q, R.envTone || [1, 1, 1], H); if (a.wear) drawWear({ sprite: q, wear: a.wear, hero: a.hero }, H); continue; }
+      const m = typeof a.m === 'function' ? a.m(a) : a.m; if (!m) continue;
+      toonMesh(prop(m), { pos: a.pos, yaw: a.yaw, scale: a.scale * k, rot: a.rot, mat: a.mat, sq: a.sq, tint: a.tint, flash: a.flash, pivot: a.pivot, dis: a.dis, ink: a.ink }, H);
     }
     // stars going round the heads of anybody who has just been hit
     if (G && G.phase === 'flight' && G.pitch && G.pitch.junk) { const j = G.pitch.junk, k = G.pitch.t; toonMesh(prop(j === 'chicken' && (k * 14 | 0) % 2 ? 'chicken2' : j), { pos: vadd(FLD.ball.pos, [0, j === 'chicken' ? -0.35 : 0, 0]), scale: j === 'chicken' ? 0.8 : 1.15, rot: j === 'chicken' ? [0, 0, Math.sin(k * 20) * 0.3] : [k * 9, 0, k * 4], yaw: 0 }, H); }

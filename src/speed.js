@@ -25,7 +25,7 @@ const SPD = {
     if (G.phase !== 'play' && G.phase !== 'result') return null;
     if (b.state === 'throw') return { k: 'throw', heat: 0.35, col: [0.36, 0.8, 1], tau: 0.13, max: 6 };
     if (b.state === 'fly' || b.state === 'loose') {
-      if (b.invisible && FLD.playT < 1.5) return null;
+      if (b.mask || (b.invisible && FLD.playT < 1.5)) return null;
       const c = G.contact || {}, t = c.tier || 0, heat = clamp((this.v - 10) / 26, 0, 1);
       return { k: 'hit', heat, col: b.killer ? [1, 0.14, 0.08] : c.hrBound ? [1, 0.7, 0.1] : t >= 2 ? [1, 0.5, 0.12] : t === 1 ? [1, 0.86, 0.24] : [0.8, 0.9, 1], tau: b.state === 'loose' ? 0.12 : 0.19 + 0.05 * t, max: 13 };
     }
@@ -110,7 +110,7 @@ const SPD = {
     const col = [[1, 0, 0], [0, 1, 0], [0, 0, 1]].map(e => { const r = rot(e), k = vdot(r, d); return vscale(vadd(vscale(r, q), vscale(d, k * (st - q))), s); }); // squash across, stretch along
     TJ1.set([col[0][0], col[1][0], col[2][0], 0, col[0][1], col[1][1], col[2][1], 0, col[0][2], col[1][2], col[2][2], 0]);
     gl.uniform3f(u.uOrg, pos[0], pos[1], pos[2]); gl.uniform3f(u.uRot, 1, 0, 1); gl.uniform2f(u.uSq, 1, 1); const t = tint || [1, 1, 1];
-    gl.uniform3fv(u.uEnv, [1.04, 1.04, 1.04]); gl.uniform3f(u.uTint, t[0], t[1], t[2]); gl.uniform3f(u.uFlash, 0.06, 0.06, 0.06); gl.uniform1f(u.uGray, 0); gl.uniform2f(u.uFist, 0, 0);
+    gl.uniform3fv(u.uEnv, [1.04, 1.04, 1.04]); if (W8.snow && !tint) gl.uniform3f(u.uTint, 1, 0.6, 0.2); /* orange ball in the snow */ else gl.uniform3f(u.uTint, t[0], t[1], t[2]); gl.uniform3f(u.uFlash, 0.06, 0.06, 0.06); gl.uniform1f(u.uGray, 0); gl.uniform2f(u.uFist, 0, 0);
     gl.uniform4fv(u.uJ, TJ1); gl.bindTexture(gl.TEXTURE_2D, TOON.white); gl.bindVertexArray(this.mesh.vao); gl.disable(gl.CULL_FACE);
     const px = s * H / (2 * D * Math.tan(R.fovy / 2)), ink = clamp(px * 0.16, 1, H * 0.0032);
     gl.uniform1f(u.uInk, 1); gl.uniform1f(u.uOL, ink); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.drawArrays(gl.TRIANGLES, 0, this.mesh.n); gl.disable(gl.CULL_FACE);

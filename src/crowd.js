@@ -21,14 +21,14 @@ function toonMesh(m, o, H) {
   const gl = R.gl, u = PROG.toon.u, s = o.scale || 1, p = o.pos;
   const D = (p[0] - R.camPos[0]) * R.camFwd[0] + (p[1] - R.camPos[1]) * R.camFwd[1] + (p[2] - R.camPos[2]) * R.camFwd[2]; if (D < 0.2) return;
   const ink = o.ink !== undefined ? o.ink : clamp(H / (2 * D * Math.tan(R.fovy / 2)) * Math.min(1.4, s) * 0.0135, 0.9, H * 0.0042), t = o.tint || [1, 1, 1], f = o.flash || 0, e = R.envTone || [1, 1, 1];
-  const r = o.rot ? EUL(o.rot[0], o.rot[1], o.rot[2]) : [1, 0, 0, 0, 1, 0, 0, 0, 1], pv = o.pivot || [0, 0, 0];
+  const r = o.mat || (o.rot ? EUL(o.rot[0], o.rot[1], o.rot[2]) : [1, 0, 0, 0, 1, 0, 0, 0, 1]), pv = o.pivot || [0, 0, 0];
   const T = [0, 1, 2].map(k => pv[k] - (r[k * 3] * pv[0] + r[k * 3 + 1] * pv[1] + r[k * 3 + 2] * pv[2]));
   TJ1.set([r[0], r[1], r[2], T[0], r[3], r[4], r[5], T[1], r[6], r[7], r[8], T[2]]);
   gl.uniform3f(u.uOrg, p[0], p[1], p[2]); gl.uniform3f(u.uRot, Math.cos(o.yaw || 0), Math.sin(o.yaw || 0), s); gl.uniform2f(u.uSq, o.sq ? o.sq[0] : 1, o.sq ? o.sq[1] : 1);
   gl.uniform3fv(u.uEnv, e); gl.uniform3f(u.uTint, t[0], t[1], t[2]); gl.uniform3f(u.uFlash, f, f, f); gl.uniform1f(u.uGray, 0); gl.uniform2f(u.uFist, 0, 0);
-  gl.uniform4fv(u.uJ, TJ1); gl.bindTexture(gl.TEXTURE_2D, TOON.white); gl.bindVertexArray(m.vao);
+  gl.uniform4fv(u.uJ, TJ1); gl.bindTexture(gl.TEXTURE_2D, TOON.white); gl.bindVertexArray(m.vao); if (o.dis) gl.uniform1f(u.uDis, o.dis);
   if (ink > 0) { gl.uniform1f(u.uInk, 1); gl.uniform1f(u.uOL, ink); gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT); gl.drawArrays(gl.TRIANGLES, 0, m.n); gl.disable(gl.CULL_FACE); }
-  gl.uniform1f(u.uInk, 0); gl.uniform1f(u.uOL, 0); gl.drawArrays(gl.TRIANGLES, 0, m.n);
+  gl.uniform1f(u.uInk, 0); gl.uniform1f(u.uOL, 0); gl.drawArrays(gl.TRIANGLES, 0, m.n); if (o.dis) gl.uniform1f(u.uDis, 0);
   gl.bindVertexArray(null);
 }
 // shape shorthands for props

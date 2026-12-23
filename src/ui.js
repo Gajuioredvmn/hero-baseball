@@ -14,7 +14,7 @@ const COVERS = { // [headline, what the star says]
   hermes: ['二壘壘包被偷走了', '只是順手\n全部順手'], athena: ['她的暗號比考試難', '照我的戰術\n已經贏了'], achilles: ['護踝大特價到今天', '打哪都行\n別打腳踝！'], odin: ['烏鴉偷看暗號被抓', '我只用\n一隻眼看球'],
   apollo: ['太陽太大請戴墨鏡', '我不是耀眼\n是真的在發光'], medusa: ['主審看傻變成石頭', '看球就好\n別看我'], thor: ['鎚子過不了安檢', '球太小\n鎚子太大'], chronos: ['這一局打了三百年', '等我一下\n一百年就好'],
 };
-const BLURBS = ['豬八戒把板凳坐垮了', '一寸法師掉進手套找不到', '沙悟淨：大家好像忘了我', '別冊附錄 紙雷神之鎚', '本期隨書贈送 香蕉皮一片', '野狗第九度叼走比賽用球', '牛群又衝進球場', '地鼠偷走二壘壘包', '主審又被球打到頭', '讀者投票 最想被誰的球砸到', '特別企劃 24 位神明的午餐'];
+const BLURBS = ['湖中女神拒絕退還銀球', '巨大鴿子宣布參選主審', '投手的媽媽要求加薪', '天氣預報：下午有魚', '豬八戒把板凳坐垮了', '一寸法師掉進手套找不到', '沙悟淨：大家好像忘了我', '別冊附錄 紙雷神之鎚', '本期隨書贈送 香蕉皮一片', '野狗第九度叼走比賽用球', '牛群又衝進球場', '地鼠偷走二壘壘包', '主審又被球打到頭', '讀者投票 最想被誰的球砸到', '特別企劃 24 位神明的午餐'];
 const UI = {
   opts: { team: 'E', innings: 3, diff: 'normal', first: 1 },
   portraits: {}, hintT: 0, strokeCtx: null, baseBtns: [], mode: null,
@@ -33,7 +33,7 @@ const UI = {
     document.querySelectorAll('.seg').forEach(seg => seg.querySelectorAll('button').forEach(b => b.onclick = () => { SFX.click(); seg.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); const k = seg.dataset.opt; this.opts[k] = k === 'diff' ? b.dataset.v : +b.dataset.v; }));
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { SFX.click(); this.renderRoster(b.dataset.t); });
     $('#cdClose').onclick = () => this.closeCard(); $('#cardView').onclick = e => { if (e.target === e.currentTarget) this.closeCard(); };
-    $('#cdPrev').onclick = () => this.stepCard(-1); $('#cdNext').onclick = () => this.stepCard(1); $('#cdSong').onclick = () => this.cardSong(); $('.cdArt').onclick = () => { if (this.card) { this.card.act = 0; SFX.init(); SFX.swing(); } };
+    $('#cdPrev').onclick = () => this.stepCard(-1); $('#cdNext').onclick = () => this.stepCard(1); $('#cdSong').onclick = () => this.cardSong(); $('.cdArt').onclick = () => { if (this.card) { SFX.init(); this.cardAct(this.card.i + 1); } };
     $('#btnStart').onclick = () => { SFX.init(); SFX.click(); MAIN.startGame(this.opts); };
     $('#pauseBtn').onclick = () => { SFX.click(); MAIN.pause(true); };
     $('#btnResume').onclick = () => { SFX.click(); MAIN.pause(false); };
@@ -78,14 +78,14 @@ const UI = {
   pauseFace() { const i = $('.pzTop img'); if (!i.src) { const sp = makeHeroSprite(UMP_HERO); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.umpFoul(1); i.src = this.sticker(toonPicture(sp, 150, 150, { yaw: 0.2, tall: 1.75, cy: 0.8 }), 6).toDataURL(); } },
 
   // ---------- portraits ----------
-  portrait(h, ppm = 36, front = true) {
-    const key = h.id + ppm + front;
+  portrait(h, ppm = 36, front = true, mood = 'proud') {
+    const key = h.id + ppm + front + mood;
     if (this.portraits[key]) return this.portraits[key];
     const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1;
     let pose = h.delivery ? POSE.stand(0) : batStance(h.stance || {}, 0.6);
     if (h.delivery) { pose.glove = h.throws === 'L' ? 'R' : 'L'; pose.hR = [0.12, 0.45, 0.18]; pose.hL = [-0.12, 0.45, 0.18]; }
     else if (h.bats === 'L') pose = mirrorPose(pose);
-    sp.pose = pose;
+    sp.pose = pose; sp.face = FACE_D[h.id] ? lookOf(h.id, mood) : null; FACE.left = 2;
     const px = Math.round(ppm * 4.2);
     return (this.portraits[key] = toonPicture(sp, px, px, { yaw: (front ? 0.45 : 1.2) * (h.bats === 'L' && !h.delivery ? -1 : 1), tall: 1.72, cy: 0.79 }).toDataURL());
   },
@@ -96,15 +96,15 @@ const UI = {
     const ring = (r, col) => { const c = mkCanvas(S, S), q = c.getContext('2d'); for (let i = 0; i < 20; i++) put(q, Math.cos(i / 20 * TAU) * r, Math.sin(i / 20 * TAU) * r); q.globalCompositeOperation = 'source-in'; q.fillStyle = col; q.fillRect(0, 0, S, S); g.drawImage(c, 0, 0); };
     ring(bd * 1.400, '#1d1020'); ring(bd, '#ffffff'); put(g, 0, 0); return o;
   },
-  face(h) { // head and shoulders, as a sticker
-    const k = 'face' + h.id; if (this.portraits[k]) return this.portraits[k];
-    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = Object.assign(POSE.stand(0), { root: [0, 0.43, 0], hPitch: -0.04 });
+  face(h, mood = 'focus') { // head and shoulders, as a sticker
+    const k = 'face' + h.id + mood; if (this.portraits[k]) return this.portraits[k];
+    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.face = FACE_D[h.id] ? lookOf(h.id, mood) : null; FACE.left = 2; sp.pose = Object.assign(POSE.stand(0), { root: [0, 0.43, 0], hPitch: -0.04 });
     const cv = toonPicture(sp, 150, 150, { yaw: 0.42, tall: 1.900, cy: 0.86 }), c = mkCanvas(cv.width, cv.height), g = c.getContext('2d'); g.drawImage(cv, 0, 0); g.globalCompositeOperation = 'destination-in'; g.beginPath(); g.ellipse(c.width / 2, c.height * 0.36, c.width * 0.47, c.height * 0.355, 0, 0, TAU); g.fill(); // cut round the shoulders
     return (this.portraits[k] = this.sticker(c, 7, 168).toDataURL());
   },
   portraitCanvas(h) { // cheering, for the big screen
     const k = 'cv' + h.id; if (this.portraits[k]) return this.portraits[k];
-    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.fistPump(0.3); return (this.portraits[k] = toonPicture(sp, 190, 190, { yaw: 0.35, tall: 1.75, cy: 0.8 }));
+    const sp = makeHeroSprite(h); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.fistPump(0.3); sp.face = FACE_D[h.id] ? lookOf(h.id, 'win') : null; FACE.left = 2; return (this.portraits[k] = toonPicture(sp, 190, 190, { yaw: 0.35, tall: 1.75, cy: 0.8 }));
   },
   fillTeamFaces() {
     const pick = { E: ['susanoo', 'wukong', 'nezha'], W: ['thor', 'zeus', 'athena'] };
@@ -136,17 +136,25 @@ const UI = {
       <div class="cdStat">${bars.map(([n, v]) => `<div>${n}<i style="--v:${clamp(v, 0.6, 10) * 10}%"></i></div>`).join('')}</div>
       <div class="cdAb">${this.symbolSvg(h.active.sym)}<div><b><small>${isP ? '魔球' : '必殺'}</small>${h.active.name}</b><p>${h.active.desc}</p></div></div>
       <div class="cdAb pas"><svg viewBox="0 0 28 28" aria-hidden="true"><path d="M14 4v20M5 9l18 10M23 9 5 19" stroke="#1f5be0" stroke-width="3" stroke-linecap="round"/></svg><div><b><small>天賦</small>${h.passive.name}</b><p>${h.passive.desc}</p></div></div>`;
-    const sp = makeHeroSprite(h); sp.yaw = 0; sp.scale = 1; this.card = { h, sp, t: 0, act: -1, acc: 1 }; V.hidden = false; const k = $('.cvCard'); k.scrollTop = 0; k.style.animation = 'none'; void k.offsetWidth; k.style.animation = ''; if (this.song) this.cardSong(true);
+    const sp = makeHeroSprite(h); sp.yaw = 0; sp.scale = 1; this.card = { h, sp, t: 0, i: 0, at: 0, acc: 1 }; this.cardAct(0); V.hidden = false; const k = $('.cvCard'); k.scrollTop = 0; k.style.animation = 'none'; void k.offsetWidth; k.style.animation = ''; if (this.song) this.cardSong(true);
   },
   closeCard() { if (!this.card) return; this.card = null; $('#cardView').hidden = true; if (this.song) this.cardSong(true); },
   stepCard(d) { if (!this.card) return; const L = HEROES.filter(x => x.team === this.card.h.team), i = L.indexOf(this.card.h); SFX.click(); this.openCard(L[(i + d + L.length) % L.length]); },
   cardSong(stop) { const b = $('#cdSong'); if (stop || this.song) { this.song = null; b.textContent = '♪ 聽應援曲'; b.classList.remove('red'); MUSIC.play('title'); return; } if (!this.card) return; SFX.init(); this.song = this.card.h.id; b.textContent = '■ 停下來'; b.classList.add('red'); MUSIC.play('c_' + this.song); },
+  // the man on the card shows what he can do, one thing after another; a tap goes on to the next
+  cardAct(i) {
+    const c = this.card, h = c.h, isP = !!h.delivery, V = VOICE[h.id] || { hit: [''], out: [''] }, L = c.L || (c.L = [
+      ['站姿', 'focus', 2.0], [isP ? '投球' : '打擊', 'effort', isP ? 1.5 : 1.05], ['慶祝', 'win', 2.6, V.hit[0]], ['跑步', 'run', 1.8], ['小習慣', 'tic', 2.6], ['被打到', 'hurt', 1.8, V.hurt && V.hurt[0]], ['沮喪', 'out', 2.6, V.out[0]]]);
+    c.i = i % L.length; c.at = 0; const q = L[c.i]; c.sp.face = lookOf(h.id, q[1]); $('.cdDo').textContent = q[0]; const s = $('.cdSay'); s.textContent = q[3] || ''; s.hidden = !q[3]; if (q[3]) { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; } if (c.i === 1) SFX.swing();
+  },
   cardFrame(dt) {
-    const c = this.card; if (!c) return; c.t += dt; if (c.act >= 0) c.act += dt; c.acc += dt; if (c.acc < 1 / 18) return; c.acc = 0;
-    const h = c.h, isP = !!h.delivery, dur = isP ? 1.500 : 0.95; let P; if (c.act > dur) c.act = -1; c.sp.look._t = c.t + 10;
-    if (c.act >= 0) P = isP ? pitchDelivery(h.delivery, clamp(c.act / 1.200, 0, 1)) : h.archer ? bowShoot(clamp(c.act / 0.8, 0, 1)) : batSwing(h.stance || {}, clamp(c.act / 0.62, 0, 1), 0.1, 0); else if (isP) { P = POSE.stand(c.t); P.glove = 'L'; P.hR = [0.12, 0.46, 0.19]; P.hL = [-0.12, 0.46, 0.19]; } else P = batStance(h.stance || {}, c.t);
-    const left = isP ? h.throws === 'L' : h.bats === 'L'; if (left) P = mirrorPose(P); c.sp.pose = P;
-    const im = toonPicture(c.sp, 180, 180, { yaw: (isP ? 0.35 : 0.5) * (left ? -1 : 1), tall: 1.900, cy: 0.83 }), g = $('.cdArt canvas').getContext('2d'); g.clearRect(0, 0, 360, 360); g.drawImage(im, 0, 0);
+    const c = this.card; if (!c) return; c.t += dt; c.at += dt; if (c.at > c.L[c.i][2]) this.cardAct(c.i + 1); c.acc += dt; if (c.acc < 1 / 20) return; c.acc = 0;
+    const h = c.h, isP = !!h.delivery, M = MV[h.id], k = c.L[c.i][1], t = c.at; let P, lefty = isP ? h.throws === 'L' : h.bats === 'L', yaw = isP ? 0.35 : 0.5; c.sp.look._t = c.t + 10;
+    if (k === 'focus') { if (isP) { P = POSE.stand(c.t); P.glove = 'L'; P.hR = [0.12, 0.46, 0.19]; P.hL = [-0.12, 0.46, 0.19]; } else P = batStance(h.stance || {}, c.t); }
+    else if (k === 'effort') P = isP ? pitchDelivery(h.delivery, clamp(t / 1.200, 0, 1)) : h.archer ? bowShoot(clamp(t / 0.8, 0, 1)) : batSwing(h.stance || {}, clamp(t / 0.62, 0, 1), 0.1, 0);
+    else { lefty = false; yaw = k === 'run' ? 1.05 : 0.22; P = k === 'win' ? M.win(t) : k === 'run' ? M.run(t * 9.5, t) : k === 'tic' ? M.idle(t) : k === 'out' ? M.sad(t) : POSE.hurt(clamp(t * 3, 0, 1)); }
+    if (lefty) P = mirrorPose(P); c.sp.pose = P; FACE.left = 2;
+    const im = toonPicture(c.sp, 180, 180, { yaw: yaw * (lefty ? -1 : 1), tall: 1.900, cy: 0.83 }), g = $('.cdArt canvas').getContext('2d'); g.clearRect(0, 0, 360, 360); g.drawImage(im, 0, 0);
   },
 
   // ---------- HUD ----------
@@ -178,7 +186,7 @@ const UI = {
     $('#oppGauge').classList.toggle('full', op.gauge >= 100);
   },
   batterCard(B, P) {
-    const bc = $('#bcard'), pc = $('#pcard'), put = (el, pl, sub) => { el.style.setProperty('--tc', G.teams[pl.side].meta.color); el.querySelector('.face').src = this.face(pl.hero); el.querySelector('.nm').innerHTML = `${pl.hero.name}<small>#${pl.hero.num}</small>`; el.querySelector('.sub').textContent = sub; };
+    const bc = $('#bcard'), pc = $('#pcard'), put = (el, pl, sub) => { el.style.setProperty('--tc', G.teams[pl.side].meta.color); el.querySelector('.face').src = this.face(pl.hero); el.dataset.f = pl.hero.id + 'focus'; el.querySelector('.nm').innerHTML = `${pl.hero.name}<small>#${pl.hero.num}</small>`; el.querySelector('.sub').textContent = sub; };
     put(bc, B, `${POS_NAME[B.hero.pos] || ''}・${B.hero.bats === 'L' ? '左打' : '右打'}・${heroActive(B, true).name}`);
     put(pc, P, P.hero.delivery ? `魔球・${P.hero.active.name}` : '臨時上陣');
     if (this.cardB !== B) { bc.classList.remove('in'); void bc.offsetWidth; bc.classList.add('in'); } if (this.cardP !== P) { pc.classList.remove('in'); void pc.offsetWidth; pc.classList.add('in'); }
@@ -208,12 +216,12 @@ const UI = {
   hrBanner(title, sub) {
     const el = $('#hrBanner');
     el.querySelector('.hr1').innerHTML = [...title].map(c => PT(c)).join(''); el.querySelector('.hr1').classList.toggle('long', title.length > 3); el.querySelector('.hr2').textContent = sub;
-    el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+    el.classList.toggle('thin', !!(FLD.gag && FLD.gag.k)); el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._hrT); this._hrT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, 2700);
   },
   // ---------- staged scenes, nonsense ----------
-  gag(text) { // a hand-slapped sticker across the picture
-    if (!G || (G.autoAll && !MAIN.auto)) return; const el = $('#gagTag'); el.querySelector('b').textContent = text; el.style.top = $('#hrBanner').hidden && performance.now() - (this.kAt || -9e9) > 1500 ? '' : '46%'; el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  gag(text, top) { // a hand-slapped sticker across the picture
+    if (!G || (G.autoAll && !MAIN.auto)) return; const el = $('#gagTag'); el.querySelector('b').textContent = text; el.style.top = top || ($('#hrBanner').hidden && performance.now() - (this.kAt || -9e9) > 1500 ? '' : '46%'); el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
     clearTimeout(this._ggT); this._ggT = setTimeout(() => { el.classList.remove('on'); el.hidden = true; }, 2300);
   },
   sceneStart(S) { $('#hud').classList.add('cut'); this.hideHint(); this.hidePitchUI(); this.clearBaseBtns(); const h = $('#sceneHint'); h.textContent = S.hint || ''; h.hidden = !S.hint; },
@@ -221,6 +229,10 @@ const UI = {
   trotBar(B, kind, dist, T) {
     const el = $('#trotBar'); el.style.setProperty('--c', T.meta.color); el.style.setProperty('--d', T.meta.dark); el.querySelector('.tbN').textContent = B.hero.name; el.querySelector('.tbK').textContent = kind; el.querySelector('.tbD').textContent = `${dist} 公尺`;
     el.hidden = false; el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  },
+  // somebody has hit the floodlights: all that can be seen is eyes
+  lightsOut(sec) {
+    if (!FX.layer || (G && G.autoAll && !MAIN.auto)) return; const el = document.createElement('div'); el.className = 'dark'; const L = ['誰關燈？', '不要摸我！', '我的便當呢？', '呀——！']; const q = makeRng(5); let h = ''; for (let i = 0; i < 18; i++) { const x = 5 + (i % 3) * 32 + q() * 17, y = 15 + Math.floor(i / 3) * 12.5 + q() * 6, k = 0.65 + q() * 0.8; h += `<i style="left:${x}%;top:${y}%;--k:${k};--d:${(i * 0.17 % 1.1).toFixed(2)}s"><s></s><s></s></i>`; } L.forEach((t, i) => { h += `<u style="left:${[14, 52, 20, 56][i]}%;top:${[30, 42, 60, 72][i]}%;--d:${(0.25 + i * 0.3).toFixed(2)}s">${t}</u>`; }); el.innerHTML = h; $('#app').appendChild(el); setTimeout(() => { el.remove(); POST.flash = 0.6; POST.flashCol = [1, 1, 0.94]; SFX.click2(); SFX.crowdRoar(1.5); }, sec * 1000);
   },
   toast(msg) { const t = $('#toast'); t.textContent = msg; t.classList.remove('on'); void t.offsetWidth; t.classList.add('on'); },
   // ---------- live commentary ticker ----------
@@ -242,17 +254,20 @@ const UI = {
   },
   sayClear() { this.sayQ = []; this.sayCur = null; $('#caption').classList.remove('on'); },
   // ---------- cinematic cuts (rival showdown, awakening, special move cut-in) ----------
+  // clear the picture: whatever was being announced makes room for the scene
+  hush() { $('#banner').classList.remove('on'); $('#toast').classList.remove('on'); $('#gagTag').classList.remove('on'); $('#gagTag').hidden = true; $('#call').className = ''; for (const e of [...document.querySelectorAll('#fx .sfxw, #fx .shock')]) e.remove(); },
   cutShot(s) {
+    if (s.kind === 'cast') this.hush();
     const box = $('#cutBox'), vs = $('#vs'), ci = $('#cutin');
-    vs.hidden = s.kind !== 'vs'; ci.hidden = s.kind !== 'cutin';
+    vs.hidden = s.kind !== 'vs'; ci.hidden = s.kind !== 'cutin'; this.moveTitleOff();
     $('#cutSkip').hidden = false;
     this.hideIntro();
     if (s.kind === 'vs') {
       const P = s.p, B = s.b, tp = G.teams[P.side].meta, tb = G.teams[B.side].meta;
       vs.style.setProperty('--c1', tp.color); vs.style.setProperty('--c1d', tp.dark); vs.style.setProperty('--c2', tb.color); vs.style.setProperty('--c2d', tb.dark);
       const top = vs.querySelector('.top'), bot = vs.querySelector('.bot');
-      top.querySelector('img').src = this.portrait(P.hero, 60); top.querySelector('img').alt = P.hero.name;
-      bot.querySelector('img').src = this.portrait(B.hero, 60); bot.querySelector('img').alt = B.hero.name;
+      top.querySelector('img').src = this.portrait(P.hero, 60, true, 'effort'); top.querySelector('img').alt = P.hero.name;
+      bot.querySelector('img').src = this.portrait(B.hero, 60, true, 'effort'); bot.querySelector('img').alt = B.hero.name;
       top.querySelector('.vsRole').textContent = `${tp.short}方投手`; top.querySelector('.vsName').textContent = P.hero.name;
       bot.querySelector('.vsRole').textContent = `${tb.short}方打者`; bot.querySelector('.vsName').textContent = B.hero.name;
       vs.querySelector('.vsTheme').textContent = s.theme || '';
@@ -277,10 +292,23 @@ const UI = {
     } else { box.hidden = true; this.typeFull = null; }
     if (s.stamp) this.stamp(s.stamp, s.stampCol);
   },
+  // the name of the move, painted across the picture: top to bottom for the East, slanting for the West
+  moveTitle(pl, a, col) {
+    const el = $('#spT'), E = G.teams[pl.side].meta.id === 'E', N = el.querySelector('.spN'), c = col || ['#e5301f', '#ffd21c']; el.className = E ? 'e' : 'w'; el.style.setProperty('--c1', c[0]); el.style.setProperty('--c2', c[1]);
+    el.querySelector('.spW').textContent = `${pl.hero.name}的${pl.hero.delivery && pl === G.fld.pos.P ? '魔球' : '必殺技'}`; const t = [...a.name].filter(q => !(E && q === '・')); N.style.setProperty('--n', t.length); N.innerHTML = t.map((q, i) => `<b class="pt" data-t="${q}" style="--i:${i}">${q}</b>`).join('');
+    el.querySelector('.spD').textContent = a.desc; el.hidden = false; for (const q of [el.querySelector('.spW'), el.querySelector('.spD')]) { q.style.animation = 'none'; void q.offsetWidth; q.style.animation = ''; }
+  },
+  moveTitleOff() { $('#spT').hidden = true; },
+  // the thief at work: the opponent's gauge drains into yours (or the other way round)
+  stealGauge(mine) { // the other side's strength flies across the screen into yours
+    const a = $(mine ? '#oppGauge' : '#gaugeWrap .gBat'), b = $(mine ? '#gaugeWrap .gBat' : '#oppGauge'); if (!a || !b || !FX.layer || (G && G.autoAll && !MAIN.auto)) return; const p = a.getBoundingClientRect(), q = b.getBoundingClientRect(); if (!p.width || !q.width) return;
+    for (let i = 0; i < 16; i++) { const e = document.createElement('i'); e.className = 'gfly'; FX.layer.appendChild(e); const x0 = p.left + p.width * ((i * 0.37) % 1), y0 = p.top + p.height / 2, x1 = q.left + q.width * (0.15 + (i * 0.29 % 0.7)), y1 = q.top + q.height / 2, mx = (x0 + x1) / 2 + (i % 2 ? 1 : -1) * innerWidth * 0.22, my = (y0 + y1) / 2; const an = e.animate([{ transform: `translate(${x0}px,${y0}px) scale(.3)` }, { transform: `translate(${mx}px,${my}px) scale(1.5) rotate(200deg)`, offset: 0.55 }, { transform: `translate(${x1}px,${y1}px) scale(.5) rotate(420deg)` }], { duration: 620, delay: i * 45, easing: 'ease-in', fill: 'both' }); an.onfinish = () => e.remove(); setTimeout(() => e.remove(), 2200); }
+    b.animate && b.animate([{ filter: 'brightness(1)' }, { filter: 'brightness(1.9)' }, { filter: 'brightness(1)' }], { duration: 420, delay: 600, iterations: 2 }); SFX.coins();
+  },
   cutTypeDone() { return !this.typeFull || this.typeN >= this.typeFull.length; },
   cutFinishType() { if (!this.typeFull) return; this.typeN = this.typeFull.length; $('#cutBox .cbText').textContent = this.typeFull; },
   cutEnd() {
-    $('#cutBox').hidden = true; $('#vs').hidden = true; $('#cutin').hidden = true; $('#cutSkip').hidden = true;
+    $('#cutBox').hidden = true; $('#vs').hidden = true; $('#cutin').hidden = true; $('#cutSkip').hidden = true; this.moveTitleOff();
     this.typeFull = null;
   },
   stamp(text, col) {
@@ -510,8 +538,18 @@ const UI = {
     if (this._lyK !== key || el.hidden) { this._lyK = key; el.hidden = false; el.innerHTML = ''; const W = y.y.l[i]; W.forEach(([q, c], k) => { const s = document.createElement('i'), call = i >= 2; s.textContent = c + (call && (k === W.length - 1 || W[k + 1][0] === W[0][0] + 8) ? '！' : ''); if (call && q === W[0][0] + 8) s.style.marginLeft = '.35em'; el.appendChild(s); }); el.classList.toggle('call', i >= 2); el.classList.remove('on'); void el.offsetWidth; el.classList.add('on'); }
     const L = y.y.l[i]; for (let k = 0; k < L.length; k++) { const on = y.n >= L[k][0] - 0.15; if (el.children[k].className !== (on ? 'on' : '')) el.children[k].className = on ? 'on' : ''; }
   },
+  // the look on the two player cards goes with the count, the strength left, whatever has been done to them
+  cardMood(pl, bat) {
+    const T = bat ? G.bat : G.fld, full = G.strikes === 2 && G.balls === 3, crowd = FLD.runners.filter(r => r.state === 'base').length === 3;
+    if (!bat && G.bat.charmNext) return 'love'; if (pl.old) return 'old'; if (T.armed || pl.awake) return 'cast'; if (pl.hp < pl.maxHp * 0.3) return 'hurt'; if (full) return 'effort';
+    if (bat) return G.strikes === 2 ? 'scared' : G.balls === 3 ? 'proud' : 'focus'; return pl.stamina < 0.28 ? 'out' : G.balls === 3 || crowd ? 'scared' : G.strikes === 2 ? 'proud' : 'focus';
+  },
+  cardFaces(dt) {
+    this.cfT = (this.cfT || 0) - dt; if (this.cfT > 0 || G.phase !== 'pre' && G.phase !== 'batterUp' || G.introT > 0 || G.cut) return; this.cfT = 0.22; const put = [['#bcard', this.cardB, true], ['#pcard', this.cardP, false]];
+    for (const [q, pl, bat] of put) { if (!pl || !FACE_D[pl.hero.id]) continue; const el = $(q), m = this.cardMood(pl, bat), k = pl.hero.id + m; if (el.dataset.f === k || el.hidden) continue; el.dataset.f = k; const im = el.querySelector('.face'); im.src = this.face(pl.hero, m); if (im.animate) im.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.22) rotate(-6deg)' }, { transform: 'scale(1)' }], { duration: 260 }); return; } // one a time
+  },
   frame(dt) { this.lyricFrame(); this.cardFrame(dt);
-    if (!G) return;
+    if (!G) return; this.cardFaces(dt);
     if (this.hintT > 0) { this.hintT -= dt; if (this.hintT <= 0) this.hideHint(); }
     this.layoutAim();
     if (this.mode === 'throw') this.positionBaseBtns();
@@ -579,7 +617,7 @@ const UI = {
     const T0 = W || a; const M = bestOf(T0), what = [M.sHR && `${M.sHR} 發全壘打`, M.sH && `${M.sH} 支安打`, M.sRBI && `${M.sRBI} 分打點`, M.sK && `${M.sK} 次三振`, M.sKO && `打趴 ${M.sKO} 人`].filter(Boolean).slice(0, 3).join('、');
     const cv = $('.nwPic'), g = cv.getContext('2d'); g.fillStyle = '#e8d9ae'; g.fillRect(0, 0, 300, 300); try { g.save(); g.translate(150, 165); for (let i = 0; i < 24; i++) { g.rotate(TAU / 24); g.fillStyle = i % 2 ? 'rgba(29,16,32,.13)' : 'rgba(29,16,32,0)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(300, -40); g.lineTo(300, 40); g.fill(); } g.restore(); g.drawImage(this.portraitCanvas(M.hero), -14, -8, 328, 328); const im = g.getImageData(0, 0, 300, 300), D = im.data; for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) { const o = (y * 300 + x) * 4, v = (D[o] * 0.35 + D[o + 1] * 0.5 + D[o + 2] * 0.15) / 255, u = ((x + y) % 5 - 2) / 5, w = ((x - y + 300) % 5 - 2) / 5, dot = Math.hypot(u, w) * 1.150, k = v > 0.9 ? 0 : v < 0.24 ? 1 : dot < (1 - v) * 0.74 ? 0.78 : 0; D[o] = 29 + (236 - 29) * (1 - k); D[o + 1] = 16 + (224 - 16) * (1 - k); D[o + 2] = 32 + (190 - 32) * (1 - k); } g.putImageData(im, 0, 0); } catch (e) { } // coarse newsprint screen
     $('.nwBody figcaption').textContent = `本場最佳球員 ${M.hero.name}（${pick(['千里眼', '順風耳', '荷米斯快遞', '路過的烏鴉'])} 攝）`;
-    const GN = { dog: '野狗叼球', mole: '地鼠偷球', cows: '牛群衝場', banana: '有人踩到香蕉皮', bird: '鴿子被球打中', ufo: '飛碟來抓球', melon: '投手丟出西瓜', bun: '投手丟出肉包', bomb: '投手丟出炸彈', chicken: '投手丟出一隻雞', clock: '投手丟出鬧鐘', brawl: '兩隊大亂鬥', argue: '打者抗議', poop: '鳥糞從天而降', slippers: '看台丟拖鞋', board: '計分板被打壞', geyser: '水管爆炸', bonk: '野手互撞', batfly: '球棒脫手', blimp: '飛船被打中', umpHit: '主審被球打到', invader: '觀眾闖進場', duel: '壘上對毆', headshot: '傳球打到頭' }, lg = Object.entries(GAG.log || {}).filter(([k]) => GN[k]).sort((x, y) => y[1] - x[1]), n = lg.reduce((q, [, v]) => q + v, 0);
+    const GN = { dog: '野狗叼球', mole: '地鼠偷球', cows: '牛群衝場', banana: '有人踩到香蕉皮', bird: '鴿子被球打中', ufo: '飛碟來抓球', melon: '投手丟出西瓜', bun: '投手丟出肉包', bomb: '投手丟出炸彈', chicken: '投手丟出一隻雞', clock: '投手丟出鬧鐘', brawl: '兩隊大亂鬥', argue: '打者抗議', poop: '鳥糞從天而降', slippers: '看台丟拖鞋', board: '計分板被打壞', geyser: '水管爆炸', bonk: '野手互撞', batfly: '球棒脫手', blimp: '飛船被打中', umpHit: '主審被球打到', invader: '觀眾闖進場', duel: '壘上對毆', headshot: '傳球打到頭', log: '替身術', legs: '壘包長腳逃走', fart: '捕手放屁', phone: '投手的媽媽來電', snowball: '滾地球變雪球', fishslip: '有人踩到魚', ...Object.fromEntries(Object.values(GX).map(q => [q.k, q.name])) }, lg = Object.entries(GAG.log || {}).filter(([k]) => GN[k]).sort((x, y) => y[1] - x[1]), n = lg.reduce((q, [, v]) => q + v, 0);
     $('.nwText').innerHTML = `<b>${M.hero.name}</b>昨天${what ? `繳出 ${what}的成績` : '從頭到尾都站得很帥'}，賽後表示：「${pick(['我只是想早點下班', '剛好球自己撞過來', '這都要感謝我的早餐', '下一題', '其實我看不懂規則', '我媽有來看'])}。」` + (n ? `比賽因為${lg.slice(0, 2).map(([k]) => GN[k]).join('和')}等狀況中斷 ${n} 次，主審說他「已經習慣了」。` : '整場比賽居然沒有動物闖入，球迷紛紛要求退票。') + (L ? `${L.meta.name}總教練拒絕受訪，並把記者的椅子拿走了。` : '');
     const N = Math.max(G.innings, G.inning); let t = '<table><tr><th></th>' + Array.from({ length: N }, (_, i) => `<th>${i + 1}</th>`).join('') + '<th>分</th><th>安</th></tr>';
     for (const T of G.teams) t += `<tr><th style="color:${T.meta.color}">${T.meta.short}</th>` + Array.from({ length: N }, (_, i) => `<td>${T.line[i] === undefined ? (i < G.inning ? 'x' : '') : T.line[i]}</td>`).join('') + `<td><b>${T.runs}</b></td><td>${T.hits}</td></tr>`;

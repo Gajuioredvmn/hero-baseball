@@ -42,7 +42,7 @@ in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
 uniform mat4 uVP; out vec3 vP; out vec3 vN;
 void main(){ vP = aPos; vN = aNor; gl_Position = uVP*vec4(aPos,1.0); }`,
   GLSL_LIGHT + `
-in vec3 vP; in vec3 vN; uniform float uPx; out vec4 o;
+in vec3 vP; in vec3 vN; uniform float uPx, uSnow; out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float fenceR(float a){ return 98.0 + 24.0*cos(2.0*a); }
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0); return length(pa-ba*h); }
@@ -80,6 +80,7 @@ void main(){
   float aa = foot*0.8;
   col = mix(vec3(0.24,0.50,0.16), col, smoothstep(0.05, 0.05+aa, D));       // dark lip of the grass
   col = mix(dirt, col, smoothstep(-aa, aa, D));
+  if(uSnow > 0.01){ float sk = noi(q*0.21)*0.6 + noi(q*0.8+7.0)*0.4, th = uSnow*(D < 0.0 ? 0.34 : 0.62), e = 0.012 + foot*0.12; vec3 sc = mix(vec3(0.76,0.84,0.95), vec3(0.85,0.91,0.98), band); col = mix(sc, mix(sc*vec3(0.80,0.86,0.97), col, smoothstep(th+0.018-e, th+0.018+e, sk)), smoothstep(th-e, th+e, sk)); } // snow lying in patches with a soft blue edge
   // chalk
   float lw = max(0.055, foot*0.6), c = 1e3;
   if(fz > 0.3) c = min(c, abs(abs(q.x) - fz)*0.70710678 - lw);
@@ -87,7 +88,7 @@ void main(){
   if(q.y > 0.91 && q.y < 2.9) c = min(c, abs(abs(q.x)-0.55) - 0.035);
   if(abs(q.x) < 0.55) c = min(c, abs(q.y-2.9) - 0.035);
   c = min(c, min(abs(length(q - vec2(-11.0, 5.0)) - 0.8), abs(length(q - vec2(11.0, 5.0)) - 0.8)) - 0.05);
-  col = mix(vec3(1.0,0.99,0.95), col, smoothstep(-aa, aa, c));
+  col = mix(mix(vec3(1.0,0.99,0.95), vec3(0.36,0.47,0.78), uSnow), col, smoothstep(-aa, aa, c)); // blue lines on snow
   float wallD = fair ? bR - d : 14.0 - perp;
   col *= 0.80 + 0.20*smoothstep(0.0, 5.0, wallD);
   o = vec4(applyFog(col * lightAt(vP, normalize(vN)), vP), 1.0);
@@ -195,9 +196,7 @@ function buildStadium() {
   {
     const g = new Geo();
     const W = [0.97, 0.96, 0.92, 1];
-    g.box([19.4 - 0.15, 0.05, -19.4 + 0.15], [0.19, 0.05, 0.19], W, PI / 4);
-    g.box([0, 0.05, -38.8], [0.19, 0.05, 0.19], W, PI / 4);
-    g.box([-19.4 + 0.15, 0.05, -19.4 + 0.15], [0.19, 0.05, 0.19], W, PI / 4);
+    [[19.4 - 0.15, 0.05, -19.4 + 0.15], [0, 0.05, -38.8], [-19.4 + 0.15, 0.05, -19.4 + 0.15]].forEach((p, i) => { const q = new Geo(); q.box(p, [0.19, 0.05, 0.19], W, PI / 4); ST.meshes.push({ mesh: q.build(), tex: R.white, base: i + 1 }); }); // each on its own: a base has been known to walk off
     g.box([0, FIELD.moundH + 0.03, -18.44], [0.3, 0.03, 0.075], W);
     // home plate pentagon
     const y = 0.015, pts = [[-0.216, -0.216], [0.216, -0.216], [0.216, 0], [0, 0.216], [-0.216, 0]];
@@ -559,7 +558,7 @@ function drawStadium() {
   gl.enable(gl.DEPTH_TEST);
   // ground
   pr = PROG.ground; gl.useProgram(pr.p);
-  gl.uniformMatrix4fv(pr.u.uVP, false, R.vp); gl.uniform1f(pr.u.uPx, 0.075);
+  gl.uniformMatrix4fv(pr.u.uVP, false, R.vp); gl.uniform1f(pr.u.uPx, 0.075); gl.uniform1f(pr.u.uSnow, W8.lookKind === 'snow' ? W8.mix : 0);
   glSetLightUniforms(pr);
   glDrawMesh(ST.ground);
   glDrawMesh(ST.mound);
@@ -571,7 +570,7 @@ function drawStadium() {
   gl.uniform2f(pr.u.uUVScale, 1, 1);
   gl.activeTexture(gl.TEXTURE0);
   for (const m of ST.meshes) {
-    if (m.net) continue;
+    if (m.net || (m.base && ST.awol === m.base)) continue;
     gl.bindTexture(gl.TEXTURE_2D, m.tex);
     gl.uniform1i(pr.u.uTex, 0);
     gl.uniform4f(pr.u.uTint, 1, 1, 1, 1);

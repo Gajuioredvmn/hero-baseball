@@ -11,6 +11,10 @@ const WEATHER = {
     look: null },
   fog: { name: '濃霧', chip: '#e6e2ee', desc: '看不清球，野手反應變慢，也看不到飛球落點', icon: '<path d="M4 9h16M2 13h14M6 17h14M8 5h10"/>',
     look: { fog: [5, 78], fogCol: [0.82, 0.86, 0.9], gain: [0.98, 0.98, 1.0], sat: 0.8, gloom: 0.9 } },
+  snow: { name: '大雪', chip: '#e4f2ff', desc: '草地積雪，滾地球會越滾越大顆，變成大雪球', icon: '<path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M12 6l-2-2M12 6l2-2M12 18l-2 2M12 18l2 2"/>',
+    look: { fog: [50, 400], fogCol: [0.86, 0.91, 0.97], gain: [0.95, 0.98, 1.05], sat: 0.9, gloom: 0.55 } },
+  fish: { name: '魚雨', chip: '#9ff0dc', desc: '天上下起魚來了！野手會踩到魚滑倒，也會被魚砸到頭', icon: '<path d="M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM17.500 12L22 8v8z"/><path d="M7.500 11v.4"/>',
+    look: { fog: [60, 420], fogCol: [0.5, 0.6, 0.64], gain: [0.86, 0.92, 0.95], sat: 0.92, gloom: 0.7 } },
 };
 function W8label(short) { return W8.kind === 'wind' ? `強風・${short ? W8.windShort : W8.windName}` : W8.kind ? WEATHER[W8.kind].name : ''; }
 function W8desc() {
@@ -19,7 +23,7 @@ function W8desc() {
 }
 function W8set(kind) {
   W8.kind = kind || null;
-  W8.rain = kind === 'rain' || kind === 'storm' ? 1 : 0; W8.storm = kind === 'storm' ? 1 : 0; W8.fog = kind === 'fog' ? 1 : 0;
+  W8.rain = kind === 'rain' || kind === 'storm' || kind === 'fish' ? 1 : 0; W8.snow = kind === 'snow' ? 1 : 0; W8.fish = kind === 'fish' ? 1 : 0; W8.fishT = 1; W8.capT = 1; W8.storm = kind === 'storm' ? 1 : 0; W8.fog = kind === 'fog' ? 1 : 0;
   W8.wind = [0, 0]; W8.windName = '';
   if (kind === 'wind') {
     const a = rand() * TAU, s = 1.6; // ~±15% carry on a long fly ball
@@ -28,7 +32,7 @@ function W8set(kind) {
     W8.windName = Math.abs(fa) < 45 ? '順風' : Math.abs(fa) > 135 ? '逆風' : fa < 0 ? '吹向左外野' : '吹向右外野';
     W8.windShort = Math.abs(fa) < 45 ? '順風' : Math.abs(fa) > 135 ? '逆風' : fa < 0 ? '往左' : '往右';
   }
-  W8.slip = W8.rain ? 0.88 : 1; W8.drag = W8.rain ? 1.1 : 1; W8.roll = W8.rain ? 1.2 : 1;
+  W8.slip = kind === 'fish' ? 0.96 : W8.snow ? 0.93 : W8.rain ? 0.88 : 1; W8.drag = W8.rain && !W8.fish ? 1.1 : 1; W8.roll = W8.rain && !W8.fish ? 1.2 : 1;
   W8.boltT = 3 + rand() * 4; W8.strikes = 0;
   if (typeof UI !== 'undefined' && UI.weatherChip) UI.weatherChip(W8.kind);
 }
@@ -83,7 +87,7 @@ const FX = {
       for (let i = 0; i < A.n; i++) {
         const a = T * 2.4 + i / A.n * TAU, h = (0.55 + 0.35 * Math.sin(T * 1.7 + i * 2.1)) * sc;
         const r = 0.62 * sc, c = i % 2 ? A.c2 : A.c;
-        const raven = A.ravens && i === 0;
+        const raven = false; if (A.ravens && i === 0) continue; // (real ravens fly there: MOVE.armed)
         E({ x: o[0] + Math.cos(a) * r, y: o[1] + h + (raven ? 0.5 * sc : 0), z: o[2] + Math.sin(a) * r, life: 0.3, size: (raven ? 0.3 : A.size) * Math.max(0.6, sc), r: raven ? 0.08 : c[0], g: raven ? 0.07 : c[1], b: raven ? 0.12 : c[2], a: raven ? 1 : 0.9, soft: !raven });
       }
     }
@@ -174,8 +178,9 @@ const FX = {
     const el = document.createElement('div');
     el.className = 'sfxw ' + cls; el.textContent = txt;
     el.style.setProperty('--rot', rrange(-14, 6).toFixed(1) + 'deg'); this.layer.appendChild(el);
-    const w = el.offsetWidth, h = el.offsetHeight; // keep the whole word on the screen
-    el.style.left = clamp(x + dx, w / 2 + 14, Math.max(w / 2 + 14, innerWidth - w / 2 - 14)).toFixed(1) + 'px'; el.style.top = clamp(y + dy, h * 1.35 + 60, innerHeight - 40).toFixed(1) + 'px';
+    const w = el.offsetWidth, h = el.offsetHeight, tag = document.getElementById('gagTag'), t = tag && !tag.hidden ? tag.offsetTop : -999, tb = t + (t > -999 ? tag.offsetHeight : 0); // keep the whole word on the screen, and clear of the sticker
+    let yy = clamp(y + dy, h * 1.35 + 60, innerHeight - 40); if (t > -999 && yy + h * 0.55 > t && yy - h * 0.55 < tb) yy = t > innerHeight * 0.4 && yy < (t + tb) / 2 ? t - h * 0.6 : tb + h * 0.62;
+    el.style.left = clamp(x + dx, w / 2 + 14, Math.max(w / 2 + 14, innerWidth - w / 2 - 14)).toFixed(1) + 'px'; el.style.top = yy.toFixed(1) + 'px';
     setTimeout(() => el.remove(), 1400);
   },
   shockDom(x, y, cls) {
@@ -274,6 +279,7 @@ const FX = {
       const vx = (x - p._dp[0]) / sdt, vz = (z - p._dp[1]) / sdt; p._dp[0] = x; p._dp[1] = z;
       const v = Math.hypot(vx, vz);
       if (v > 30) { p._dv = 0; continue; } // placed, not running
+      runFx(p, v, sdt); if (p.hero.id === 'fujin' || p.hero.id === 'hades') { p._dv = v; continue; } // they do not touch the ground
       const air = p.lift > 0.08, pv = p._dv || 0, sc = p.sprite.scale || 1, k = p.anim.k;
       p._dv = v;
       if (p._dair && !air) this.kick(x, z, 9, { ring: 1.7, sc }); // landing
@@ -400,6 +406,7 @@ const FX = {
       if (Math.abs(d.x - C[0]) > 12) d.x = C[0] + rrange(-11, 11);
       if (Math.abs(d.z - C[2]) > 12) d.z = C[2] + rrange(-11, 11);
     }
+    if (W8.snow && W8.mix > 0.1) snowFx(this, dt, C); if (W8.fish && W8.mix > 0.4) fishFx(this, dt);
     // wind streaks
     const wantWind = W8.kind === 'wind';
     if (wantWind && !W8.streaks) W8.streaks = Array.from({ length: 36 }, () => ({ x: C[0] + rrange(-14, 14), y: rrange(0.4, 7), z: C[2] + rrange(-14, 14), t: rand() * 2, len: rrange(2.5, 5) }));
@@ -455,7 +462,7 @@ const FX = {
       }
     };
     step(this.parts); step(this.soft); step(this.dust);
-    this.batterAura(dt);
+    if (!STAGE.back) this.batterAura(dt); if (G) guard(() => MOVE.armed(dt));
     this.dustUpdate(dt);
     this.weatherFx(dt);
     for (let i = this.bolts.length - 1; i >= 0; i--) { this.bolts[i].life -= dt; if (this.bolts[i].life <= 0) this.bolts.splice(i, 1); }

@@ -10,7 +10,7 @@ const MAIN = {
     if (F && F.load) { Promise.all(['HB Pop', 'HB Round'].map(n => F.load(`40px "${n}"`, '英'))).then(go, go); setTimeout(go, 3000); } else go();
   },
   boot1(canvas) {
-    glPrograms(); postPrograms(); toonPrograms(); glParticlesInit(); glRibbonInit();
+    glPrograms(); postPrograms(); toonPrograms(); stagePrograms(); glParticlesInit(); glRibbonInit();
     buildStadium();
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -30,7 +30,7 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -125,7 +125,7 @@ const MAIN = {
     }
     if (mode.startsWith('scene')) return G.scene.cam(vfovFor);
     if (mode.startsWith('cut')) {
-      const s = G.cut.shots[G.cut.i], who = s.who || G.batter, k = clamp(G.cut.t / (s.dur || 2), 0, 1);
+      const s = G.cut.shots[G.cut.i]; if (s.cam) return s.cam(vfovFor, G.cut.t); const who = s.who || G.batter, k = clamp(G.cut.t / (s.dur || 2), 0, 1);
       if (s.kind === 'vs') return { eye: [9, 3.2, -4], tgt: [0, 1.2, -10], fov: vfovFor(64, 44, 66), focus: [12, 30], snap: 14 };
       if (who === G.batter && G.phase !== 'play') return batterShot(who, k);
       // anybody else: from the front, a little off to the side, slow push-in
@@ -179,7 +179,7 @@ const MAIN = {
   // which camera is actually on screen (holds the batting view for a beat after contact, HR launch shot)
   viewMode() {
     if (!G) return 'title';
-    if (G.cut) return 'cut' + G.cut.i; // every shot of a cut is its own camera (snaps)
+    if (G.cut) return 'cut' + G.cut.i + (G.cut.shots[G.cut.i].shot || ''); // every shot of a cut is its own camera (snaps)
     if (G.scene) return 'scene' + G.scene.name + (G.scene.key ? G.scene.key() : G.scene.shot || 0);
     if (G.introT > 0 && G.phase === 'batterUp' && G.batter) return 'intro';
     if (G.gagCam && (G.phase === 'play' || G.gagCam.res)) return 'gag' + G.gagCam.id;
@@ -235,22 +235,23 @@ const MAIN = {
     if (this.debug && this.frameN % 20 === 0) console.log('frame', this.frameN, 'render ms', (_t1 - _t0).toFixed(1), 'total', (performance.now() - t).toFixed(1));
   },
   // things around the ball game that run on their own clock: fans, big screen
-  tick(dt) { crowdUpdate(dt); scoreTick(dt); },
+  tick(dt) { crowdUpdate(dt); scoreTick(dt); STAGE.update(dt); },
   allSprites() {
     const out = [];
     if (G) {
       // batting view = the catcher's eyes: leave the catcher and umpire out so nobody stands beside the batter
       const vm = this.viewMode(), batCam = vm === 'bat' || vm === 'intro' || (vm === 'chase' && (G.chase.up || R.camPos[2] > -2)), C = G.fld && G.fld.pos.C;
-      for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !(batCam && p === C)) out.push(p); }
-      if (G.ump && !batCam) out.push(G.ump);
+      const S = STAGE.back && G.cut && G.cut.shots[G.cut.i], on = p => !S || p === S.who || p.anim.k === 'act'; // in front of a painted backdrop only the cast is there
+      for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !(batCam && p === C) && on(p)) out.push(p); }
+      if (G.ump && !batCam && on(G.ump)) out.push(G.ump);
     }
     else for (const p of this.demo) if (p.sprite.visible) out.push(p);
     return out;
   },
   render() {
     const gl = R.gl;
-    postBegin();
-    drawStadium();
+    postBegin(); FACE.left = 2;
+    drawStadium(); STAGE.drawBack();
     const players = this.allSprites();
     // wide shots: far players are drawn bigger than life, like any arcade ball game, so you can always tell who is who
     { const vm = this.viewMode(), wide = vm === 'field' || vm === 'overview', snap = vm !== this.visMode; this.visMode = vm;
@@ -263,14 +264,14 @@ const MAIN = {
     const pr = PROG.decal;
     gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uVP, false, R.vp);
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
-    gl.bindVertexArray(R.quadVAO);
+    gl.bindVertexArray(R.quadVAO); STAGE.drawMarks(pr);
     for (const p of players) {
       const s = p.sprite.scale * (p.sprite.vis || 1) * (1 - Math.min(0.5, p.lift * 0.15));
       gl.uniform3f(pr.u.uPos, p.pos[0], groundY(p.pos[0], p.pos[2]) + 0.03, p.pos[2]);
       gl.uniform2f(pr.u.uSize, 0.95 * s, 0.7 * s); gl.uniform1f(pr.u.uRot, 0); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.42);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
-    for (const a of SHOW.actors) if (!a.hide && a.m) { const s = a.scale * (a.small ? 1 : wideScale(a.pos, a.scale)) / (1 + a.pos[1] * 0.12); gl.uniform3f(pr.u.uPos, a.pos[0], groundY(a.pos[0], a.pos[2]) + 0.03, a.pos[2]); gl.uniform2f(pr.u.uSize, 0.9 * s, 0.75 * s); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.36); if (a.pos[1] < 25) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+    for (const a of SHOW.actors) if (!a.hide && (a.m || a.sp) && !a.air) { const s = a.scale * (a.small ? 1 : wideScale(a.pos, a.scale)) / (1 + a.pos[1] * 0.12); gl.uniform3f(pr.u.uPos, a.pos[0], groundY(a.pos[0], a.pos[2]) + 0.03, a.pos[2]); gl.uniform2f(pr.u.uSize, 0.9 * s, 0.75 * s); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.36); if (a.pos[1] < 25) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     const b = FLD.ball;
     const ballVisible = G && b.state !== 'none' && b.pos[1] > -1;
     if (ballVisible) {
@@ -290,7 +291,7 @@ const MAIN = {
       }
     }
     // batter's aura ring on the ground
-    if (G && G.batter && ['batterUp', 'pre', 'windup', 'flight', 'aim'].includes(G.phase) && AURA[G.batter.hero.id]) {
+    if (G && G.batter && !STAGE.back && ['batterUp', 'pre', 'windup', 'flight', 'aim'].includes(G.phase) && AURA[G.batter.hero.id]) {
       const B = G.batter, c = AURA[B.hero.id].c, sc = B.sprite.scale || 1, pulse = 0.85 + 0.15 * Math.sin(R.time * 4);
       gl.uniform3f(pr.u.uPos, B.pos[0], groundY(B.pos[0], B.pos[2]) + 0.04, B.pos[2]); gl.uniform2f(pr.u.uSize, 1.5 * sc * pulse, 1.5 * sc * pulse); gl.uniform1f(pr.u.uShape, 1); gl.uniform4f(pr.u.uCol, c[0], c[1], c[2], 0.55);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -300,13 +301,17 @@ const MAIN = {
     const batView = G && this.viewMode() === 'bat' && ['pre', 'windup', 'flight', 'batterUp', 'result', 'play', 'aim'].includes(G.phase);
     const E = R.envTone || [1, 1, 1];
     toonBegin(POST.main.w, POST.main.h);
-    for (const p of players) { p.sprite.gray = p.petrify > 0 ? 1 : 0; toonDraw(p.sprite, E, POST.main.h); }
+    for (const p of players) {
+      const sp = p.sprite; sp.gray = p.petrify > 0 || p.gray ? 1 : 0; sp.xray = p.xrayT > 0 && (R.time * 15 | 0) % 2 === 0; sp.dis = p.dis || 0; toonDraw(sp, E, POST.main.h); if (p.wear) drawWear(p, POST.main.h);
+      if (p.ghosts) for (const g of p.ghosts) { const k = [sp.pos, sp.yaw, sp.dis, sp.face]; sp.pos = g.pos; if (g.yaw !== undefined) sp.yaw = g.yaw; sp.dis = g.dis === undefined ? 0.5 : g.dis; toonDraw(sp, E, POST.main.h); [sp.pos, sp.yaw, sp.dis, sp.face] = k; }
+    }
     SHOW.draw(POST.main.h);
     if (ballVisible && !(G.phase === 'flight' && G.pitch && G.pitch.junk)) this.drawBall();
     FX.zoneFrame = batView && ['pre', 'windup', 'flight'].includes(G.phase) ? (G.batter && G.batter.hero.passive.id === 'tinyZone' ? 0.6 : 1) : 0;
     FX.draw();
-    postEnd();
+    postEnd(); STAGE.drawPanels();
   },
+  halfBall(pos, H, a) { toonMesh(prop('half'), { pos, scale: SPD.size(pos) * 0.62, yaw: 0, rot: [R.time * 9, 0, a + R.time * 6] }, H); },
   drawBall() {
     const b = FLD.ball, p = G.pitch, H = POST.main.h;
     if (b.state === 'held' && (this.visMode === 'bat' || this.visMode === 'chase' || (b.holder && b.holder.sprite && !b.holder.sprite.visible))) return; // in a mitt nobody can see
@@ -314,9 +319,9 @@ const MAIN = {
       for (const c of p.clones) if (p.t / c.T <= 1.02) SPD.drawBall(clonePos(p, c, p.t), H, p.trueSight ? [0.42, 0.42, 0.5] : null);
       SPD.drawBall(b.pos, H, p.trueSight ? [0.6, 1, 0.6] : null);
     }
-    else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) SPD.drawBall(b.pos, H);
+    else if (b.visible !== false && !(b.invisible && G.phase === 'play' && FLD.playT < 1.5)) { if (b.slash && (b.state === 'fly' || b.state === 'loose')) this.halfBall(b.pos, H, 0); else if (b.mask) toonMesh(prop(b.mask), { pos: [b.pos[0], b.pos[1] - 0.05, b.pos[2]], yaw: Math.atan2(b.vel[0], b.vel[2]), scale: b.mask === 'snowball' ? SPD.size(b.pos) : 1.3 * wideScale(b.pos, 1.3), rot: b.mask === 'snowball' ? [SPD.spin * 0.3, 0, 0] : [Math.sin(R.time * 26) * 0.12, 0, 0], pivot: b.mask === 'snowball' ? [0, 0.5, 0] : undefined }, H); else SPD.drawBall(b.pos, H); }
     const ph = FLD.phantomBall;
-    if (ph && !ph.dead) SPD.drawBall(ph.pos, H);
+    if (ph && !ph.dead) this.halfBall(ph.pos, H, PI);
   },
 };
 function animatePlayerDemo(p, dt) {
@@ -324,6 +329,6 @@ function animatePlayerDemo(p, dt) {
   const sp = p.sprite; sp.pos = p.pos; sp.yaw = p.yaw; sp.scale = p.hero.look.scale || 1; sp.sq = p.anim.k === 'swing' && !p.hero.archer ? swingSq(clamp(p.anim.t / p.anim.dur, 0, 1)) : [1, 1];
   sp.look._t = p.animT; let P = playerPose(p, p.anim.k === 'pitch' ? p.anim.t : p.animT);
   if (p.from && p.anim.t < 0.22) P = lerpPose(p.from, P, smooth(p.anim.t / 0.22)); else p.from = null; // no jump between one pose and the next
-  sp.pose = P; sp.poseKey = p.anim.k + ':' + Math.floor(p.animT * 60);
+  sp.pose = P; sp.poseKey = p.anim.k + ':' + Math.floor(p.animT * 60); sp.face = moodOf(p, dt);
 }
 if (!window.__noBoot) window.addEventListener('load', () => MAIN.boot());

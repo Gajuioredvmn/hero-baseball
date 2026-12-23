@@ -261,21 +261,7 @@ void main(){
   o = vec4(applyFog(col, vP), 1.0);
 }`, ['aCorner']);
 
-  PROG.decal = glProgram(`
-layout(location=0) in vec2 aCorner;
-uniform vec3 uPos; uniform vec2 uSize; uniform float uRot; uniform mat4 uVP;
-out vec2 vQ;
-void main(){ vec2 c = (aCorner-0.5)*uSize; float cs=cos(uRot), sn=sin(uRot);
-  vec2 r = vec2(c.x*cs - c.y*sn, c.x*sn + c.y*cs);
-  vQ = aCorner-0.5; gl_Position = uVP*vec4(uPos + vec3(r.x, 0.0, r.y), 1.0); }`,
-  `in vec2 vQ; uniform vec4 uCol; uniform float uShape; out vec4 o;
-void main(){
-  float a;
-  if(uShape < 0.5){ float d = length(vQ)*2.0; a = 1.0 - smoothstep(0.55, 1.0, d); }
-  else if(uShape < 1.5){ float d = length(vQ)*2.0; a = smoothstep(0.7,0.85,d)*(1.0-smoothstep(0.9,1.0,d)); }
-  else { float d = length(vQ)*2.0; a = (1.0-smoothstep(0.0,1.0,d)); a*=a; }
-  o = vec4(uCol.rgb, uCol.a*a);
-}`, ['aCorner']);
+// (PROG.decal: ground shadows and marks, see stage.js)
 
   PROG.particle = glProgram(`
 layout(location=0) in vec2 aCorner; layout(location=1) in vec4 aPS; layout(location=2) in vec4 aCol;

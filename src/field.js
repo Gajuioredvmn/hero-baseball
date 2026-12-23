@@ -135,7 +135,7 @@ function fielderReach(f) {
   let h = 2.15, r = 0.95;
   if (f.hero.passive.id === 'skyLeap') h = 6.2;
   if (f.hero.passive.id === 'sixArms') r *= 1.4;
-  if (f.giant) { h *= 2; r *= 2; }
+  if (f.bigT > 1) { h *= 2; r *= 2; }
   return { h, r };
 }
 function reactTime(f) {
@@ -220,9 +220,9 @@ function fieldUpdate(dt) {
   FLD.predT -= dt;
   const b = FLD.ball;
   // ball motion
-  GAG.play(dt); if (G.phase !== 'play') return;
+  guard(() => GAG.play(dt), () => { FLD.gag = null; if (b.state !== 'held') { b.locked = false; b.visible = true; } }); if (G.phase !== 'play') return;
   if ((b.state === 'fly' || b.state === 'loose') && !b.locked) {
-    ballStep(b, dt, FLD.envMul);
+    ballStep(b, dt, FLD.envMul); if (W8.snow) snowRoll(b, dt);
     if (b.landed && b.state === 'fly') { b.state = 'loose'; }
     if (b.hiddenFor > 0) b.hiddenFor -= dt;
   } else if (b.state === 'throw') {
@@ -233,7 +233,7 @@ function fieldUpdate(dt) {
   } else if (b.state === 'held' && b.holder) {
     const H = b.holder;
     if (H.faceT > 0) { H.faceT -= dt; const k = H.sprite.scale || 1; b.pos = vadd(H.pos, [Math.sin(H.yaw) * 0.3 * k, 1.02 * k + H.lift, Math.cos(H.yaw) * 0.3 * k]); }
-    else b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
+    else b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : H.anim.k !== 'catch' && H.sprite.J ? handAt(H, H.gloveHand) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
   }
   // fair/foul decision
   if (b.standsOut && !b.gr) { b.standsOut = false; if (b.fairDecided && b.fair) { b.gr = true; b.dead = false; } else { b.fairDecided = false; decideFoul(b); } }
@@ -304,8 +304,10 @@ function fielderUpdate(f, dt) {
   // jump physics
   if (f.lift > 0 || f.liftV) { f.liftV -= 18 * dt; f.lift += f.liftV * dt; if (f.lift <= 0) { f.lift = 0; f.liftV = 0; } }
   if (f.catchCD > 0) f.catchCD -= dt;
-  if (f.stun > 0) { f.stun -= dt; if (f.slipT > 0) { f.slipT -= dt; f.setAnim('slip'); } else f.setAnim('hurt'); return; }
+  if (f.blindT > 0) f.blindT -= dt; if (f.hopT > 0) f.hopT -= dt;
+  if (f.stun > 0) { f.stun -= dt; if (mishap(f, dt)) return; if (f.slipT > 0) { f.slipT -= dt; f.setAnim('slip'); } else f.setAnim('hurt'); return; }
   if (f.petrify > 0) { f.petrify -= dt; return; }
+  if (f.anim.k === 'act' && f.anim.f !== BLIND && f.anim.f !== LOOKUP) f.setAnim('ready');
   const b = FLD.ball;
   const T = f.task;
   const spd = f.runSpeed * (FLD.quicksand > 0 ? 0.4 : 1);
@@ -332,7 +334,7 @@ function fielderUpdate(f, dt) {
   if (!T) { // drift back toward position
     const home = DEF_POS[f.fpos];
     if (vdistXZ(f.pos, home) > 1.5 && b.state !== 'none') { moveToward(f, home, spd * 0.5, dt, 1.0); f.setAnim('run'); }
-    else { faceToward(f, b.pos); f.setAnim(f.fpos === 'C' ? 'squat' : 'ready'); }
+    else { faceToward(f, b.pos); if (f.blindT > 0) acting(f, BLIND); else if (f.lookT) acting(f, LOOKUP); else f.setAnim(f.fpos === 'C' ? 'squat' : 'ready'); }
     return;
   }
   if (T.k === 'chase' && b.hr) { faceToward(f, b.pos); f.setAnim('ready'); f.vel = [0, 0, 0]; return; } // watch it go
@@ -360,6 +362,7 @@ function fielderUpdate(f, dt) {
     }
     return;
   }
+  if (T.k === 'wait') { f.task = null; return; }
   if (T.k === 'backup') { moveToward(f, T.p, spd * 0.8, dt, 1); f.setAnim(vdistXZ(f.pos, T.p) > 1 ? 'run' : 'ready'); return; }
   if (T.k === 'cover' || T.k === 'recv') {
     const bp = basePos(T.base);
@@ -373,7 +376,7 @@ function fielderUpdate(f, dt) {
 
 function attemptCatch(f, b, dove) {
   const sp = vlen(b.vel);
-  if (f.catchCD > 0 || b.locked) return;
+  if (f.catchCD > 0 || b.locked || b.rage === f) return; // 阿基里斯之怒 is not for catching
   let p = 0.996 - (10 - f.st.fld) * 0.004 - Math.max(0, sp - 34) * 0.0025;
   if (b.state === 'loose') p += 0.01;
   if (b.sunBlind && b.state === 'fly') p = 0;
@@ -386,7 +389,7 @@ function attemptCatch(f, b, dove) {
   }
   // knock-through balls hurt
   if (b.pierce && sp > 18) {
-    damage(f, b.pierceDmg || 30, 'ball', b.pos);
+    damage(f, b.pierceDmg || 30, 'ball', b.pos); MOVE.pierced(f, b);
     knockback(f, vnorm(b.vel), 6);
     b.vel = vscale(b.vel, 0.85);
     b.pierce--;
@@ -403,7 +406,7 @@ function attemptCatch(f, b, dove) {
     b.vel = [b.vel[0] * -0.25 + gauss() * 2, Math.abs(b.vel[1]) * 0.3 + 1, b.vel[2] * -0.25 + gauss() * 2];
     if (b.state === 'fly') b.landed = true;
     b.state = 'loose'; b.error = true;
-    FX.text3d(b.pos, '失誤!', '#ffd25a'); EMO.show(f, 'sweat', 1.6); EMO.show(G.fld.pos.P, 'vein', 1.6, 0.4);
+    FX.text3d(b.pos, '失誤!', '#ffd25a'); EMO.show(f, 'sweat', 1.6); EMO.show(G.fld.pos.P, 'vein', 1.6, 0.4); react(f, 'err', { side: f.pos[0] > 0 ? -1 : 1, top: 0.3 });
     UI.say(`失誤！${f.hero.name}沒接好，球彈開了！`, 1);
     if (sp > 22) { damage(f, Math.round(sp * 0.5), 'ball', b.pos); }
     FLD.predT = 0; assignDefense(false);
@@ -435,6 +438,7 @@ function secureCatch(f, b, how) {
     FLD.gag.st = 1; damage(f, 13, 'ball', b.pos); if (!f.ko) { f.stun = 1.1; f.faceT = 1.1; } GAG.close(f, 1.25, { d: 3.4 }); setTimeout(() => comic(vadd(f.pos, [0, 1.3, 0]), '噗！！'), 60); SFX.bonk(); SHOW.say(f, '接、接到了……', 1.5); GAG.tell('臉部接球', `${f.hero.name}用臉把球接了下來！好痛，但是有接到！`);
   }
   if (how !== 'dive') f.setAnim(how === 'rob' ? 'jump' : 'catch', { tgt: vcopy(b.pos) });
+  if (b.mask === 'snowball') { f.thinkT = (f.thinkT || 0) + 0.3; setFace(f, 'w w u J', 1); SHOW.say(f, '怎麼這麼大顆？！', 1.1); }
   G.onFielded(f, fly);
 }
 // full-stretch dive when the ball is about to get past (fly ball dropping in front, hard grounder going by)
@@ -573,8 +577,8 @@ function throwTo(f, recv, base) {
   const from = vadd(f.pos, [0, 1.3 + f.lift, 0]);
   const T = startThrow(b, from, target, f.throwSpeed, 0.035);
   b.thr.recv = recv; b.thr.base = base; b.thr.delay = G.strategyDelay || 0;
-  if (b.thr.delay) b.thr.T += b.thr.delay;
-  GAG.throwCheck(f, recv, b);
+  if (b.thr.delay) { b.thr.T += b.thr.delay; MOVE.trap(f); }
+  GAG.throwCheck(f, recv, b); if (b.mask === 'snowball') { b.thr.T *= 1.18; SHOW.say(f, '嘿——咻！', 0.8); }
   f.setAnim('throw'); f.yaw = Math.atan2(target[0] - f.pos[0], target[2] - f.pos[2]);
   SFX.whoosh(0.5);
 }
@@ -584,7 +588,8 @@ function throwArrive() {
     const p = 0.985 - (10 - recv.st.fld) * 0.006;
     if (rand() < p || recv.hero.passive.id === 'plateGuard') {
       b.state = 'held'; b.holder = recv; recv.hasBall = true; recv.decided = false; recv.thinkT = 0.15; recv.task = null; SFX.mitt(0.7);
-      recv.setAnim('catch', { tgt: vcopy(b.pos) });
+      recv.setAnim('catch', { tgt: vcopy(b.pos) }); if (b.mask === 'snowball') snowSplat(recv, b);
+      if (thr.base > 0 && !recv.ko && FLD.runners.some(r => r.forced && !r.mustReturn && (r.base + 1) % 4 === thr.base && r.dir > 0 && r.state === 'run') && GAG.roll(0.06, ['legs'])) { GAG.legs(recv, thr.base); return; }
       if (thr.base >= 0) touchBase(recv, thr.base);
       if (thr.base < 0) FLD.settle = true;
       return;
@@ -604,7 +609,7 @@ function touchBase(f, base) {
 }
 function checkTags() {
   const b = FLD.ball;
-  if (b.state !== 'held' || !b.holder) return;
+  if (b.state !== 'held' || !b.holder || (b.holder.doing && b.holder.stun > 0)) return;
   const f = b.holder;
   // base touching
   let onBase = -1;
@@ -616,11 +621,11 @@ function checkTags() {
     if (onBase >= 0) {
       if (r.mustReturn && r.startBase === onBase && (r.s > 0.2 || r.base !== r.startBase)) { recordOut(r, 'double'); continue; }
       const goingTo = (r.base + 1) % 4;
-      if (r.forced && !r.mustReturn && goingTo === onBase && r.dir > 0 && r.s < SEG - 0.05) { recordOut(r, 'force'); continue; }
+      if (r.forced && !r.mustReturn && goingTo === onBase && r.dir > 0 && r.s < SEG - 0.05) { if (!r.fought && !f.ko && G.outs < 3 && GAG.roll(0.03, ['log'])) { GAG.logTrick(r, f); return; } recordOut(r, 'force'); continue; }
     }
     // tag out: runner off base within reach
     const off = r.s > 0.6 && r.s < SEG - 0.4;
-    if (off && vdistXZ(f.pos, rp) < 1.3 && !r.noTag) { if (!r.fought && !f.ko && GAG.roll(0.4, ['duel'])) { GAG.duel(r, f); return; } recordOut(r, 'tag'); continue; }
+    if (off && vdistXZ(f.pos, rp) < 1.3 && !r.noTag) { if (!r.fought && !f.ko && G.outs < 3 && GAG.roll(0.16, ['log'])) { GAG.logTrick(r, f); return; } if (!r.fought && !f.ko && GAG.roll(0.4, ['duel'])) { GAG.duel(r, f); return; } recordOut(r, 'tag'); continue; }
   }
 }
 
@@ -682,8 +687,8 @@ function runnerUpdate(r, dt) {
   else if (moving) { r.slideT = 0; pl.setAnim('run'); pl.anim.runner = true; }
   else pl.setAnim(r.s > 0.5 ? 'lead' : 'stand');
   // fire trail
-  if (r.fireTrail && moving) { FX.fireTrail(vcopy(p)); for (const f of fielderList()) if (vdistXZ(f.pos, p) < 1.2 && !f.burnHit) { f.burnHit = true; damage(f, 18, 'fire', f.pos); knockback(f, vnorm(vsub(f.pos, p)), 4); } }
-  if (r.bowl && moving) { for (const f of fielderList()) if (vdistXZ(f.pos, p) < 1.1 && !f.bowled) { f.bowled = true; damage(f, 25, 'hit', f.pos); knockback(f, vnorm(vsub(f.pos, p)), 7); SFX.thud(); } }
+  if (r.fireTrail && moving) { FX.fireTrail(vcopy(p)); for (const f of fielderList()) if (vdistXZ(f.pos, p) < 1.2 && !f.burnHit) { f.burnHit = true; damage(f, 18, 'fire', f.pos); MOVE.burned(f); knockback(f, vnorm(vsub(f.pos, p)), 4); } }
+  if (r.bowl && moving) { for (const f of fielderList()) if (vdistXZ(f.pos, p) < 1.1 && !f.bowled) { f.bowled = true; damage(f, 25, 'hit', f.pos); MOVE.bowled(f); knockback(f, vnorm(vsub(f.pos, p)), 7); SFX.thud(); } }
 }
 function onRunnerReachBase(r) {
   // collision check with a fielder holding ball at this base
@@ -776,12 +781,13 @@ function damage(pl, amt, kind, at) {
 function checkPlayEnd(dt) {
   const b = FLD.ball;
   checkTags();
-  if (G.outs >= 3) { FLD.endT += dt; if (FLD.endT > 0.8) G.endPlay(); return; }
+  const showing = (G.gagCam && FLD.playT < 16) || fielderList().some(f => f.doing && f.stun > 0.1); // nobody goes home before the joke is over
+  if (G.outs >= 3) { FLD.endT += dt; if (FLD.endT > 0.8 && !showing) G.endPlay(); return; }
   if (b.hr || b.gr || (b.dead && !b.phantomOnly)) { FLD.endT += dt; if (FLD.endT > (b.hr ? (FLD.gag && FLD.gag.st ? 2.9 : 1.9) : 0.6)) G.endPlay(); return; }
   const anyMoving = FLD.runners.some(r => r.state !== 'out' && r.state !== 'scored' && (r.dir !== 0 || r.mustReturn || (r.s > 0.01 && r.s < SEG - 0.01)));
   const ballSettled = (b.state === 'held' && b.holder && !FLD.throwSel && (b.holder.decided || FLD.settle) && b.holder.runTo == null) || b.state === 'none';
-  if (!anyMoving && ballSettled) { FLD.endT += dt; if (FLD.endT > 0.5) G.endPlay(); }
-  else if (!anyMoving && b.state === 'held' && b.holder && b.holder.decided) { FLD.endT += dt; if (FLD.endT > 0.8) G.endPlay(); }
+  if (!anyMoving && ballSettled) { FLD.endT += dt; if (FLD.endT > 0.5 && !showing) G.endPlay(); }
+  else if (!anyMoving && b.state === 'held' && b.holder && b.holder.decided) { FLD.endT += dt; if (FLD.endT > 0.8 && !showing) G.endPlay(); }
   else FLD.endT = 0;
   // stuck-runner safety: if runners wait mid-path with no action
   for (const r of FLD.runners) {

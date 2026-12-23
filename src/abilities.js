@@ -19,30 +19,28 @@ const ABIL = {
     T.gauge = 0; UI.updateGauges();
     T.armed = { id: a.id, kind: G.half === side ? 'bat' : 'pitch', q: quality, by: hero };
     if (MAIN.gaugeCheat) console.log('LOG special', hero.hero.name, a.id);
-    if (G.autoAll) UI.specialBanner(hero, a);
-    else G.specialCut(hero, a); // camera close-up + cut-in band, the game waits a beat
-    SFX.special(hero.side === 0 ? 0 : 1);
-    FX.aura(hero, a.id);
-    // immediate pre-pitch effects
-    const P = G.fld.pos.P;
+    // what it does before the pitch; what is seen of it comes in its scene (specials.js), the rest once that is over
+    const P = G.fld.pos.P, quiet = G.autoAll; let after = null;
     switch (a.id) {
-      case 'charm': O.armed = null; T.charmNext = true; FX.hearts(P); UI.toast(`${P.hero.name} 被迷住了！`); T.armed = null; break;
-      case 'agingBox': if (P) { P.aged = true; P.stamina *= 0.5; FX.smoke(P); UI.toast(`${P.hero.name} 瞬間變老了！`); } T.armed = null; break;
-      case 'timeSlow': T.slowNext = true; FX.clock(); T.armed = null; break;
-      case 'thiefGod': { const st = O.gauge; O.gauge = 0; T.gaugeAfter = Math.min(100, st); UI.toast(`偷走了 ${Math.round(st)}% 必殺槽！`); T.armed = { id: 'thiefGod', kind: 'bat', by: hero }; setTimeout(() => { G.gauge(T, T.gaugeAfter || 0); }, 600); break; }
+      case 'charm': O.armed = null; T.charmNext = true; T.armed = null; after = () => { FX.hearts(P); if (P) setFace(P, 'love', 30); UI.toast(`${P.hero.name} 被迷住了！`); }; break;
+      case 'agingBox': if (P) { P.aged = true; P.stamina *= 0.5; } T.armed = null; after = () => { if (P) { oldMan(P); FX.smoke(P); UI.toast(`${P.hero.name} 瞬間變老了！`); } }; break;
+      case 'timeSlow': T.slowNext = true; T.armed = null; after = () => FX.clock(); break;
+      case 'thiefGod': { const st = O.gauge; O.gauge = 0; T.gaugeAfter = Math.min(100, st); T.armed = { id: 'thiefGod', kind: 'bat', by: hero }; after = () => { UI.stealGauge(T === G.teams[G.user]); G.gauge(T, T.gaugeAfter || 0); UI.updateGauges(); UI.toast(`偷走了 ${Math.round(st)}% 必殺槽！`); }; break; }
       case 'petrify': {
         const fl = fielderList().filter(f => f.fpos !== 'P' && f.fpos !== 'C' && !(f.petrify > 0));
         fl.sort(() => rand() - 0.5);
-        const already = fielderList().filter(f => f.petrify > 0).length;
-        for (const f of fl.slice(0, Math.max(0, 3 - already))) { f.petrify = 999; FX.stone(f); }
-        UI.toast('三名野手被石化了！'); T.armed = null; break;
+        const already = fielderList().filter(f => f.petrify > 0).length, V = fl.slice(0, Math.max(0, 3 - already));
+        for (const f of V) f.petrify = 999;
+        T.armed = null; after = () => { for (const f of V) turnToStone(f); UI.toast('三名野手被石化了！'); }; break;
       }
     }
+    if (quiet) UI.specialBanner(hero, a);
+    G.specialCut(hero, a, () => { FX.aura(hero, a.id); if (after) after(); });
     return true;
   },
   modifyPitch(p, P, B, G) {
     const T = G.fld, O = G.bat;
-    if (O.charmNext) { O.charmNext = false; T.armed = null; p.fn = null; p.shape = null; p.P1 = [rrange(-0.05, 0.05), 0.62, 0]; p.B = [0, -0.08, 0]; p.kmh = 108; p.T = vdist(p.P0, p.P1) / kmh2sim(p.kmh); FX.hearts(P); return; }
+    if (O.charmNext) { O.charmNext = false; T.armed = null; p.fn = null; p.shape = null; p.P1 = [rrange(-0.05, 0.05), 0.62, 0]; p.B = [0, -0.08, 0]; p.kmh = 108; p.T = vdist(p.P0, p.P1) / kmh2sim(p.kmh); p.love = true; FX.hearts(P); return; }
     if (T.armed && T.armed.kind === 'pitch') {
       const id = T.armed.id; T.armed = null;
       p.special = id; p.fn = null; p.shape = null; // the magic pitch takes over the drawn path
@@ -58,7 +56,7 @@ const ABIL = {
         const D = [0.6 * (rand() < 0.5 ? -1 : 1), 0.12, 0];
         const base = { P0: p.P0, P1: p.P1, B: [p.B[0] * 0.3, p.B[1] * 0.3, 0], T: 1 };
         p.fn = (s) => { if (s > 1) return null; const b = pitchPos(base, s); const k = smooth((s - 0.28) / 0.07) - 2 * smooth((s - 0.56) / 0.07) + smooth((s - 0.84) / 0.07); return vadd(b, vscale(D, k)); };
-        p.kmh *= 0.95;
+        p.kmh *= 0.95; p.gust = { D, at: s => pitchPos(base, s) };
       }
       p.T = vdist(p.P0, p.P1) / kmh2sim(p.kmh) * (p.fn ? 1.12 : 1);
       if (id === 'shadowTrick') {
@@ -89,8 +87,8 @@ const ABIL = {
       return bs;
     };
     switch (A) {
-      case 'ruyiStaff': ctx.W *= 3.2; ctx.auto = Math.abs(ctx.dt) < 0.3; ctx.evMul = 1.12; ctx.qMin = 0.78; ctx.noFoul = true; ctx.reach = true; B.sprite.look.batLen = 2.3; setTimeout(() => { B.sprite.look.batLen = 1; }, 900); break;
-      case 'giantMallet': ctx.W *= 1.7; ctx.evMul = 1.8; ctx.la = 26 + gauss() * 3; ctx.qMin = 0.72; ctx.noFoul = true; B.giant = 2.6; break;
+      case 'ruyiStaff': ctx.W *= 3.2; ctx.auto = Math.abs(ctx.dt) < 0.3; ctx.evMul = 1.12; ctx.qMin = 0.78; ctx.noFoul = true; ctx.reach = true; B.sprite.look.batLen = 2.3; break;
+      case 'giantMallet': ctx.W *= 1.7; ctx.evMul = 1.8; ctx.la = 26 + gauss() * 3; ctx.qMin = 0.72; ctx.noFoul = true; B.bigT = 3.9; break;
       case 'thiefGod': ctx.W *= 3; ctx.auto = Math.abs(ctx.dt) < 0.3; ctx.evMul = 0.78; ctx.la = 9; ctx.spray = fanSpray() * 0.6; ctx.qMin = 0.7; ctx.noFoul = true; break;
       case 'gungnir': ctx.W *= 1.6; ctx.qMin = 0.75; ctx.la = 14; ctx.spray = fanSpray(); ctx.evMul = 1.08; ctx.noFoul = true; break;
       case 'rakeGrounder': ctx.W *= 1.7; ctx.la = -5; ctx.evMul = 1.3; ctx.qMin = 0.75; ctx.noFoul = true; ctx.spray = gauss() * 12; break;
@@ -105,7 +103,7 @@ const ABIL = {
         ctx.W *= 1.5; ctx.qMin = 0.55; ctx.noFoul = true; break;
     }
   },
-  onWhiff(G, B, P, p) {
+  onWhiff(G, B, P, p) { // (the comedy of it follows in MOVE.caught)
     if (p.special === 'thunderZig') { FX.lightningStrike(B.pos); damage(B, 15, 'pitch', B.pos); }
   },
   onContact(G, B, P, b, ctx) {
@@ -114,7 +112,7 @@ const ABIL = {
     O.armed = null;
     if (!A) return;
     const br = () => FLD.runners.find(r => r.isBatter);
-    FX.onSpecialHit(A, b);
+    b.move = A; FX.onSpecialHit(A, b); guard(() => MOVE.contact(A, b, B, P, ctx));
     switch (A) {
       case 'iaiSplit': {
         const ph = new Ball(); ph.pos = vcopy(b.pos);
@@ -140,7 +138,7 @@ const ABIL = {
   },
   // per-frame special ball behaviors during play
   update(dt) {
-    const b = FLD.ball;
+    guard(() => MOVE.play(dt)); const b = FLD.ball;
     if (b.tornado && b.state === 'fly') { const t = b.flightT; b.wind = [Math.sin(t * 3.1) * 7, 0, Math.cos(t * 2.2) * 3]; }
     if (b.skyT > 0) {
       b.skyT -= dt;
@@ -150,20 +148,20 @@ const ABIL = {
         const ang = rrange(-0.7, 0.7), r = rrange(25, 85);
         b.pos = [Math.sin(ang) * r, 55, -Math.cos(ang) * r]; b.vel = [0, -22, 0];
         FLD.predT = 0; assignDefense(true);
-        FX.text3d(vadd(b.pos, [0, -50, 0]), '從天而降!', '#ffd25a');
+        FX.text3d(vadd(b.pos, [0, -50, 0]), '從天而降!', '#ffd25a', true);
       }
     }
     if (b.rage && b.state === 'fly') {
       const P = b.rage;
       if (vdist(b.pos, vadd(P.pos, [0, 0.8, 0])) < 1.4) {
-        damage(P, 45, 'hit', P.pos); knockback(P, vnorm([b.vel[0], 0, b.vel[2]]), 7);
+        damage(P, 30, 'hit', P.pos); MOVE.punched(P, b); knockback(P, vnorm([b.vel[0], 0, b.vel[2]]), 7);
         FX.burst(b.pos, [1, 0.5, 0.3], 30); SFX.thud(); POST.flash = 0.4;
         const ang = rrange(-0.6, 0.6);
         b.vel = [Math.sin(ang) * 26, 9, -Math.cos(ang) * 26]; b.rage = null; FLD.predT = 0; assignDefense(true);
       }
     }
     if (b.chain && (b.state === 'fly' || b.state === 'loose')) {
-      for (const f of fielderList()) { if (f.zapped) continue; if (vdist(b.pos, vadd(f.pos, [0, 0.8, 0])) < 3.2) { f.zapped = true; damage(f, 24, 'zap', f.pos); f.stun = 2.2; FX.zap(b.pos, vadd(f.pos, [0, 0.9, 0])); } }
+      for (const f of fielderList()) { if (f.zapped) continue; if (vdist(b.pos, vadd(f.pos, [0, 0.8, 0])) < 3.2) { f.zapped = true; damage(f, 24, 'zap', f.pos); f.stun = 2.2; MOVE.shock(f); FX.zap(b.pos, vadd(f.pos, [0, 0.9, 0])); } }
     }
     if (b.invisible && (b.state === 'fly') && !b.revealed) { for (const f of fielderList()) if (f.task && f.task.k === 'chase' && !f.invDelay) { f.invDelay = true; f.stun = Math.max(f.stun, 0.9); } }
     // phantom ball
@@ -176,7 +174,7 @@ const ABIL = {
         // nearest non-chasing fielder chases it
         let best = null, bd = 1e9;
         for (const f of fielderList()) { if (f.hasBall || (f.task && f.task.k === 'chase')) continue; const d = vdistXZ(f.pos, ph.pos); if (d < bd) { bd = d; best = f; } }
-        if (best) { moveToward(best, ph.pos, best.runSpeed, dt, 0.5); best.setAnim('run'); if (bd < 1.2 && ph.pos[1] < 2.2) { FX.burst(ph.pos, [0.8, 0.9, 1], 18); FX.text3d(ph.pos, '假球!', '#c8e0ff'); FLD.phantomBall = null; } }
+        if (best) { moveToward(best, ph.pos, best.runSpeed, dt, 0.5); best.setAnim('run'); if (bd < 1.2 && ph.pos[1] < 2.2) { FX.burst(ph.pos, [0.8, 0.9, 1], 18); FX.text3d(ph.pos, '假球!', '#c8e0ff'); MOVE.fooled(best); FLD.phantomBall = null; } }
       }
     }
   },

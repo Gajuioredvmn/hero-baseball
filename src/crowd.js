@@ -1,8 +1,8 @@
 // ===== crowd.js : baked cartoon props, and the fans in the stands (drawn once as toon figures, then thousands of cards) =====
 // ---------- props built from code, baked into their own GPU buffer ----------
-function toonBake(fn) {
-  const gl = R.gl, d = TOON.dyn; if (!d) return null;
-  d.n = 0; fn();
+function toonBake(fn, fine) {
+  const gl = R.gl, d0 = TOON.dyn; if (!d0) return null; const d = fine ? { max: 150000, n: 0, f: new Float32Array(900000), c: new Uint8Array(600000) } : d0;
+  d.n = 0; TOON.dyn = d; TPQ.fine = !!fine; try { fn(); } finally { TOON.dyn = d0; TPQ.fine = false; }
   const m = { n: d.n, vao: gl.createVertexArray() };
   gl.bindVertexArray(m.vao);
   glBuffer(d.f.slice(0, d.n * 6));

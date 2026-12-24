@@ -444,14 +444,14 @@ const UI = {
     { const off = this.mode !== 'throw' && (G.gagCam || G.scene || G.cut || MAIN.visMode !== 'field'); if (off !== this.bagsOff) { this.bagsOff = off; $('#bases').style.visibility = off ? 'hidden' : ''; } } // not in front of a close-up
     if (!G.isUserOffense() || G.phase !== 'play' || G.outs >= 3) { this.hideRunnerUI(); return; }
     const list = FLD.pick && !FLD.pick.wild || FLD.ball.hr || G.contact && G.contact.hrBound && !G.stealPlay && FLD.ball.state === 'fly' && !FLD.ball.landed ? [] : this.runnerButtons(); // nothing to decide while a home run is on its way
-    const sig = list.map(l => l.base + l.act).join(',');
+    const sig = list.map(l => l.base + l.act + l.runner.pl.id).join(',');
     if (this.mode === 'run' && sig === this.runSig) return;
     if (this.mode === 'throw') return;
     this.runSig = sig; this.mode = list.length ? 'run' : null;
     if (!list.length) { this.clearBaseBtns(); return; }
     this.buildBaseBtns(list, base => {
       const it = list.find(l => l.base === base); if (!it) return;
-      const r = it.runner; SFX.click();
+      const r = it.runner; if (r.state === 'out' || r.state === 'scored') return; /* he is home already */ SFX.click();
       if (it.act === 'go') { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.wait = null; r.userHold = false; if (r.s === 0 && FLD.catchFly) r.tagged = true; }
       else { r.dir = -1; r.tgt = r.base; r.userHold = true; }
       this.runSig = '';

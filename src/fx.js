@@ -180,8 +180,10 @@ const FX = {
     el.style.setProperty('--rot', rrange(-14, 6).toFixed(1) + 'deg'); this.layer.appendChild(el);
     const w = el.offsetWidth, h = el.offsetHeight, tag = document.getElementById('gagTag'), t = tag && !tag.hidden ? tag.offsetTop : -999, tb = t + (t > -999 ? tag.offsetHeight : 0); // keep the whole word on the screen, and clear of the sticker
     let yy = clamp(y + dy, h * 1.35 + 60, innerHeight - 40); if (t > -999 && yy + h * 0.55 > t && yy - h * 0.55 < tb) yy = t > innerHeight * 0.4 && yy < (t + tb) / 2 ? t - h * 0.6 : tb + h * 0.62;
-    el.style.left = clamp(x + dx, w / 2 + 14, Math.max(w / 2 + 14, innerWidth - w / 2 - 14)).toFixed(1) + 'px'; el.style.top = yy.toFixed(1) + 'px';
-    setTimeout(() => el.remove(), 1400);
+    const xx = clamp(x + dx, w / 2 + 14, Math.max(w / 2 + 14, innerWidth - w / 2 - 14)); el.style.left = xx.toFixed(1) + 'px'; el.style.top = yy.toFixed(1) + 'px';
+    // a new word does not get written across an old one: the old one goes
+    for (const o of this.layer.querySelectorAll('.sfxw')) { const b = o._b; if (!b) continue; const ox = Math.min(xx + w / 2, b[0] + b[2] / 2) - Math.max(xx - w / 2, b[0] - b[2] / 2), oy = Math.min(yy - h * 0.25, b[1] - b[3] * 0.25) - Math.max(yy - h * 1.25, b[1] - b[3] * 1.25); if (ox > 0 && oy > 0 && ox * oy > 0.3 * Math.min(w * h, b[2] * b[3])) o.remove(); }
+    el._b = [xx, yy, w, h]; setTimeout(() => el.remove(), 1400);
   },
   shockDom(x, y, cls) {
     if (!this.layer) return;

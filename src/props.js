@@ -56,6 +56,6 @@ const PROP_DRAW = {
 const PROPS = {};
 function prop(name) { // 'fan:3:2' = spectator 3 in pose 2
   if (PROPS[name] !== undefined) return PROPS[name];
-  const [k, a, b] = name.split(':');
-  return (PROPS[name] = toonBake(() => PROP_DRAW[k](a === undefined ? undefined : +a, b === undefined ? undefined : +b)));
+  const fine = name[0] === '+', [k, a, b] = (fine ? name.slice(1) : name).split(':'); // '+bear': the same bear, for a close-up
+  return (PROPS[name] = toonBake(() => PROP_DRAW[k](a === undefined ? undefined : +a, b === undefined ? undefined : +b), fine));
 }

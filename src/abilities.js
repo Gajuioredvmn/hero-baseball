@@ -128,7 +128,7 @@ const ABIL = {
       case 'sumoCharge': setTimeout(() => { const r = br(); if (r) { r.noTag = true; r.bowl = true; r.boost = 1.15; } }, 0); break;
       case 'invisBall': b.invisible = true; break;
       case 'skyHigh': b.skyT = 4.2; break;
-      case 'strategy': G.strategyDelay = 0.8; setTimeout(() => { for (const r of FLD.runners) if (!r.isBatter && r.state !== 'out') { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.wait = null; r.extra = true; } }, 0); break;
+      case 'strategy': G.strategyDelay = 0.8; setTimeout(() => { for (const r of FLD.runners) if (!r.isBatter && r.state !== 'out' && r.state !== 'scored') { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.wait = null; r.extra = true; } }, 0); break;
       case 'rageLiner': b.rage = P; break;
       case 'sunArrow': b.pierce = 5; b.pierceDmg = 30; b.hot = true; b.glow = [1, 0.5, 0.15]; break;
       case 'sunBlind': b.sunBlind = true; b.glow = [1, 0.9, 0.5]; break;

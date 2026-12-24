@@ -100,24 +100,27 @@ function toonFists(m) {
   return out;
 }
 // ---------- parts built from code ----------
-const TPART = (() => { // unit sphere template
-  const V = [], I = [], A = 12, B = 8;
+const tpSphere = (A, B) => { // unit sphere template
+  const V = [], I = [];
   for (let j = 0; j <= B; j++) for (let i = 0; i <= A; i++) { const p = j / B * Math.PI, a = i / A * Math.PI * 2; V.push([Math.sin(p) * Math.cos(a), Math.cos(p), Math.sin(p) * Math.sin(a)]); }
   for (let j = 0; j < B; j++) for (let i = 0; i < A; i++) { const a = j * (A + 1) + i, b = a + A + 1; if (j) I.push(a, b, a + 1); if (j < B - 1) I.push(a + 1, b, b + 1); }
   return { V, I };
-})();
+};
+const TPART = tpSphere(12, 8), TPLOD = [tpSphere(8, 6), TPART, tpSphere(18, 12), tpSphere(26, 17)], TPQ = { fine: false }; // fine: for what is seen from close by
+const tpLod = r => r > 0.19 ? 3 : r > 0.115 ? 2 : r > 0.035 ? 1 : 0;
 function tpV(p, n, c) { const d = TOON.dyn; if (d.n >= d.max) return; const o = d.n * 6, q = d.n * 4; d.f[o] = p[0]; d.f[o + 1] = p[1]; d.f[o + 2] = p[2]; d.f[o + 3] = n[0]; d.f[o + 4] = n[1]; d.f[o + 5] = n[2]; d.c[q] = c[0]; d.c[q + 1] = c[1]; d.c[q + 2] = c[2]; d.c[q + 3] = 255; d.n++; }
 function tpEllipsoid(c, B, r, col) {
-  const P = [], N = [];
-  for (const v of TPART.V) {
+  const P = [], N = [], T = TPQ.fine ? TPLOD[tpLod(Math.max(r[0], r[1], r[2]))] : TPART;
+  for (const v of T.V) {
     P.push(L.at(c, B, v[0] * r[0], v[1] * r[1], v[2] * r[2]));
     N.push(vnorm(L.at([0, 0, 0], B, v[0] / r[0], v[1] / r[1], v[2] / r[2])));
   }
-  for (const i of TPART.I) tpV(P[i], N[i], col);
+  for (const i of T.I) tpV(P[i], N[i], col);
 }
 const AXES = { S: [1, 0, 0], U: [0, 1, 0], F: [0, 0, 1] };
 // surface of revolution along dir from origin g: prof = [[distance, radius, colour], ...]
 function tpLathe(g, dir, prof, seg = 12) {
+  if (TPQ.fine) { let m = 0; for (const q of prof) m = Math.max(m, q[1]); seg = Math.max(m > 0.05 ? seg : 8, [8, 12, 18, 26][tpLod(m)]); }
   const U = vnorm(dir), S = vnorm(Math.abs(U[1]) < 0.95 ? vcross(U, [0, 1, 0]) : vcross(U, [1, 0, 0])), F = vcross(S, U);
   const ring = k => { const [t, r, col] = prof[k], a = prof[Math.max(0, k - 1)], b = prof[Math.min(prof.length - 1, k + 1)], sl = -(b[1] - a[1]) / Math.max(1e-4, b[0] - a[0]), out = [];
     for (let i = 0; i <= seg; i++) { const q = i / seg * TAU, d = vadd(vscale(S, Math.cos(q)), vscale(F, Math.sin(q))); out.push([vadd(vmad(g, U, t), vscale(d, r)), vnorm(vadd(d, vscale(U, clamp(sl, -3, 3)))), col]); } return out; };
@@ -126,10 +129,11 @@ function tpLathe(g, dir, prof, seg = 12) {
 }
 function tpCapsule(a, b, r1, r2, col) {
   const d = vsub(b, a), l = vlen(d); if (l < 1e-5) return tpEllipsoid(a, AXES, [r1, r1, r1], col);
-  const p = []; for (const [t, q] of [[-1, 0], [-0.87, 0.5], [-0.5, 0.87], [0, 1]]) p.push([t * r1, Math.max(1e-4, q * r1), col]);
-  for (const [t, q] of [[0, 1], [0.5, 0.87], [0.87, 0.5], [1, 0]]) p.push([l + t * r2, Math.max(1e-4, q * r2), col]);
+  const p = [], big = TPQ.fine && Math.max(r1, r2) > 0.125; for (const [t, q] of big ? CAPS2 : CAPS1) p.push([t * r1, Math.max(1e-4, q * r1), col]);
+  for (const [t, q] of big ? CAPS2 : CAPS1) p.push([0, 0, col]); const n = p.length / 2; for (let i = 0; i < n; i++) { const [t, q] = (big ? CAPS2 : CAPS1)[n - 1 - i]; p[n + i] = [l - t * r2, Math.max(1e-4, q * r2), col]; }
   tpLathe(a, d, p, 10);
 }
+const CAPS1 = [[-1, 0], [-0.87, 0.5], [-0.5, 0.87], [0, 1]], CAPS2 = [0, 1, 2, 3, 4, 5, 6].map(i => [-Math.cos(i * PI / 12), Math.sin(i * PI / 12)]);
 const matCol = m => m.ramp[1];
 function tpParts(parts) { for (const p of parts) { const c = matCol(p.m); if (p.k === 'c') tpCapsule(p.a, p.b, p.r1, p.r2, c); else if (p.k === 's') tpEllipsoid(p.c, AXES, [p.r, p.r, p.r], c); else tpEllipsoid(p.c, p.B, p.r, c); } }
 // a proper wooden bat: knob, taped handle, long taper, rounded barrel

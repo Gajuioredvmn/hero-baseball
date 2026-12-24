@@ -279,6 +279,7 @@ const GAME_API = {
     const T = this.bat;
     const onBase = new Set(FLD.runners.filter(r => r.state !== 'out' && r.state !== 'scored').map(r => r.pl));
     for (const id in T.players) { const p = T.players[id]; if (p !== this.batter && !onBase.has(p)) p.sprite.visible = false; }
+    const F = this.fld, up = Object.values(F.pos); for (const id in F.players) { const p = F.players[id]; if (!up.includes(p) && !p.koFly) p.sprite.visible = false; } // nor does anybody without a position stay out there
   },
 
   // ---------------- pre-pitch ----------------

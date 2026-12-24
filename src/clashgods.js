@@ -1,0 +1,58 @@
+// ===== clashgods.js : on top of the wall every god is himself: the picture behind him, the force around him, what pushes at his side, one trick of his own, and what he has to say =====
+// bg: painted backdrop [kind, three colours] (the East is bright and warm, the West dark and deep: the line between them has to read)
+// a: what surrounds him (aura kinds of the shader)   b: what his force is made of (beam kinds)   c: dark, middle, light
+// sp: his helper. m: prop name(step, t)   s: size   f: how far its front is from its middle   y: lift   long: a head on a neck   n: how many
+const WALL = {
+  houyi: { bg: ['rays', ['#ff9a2e', '#ffb84d', '#ffe08a']], a: 4, b: 13, c: ['#a83a00', '#ff8a1e', '#ffe27a'], sp: { m: () => '+sun:1', s: 1.0, v: [1.36, 0], f: 0.34, spin: 0.25 } },
+  fujin: { bg: ['spiral', ['#59c9a0', '#9be6c8', '#f0fff6']], a: 3, b: 12, c: ['#0f6a50', '#3fc79a', '#e8fff4'], sp: { m: k => k ? '+gust2' : '+gust', s: 0.8, v: [1.5, 0.02], f: 0.52, puff: 1 } },
+  kintaro: { bg: ['sumo', ['#ffe9c9', '#f2553c', '#3f78c4']], a: 12, b: 0, c: ['#8f1a10', '#f0442a', '#ffc24a'], sp: { m: k => '+bearP:' + k, s: 0.95, v: [1.72, 0], f: 0.56, y: -0.08 } },
+  bajie: { bg: ['stripes', ['#ffb14a', '#ffc870', '#fff3cf']], a: 5, b: 14, c: ['#9a4a2a', '#ffb07a', '#fff2e0'], sp: { m: () => '+boar', s: 0.92, v: [1.62, -0.03], f: 0.55, run: 1 } },
+  nezha: { bg: ['flames', ['#b3231a', '#ff6a24', '#ffc23a']], a: 13, b: 0, c: ['#9a1408', '#ff5a1c', '#ffd23a'], sp: { long: 'dhead', n: 1, len: 13, s: 1.15, f: 0.47, r: 0.15 } },
+  susanoo: { bg: ['ink', ['#f3ead8', '#2a1420', '#d8281e']], a: 10, b: 17, c: ['#2a0f3a', '#8a3ad0', '#ffd0e8'], sp: { long: 'ohead', n: 4, len: 9, s: 0.8, f: 0.44, r: 0.3 } },
+  tengu: { bg: ['smoke', ['#c83a24', '#ef6a34', '#ffc46a']], a: 12, b: 12, c: ['#1c2a24', '#c8321f', '#ffd08a'], sp: { m: () => '+tmask', s: 0.72, v: [1.95, 0], f: 1.06 } },
+  wujing: { bg: ['dunes', ['#f0c274', '#b5702e', '#fff0c0']], a: 2, b: 11, c: ['#7a4a16', '#e0a040', '#fff0b8'], sp: { m: () => '+shand', s: 1.0, v: [1.42, 0], f: 0.24, y: -0.05 } },
+  wukong: { bg: ['burst', ['#f7b32a', '#ffd766', '#e8402a']], a: 5, b: 14, c: ['#a05a00', '#ffb81e', '#fff3a8'], sp: { m: k => '+monkeys:' + k, s: 0.95, v: [1.5, 0.03], f: 0.35, y: -0.02 } },
+  kitsune: { bg: ['hearts', ['#ff8fb8', '#ffd0e4', '#ff4f8a']], a: 6, b: 15, c: ['#1a3a8a', '#58a8ff', '#e8f6ff'], sp: { m: () => '+fox', s: 0.86, v: [2.0, 0.22], f: 0.6, run: 1 } },
+  issun: { bg: ['burst', ['#ffe27a', '#fff2b8', '#e0503a']], a: 15, b: 18, c: ['#8a5a00', '#ffcc2a', '#fffbd0'], sp: { m: k => '+oni:' + k, s: 0.8, v: [1.72, 0.05], f: 0.54, y: -0.2 } },
+  urashima: { bg: ['waves', ['#7fd8ee', '#2fa8d8', '#f4ffff']], a: 14, b: 11, c: ['#0a5a8a', '#2ab8e0', '#e0ffff'], sp: { m: () => '+turtle', s: 0.72, v: [1.66, 0.42], f: 0.97, y: -0.5, run: 1 } },
+  zeus: { bg: ['storm', ['#1d2a78', '#3f5fd0', '#fff6a0']], a: 1, b: 10, c: ['#5a4a00', '#ffd820', '#fffde0'], sp: { m: (k, t) => (t * 5 | 0) % 2 ? '+eagle' : '+eagle2', s: 0.9, v: [2.0, 0.12], f: 0.56 } },
+  loki: { bg: ['spiral', ['#123a2a', '#1f6b45', '#9be84a']], a: 16, b: 15, c: ['#0d4a2a', '#3ad06a', '#e8ffb0'], sp: { m: () => '+wolf', s: 0.84, v: [1.95, 0.05], f: 0.68, run: 1 } },
+  hades: { bg: ['smoke', ['#1c1030', '#3e2370', '#7a4ad0']], a: 5, b: 14, c: ['#1f0f3a', '#6a35c0', '#c8a0ff'], sp: { m: () => '+cerb', s: 0.9, v: [1.66, 0], f: 0.58, run: 1 } },
+  heracles: { bg: ['space', ['#2a2f7a', '#4a56b8', '#ffd27a']], a: 11, b: 2, c: ['#5a3414', '#d08a3a', '#ffe2a8'], sp: { m: () => '+nlion', s: 0.9, v: [1.8, 0.04], f: 0.62, run: 1 } },
+  hermes: { bg: ['lines', ['#2f7fe0', '#ffffff', '#9bd0ff']], a: 3, b: 12, c: ['#1a4a9a', '#5ab0ff', '#ffffff'], sp: { m: (k, t) => (t * 7 | 0) % 2 ? '+wshoe' : '+wshoe2', s: 0.78, v: [1.7, 0.02], f: 0.37, n: 2, kick: 1 } },
+  athena: { bg: ['plan', ['#143a86', '#5f9bff', '#ffe9a0']], a: 7, b: 13, c: ['#12307a', '#4a86f0', '#ffe9a0'], sp: { m: () => '+aegis', s: 0.9, v: [1.8, 0.14], f: 0.5, y: 0.04 } },
+  achilles: { bg: ['flames', ['#3a0d18', '#a3182a', '#ff6a2a']], a: 0, b: 0, c: ['#5a0a14', '#d81e2a', '#ffb04a'], sp: { m: () => '+horse', s: 0.92, v: [1.8, 0.06], f: 0.66, run: 1 } },
+  odin: { bg: ['ink', ['#1a2740', '#0c1424', '#9fd0ff']], a: 7, b: 16, c: ['#0f2a5a', '#3a80d8', '#d0f4ff'], sp: { m: (k, t) => (t * 6 | 0) % 2 ? '+raven' : '+raven:0', s: 1.15, v: [1.35, 0.05], f: 0.46, n: 2 } },
+  apollo: { bg: ['rays', ['#1f5fd8', '#ffd23a', '#fff6c0']], a: 4, b: 13, c: ['#a86a00', '#ffc81e', '#fffbe0'], sp: { m: () => '+sun:2', s: 1.0, v: [1.36, 0], f: 0.34, spin: 0.25 } },
+  medusa: { bg: ['scales', ['#1f5a3a', '#2f8a4a', '#c8f07a']], a: 9, b: 15, c: ['#12482a', '#4ab04a', '#e0ff9a'], sp: { long: 'shead', n: 3, len: 9, s: 0.95, f: 0.33, r: 0.24 } },
+  thor: { bg: ['storm', ['#16335e', '#2f6fb8', '#bfeaff']], a: 1, b: 10, c: ['#10306a', '#3a9aff', '#e8faff'], sp: { m: () => '+goat', s: 0.92, v: [1.5, 0], f: 0.52, run: 1, y: -0.1 } },
+  chronos: { bg: ['clock', ['#2c1d52', '#4a3488', '#ffe0a0']], a: 8, b: 16, c: ['#3a2470', '#a070e0', '#ffeeb0'], sp: { m: k => '+cuckoo:' + k, s: 0.86, v: [1.84, -0.06], f: 0.7, y: -0.26, pop: 1 } },
+};
+for (const id in WALL) { const w = WALL[id]; w.c = w.c.map(RGB); w.back = { k: BACKK.indexOf(w.bg[0]), c: w.bg[1].map(RGB) }; }
+// what he says. hi: [guarding the wall, with the bat]   win, lose: the same order   yell: while he pushes   cry: the voice of his helper
+const TONGUE = {
+  houyi: { hi: ['太陽都射過，還怕球？', '這一箭，收不回來了。'], win: ['到手。下一個。', '十箭十中。'], lose: ['我飛得比太陽還高——', '射太準也不行……'], yell: ['中！', '破！', '咻！'], cry: 'pluck' },
+  fujin: { hi: ['吹回去就好啦～', '順風！順風！順風！'], win: ['收進袋子裡囉！', '慢走不送～'], lose: ['逆風啊啊啊——', '咦？風停了？'], yell: ['呼——！', '吹！', '噗呼！'], cry: 'wind' },
+  kintaro: { hi: ['熊！一起擋！', '熊！一起推！'], win: ['嘿咻！抓到了！', '把山也推倒啦！'], lose: ['熊～救我～～', '嗚……輸給牆了'], yell: ['嘿咻！', '推！推！', '吼！'], cry: 'growl' },
+  bajie: { hi: ['這顆是肉包吧？', '推完就能吃飯了吧？'], win: ['我先咬一口！', '耶！收工吃飯！'], lose: ['我的便當啊——', '早知道多吃一碗……'], yell: ['哼齁！', '齁齁！', '吃我！'], cry: 'oink' },
+  nezha: { hi: ['小爺六隻手等你！', '燒爆你！！'], win: ['哈！一隻手就夠！', '衝到天上去啦！'], lose: ['我不服我不服——', '不算！他用牆！'], yell: ['喝呀！', '燒！', '滾開！'], cry: 'fireUp' },
+  susanoo: { hi: ['來。一刀的事。', '擋我者，斬。'], win: ['……斬落了。', '八顆頭都擋不住。'], lose: ['酒……還沒喝——', '刀，鈍了……'], yell: ['斬！', '哈！', '破！'], cry: 'hiss' },
+  tengu: { hi: ['鼻子借你撞一下。', '這一球教你做人。'], win: ['用鼻子就接到了！', '鼻子又長了三尺！'], lose: ['我的鼻子——！', '……讓你的，懂嗎？'], yell: ['哈哈哈！', '頂！', '哼！'], cry: 'tenguLaugh' },
+  wujing: { hi: ['……交給我。', '對不住了。'], win: ['大師兄，接到了。', '師父，打出去了。'], lose: ['師父——保重——', '……是我不好。'], yell: ['……！', '沉！', '哼嗯！'], cry: 'splash' },
+  wukong: { hi: ['嘻嘻，往哪跑？', '俺老孫送你上天！'], win: ['逃不出俺的手掌心！', '十萬八千里！'], lose: ['俺會翻回來的——', '還俺球來！'], yell: ['嘿呀！', '吃俺一棒！', '嘻嘻！'], cry: 'squawk' },
+  kitsune: { hi: ['過來姐姐這邊嘛～', '捨得擋我嗎？'], win: ['乖，是我的了。', '飛的樣子真可愛～'], lose: ['我的尾巴——！', '討厭，不理你了。'], yell: ['嘿～', '呵呵～', '討厭！'], cry: 'twinkle' },
+  issun: { hi: ['別看我小！', '針也能穿牆！'], win: ['比、比我還大顆！', '小兵立大功！'], lose: ['變成星星了——', '被一根手指擋住……'], yell: ['喝啊啊！', '衝啊！', '刺！'], cry: 'grunt' },
+  urashima: { hi: ['釣到大的了！', '送你去龍宮玩。'], win: ['今晚吃這個！', '替我向乙姬問好～'], lose: ['我只會游泳——', '線斷了……'], yell: ['哎嘿！', '拉！', '上鉤了！'], cry: 'splash' },
+  zeus: { hi: ['凡球，跪下。', '神王的球你也敢碰？'], win: ['天上的都歸我。', '退下。'], lose: ['我可是神王啊——', '放肆！那是我的球！'], yell: ['跪下！', '放肆！', '雷！'], cry: 'zap' },
+  loki: { hi: ['你猜我會不會放手？', '小心，這顆會騙人。'], win: ['變！現在是我的。', '你接的是假的啦！'], lose: ['飛走的是分身——', '嗯，計畫的一部分。'], yell: ['騙你的！', '嘿嘿！', '猜猜看！'], cry: 'growl' },
+  hades: { hi: ['到我這邊來。', '下面很涼，去看看。'], win: ['冥府又多一顆。', '上面請。不送。'], lose: ['我只習慣往下——', '……記在帳上。'], yell: ['……呵。', '沉吧。', '過來。'], cry: 'bark' },
+  heracles: { hi: ['第十三項任務：接球！', '天我都撐過！'], win: ['連天都接得住！', '太輕了！再來！'], lose: ['天啊——好高——', '輸了？肌肉不信！'], yell: ['喝啊啊！', '給我過去！', '用力！'], cry: 'growl' },
+  hermes: { hi: ['代收包裹～', '急件！請讓路！'], win: ['已簽收！', '準時送達！'], lose: ['我的鞋呢——', '地址不詳，退件……'], yell: ['讓讓讓！', '限時專送！', '快快快！'], cry: 'whoosh' },
+  athena: { hi: ['落點，早就算好了。', '你守的位置錯了。'], win: ['計算完成。', '跟戰術板一樣。'], lose: ['不在計算之內——', '……重新計算。'], yell: ['推進！', '左翼，壓上！', '照計畫！'], cry: 'hoot' },
+  achilles: { hi: ['來！別打腳踝！', '擋得住就試試看！'], win: ['無敵！！', '特洛伊的牆都破了！'], lose: ['腳！踝！——', '我的腳踝……'], yell: ['吼！！', '殺啊！', '衝！！'], cry: 'neigh' },
+  odin: { hi: ['預言說，球歸我。', '結局我看過了。'], win: ['跟預言一樣。', '跟預言一樣。'], lose: ['預言沒寫這段——', '烏鴉，你們騙我。'], yell: ['哼。', '命中註定！', '看見了。'], cry: 'squawk' },
+  apollo: { hi: ['別盯著我，會瞎。', '看好，這球會發光。'], win: ['謝謝大家的掌聲。', '今天也一樣耀眼。'], lose: ['不要拍這張——', '我的頭髮亂了！'], yell: ['閃耀！', '看我！', '亮！！'], cry: 'twinkle' },
+  medusa: { hi: ['看著我的眼睛。', '敢看我，就變石頭。'], win: ['又多一顆石頭。', '連牆都看呆了。'], lose: ['蛇都暈機了——', '居然不看我！？'], yell: ['嘶嘶嘶！', '看我！', '咬他！'], cry: 'hiss' },
+  thor: { hi: ['打雷囉！！', '吃我一鎚！！'], win: ['哈哈哈！劈到了！', '轟隆！！掃平！'], lose: ['鎚子——拉住我——', '鎚子比球棒好用！'], yell: ['轟！！', '哈哈哈！', '雷啊！'], cry: 'baa' },
+  chronos: { hi: ['不急，球會到的。', '這球三秒後出牆。'], win: ['一分不差。', '時間到。'], lose: ['倒帶……倒帶——', '重來一次行不行？'], yell: ['滴答。', '時間到！', '慢慢來。'], cry: 'cuckoo' },
+};

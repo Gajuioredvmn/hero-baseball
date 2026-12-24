@@ -45,6 +45,7 @@ const SHOW = {
     for (const a of this.actors) {
       if (a.hide) continue;
       if (a.sp) { const q = a.sp; q.pos = a.pos; q.lift = 0; q.yaw = a.yaw; q.scale = a.k0 * a.scale; q.look._t = a.t; q.pose = a.pose(a.t, a); q.face = typeof a.face === 'function' ? a.face(a.t, a) : a.face; q.dis = a.dis || 0; q.sq = a.sq || [1, 1]; q.tint = a.tint || [1, 1, 1, 1]; q.flash = a.flash || 0; toonDraw(q, R.envTone || [1, 1, 1], H); if (a.wear) drawWear({ sprite: q, wear: a.wear, hero: a.hero }, H); continue; }
+      if (a.draw) { guard(() => a.draw(a, H), () => { a.dead = true; }); continue; }
       const m = typeof a.m === 'function' ? a.m(a) : a.m; if (!m) continue;
       toonMesh(prop(m), { pos: a.pos, yaw: a.yaw, scale: a.scale, rot: a.rot, mat: a.mat, sq: a.sq, tint: a.tint, flash: a.flash, pivot: a.pivot, dis: a.dis, ink: a.ink }, H);
     }

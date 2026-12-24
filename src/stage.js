@@ -8,12 +8,13 @@ float vn(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h
 float fb(vec2 p){ return vn(p)*.5 + vn(p*2.03+7.)*.3 + vn(p*4.1+3.)*.2; }
 float heart(vec2 p){ p.x=abs(p.x); if(p.y+p.x>1.) return length(p-vec2(.25,.75))-.35355; vec2 a=p-vec2(0.,1.), b=p-.5*max(p.x+p.y,0.); return sqrt(min(dot(a,a),dot(b,b)))*sign(p.x-p.y); }
 `;
-  PROG.back = glProgram(QUAD, `in vec2 vUV; uniform int uK; uniform float uT, uA, uAsp, uW; uniform vec2 uO; uniform vec3 uC1, uC2, uC3; out vec4 o;
+  PROG.back = glProgram(QUAD, `in vec2 vUV; uniform int uK; uniform float uT, uA, uAsp, uW, uCt, uCs; uniform vec2 uO; uniform vec3 uC1, uC2, uC3; uniform vec4 uCut; out vec4 o; // uCut: only on one side of a ragged line
 ${NOISE}
 vec2 rt(vec2 p, float a){ float c=cos(a), s=sin(a); return vec2(p.x*c-p.y*s, p.x*s+p.y*c); }
 void main(){
   vec2 z = (vUV-0.5)*vec2(uAsp,1.0)/max(1.0, uAsp*.8), p = z - uO; float r = length(p), a = atan(p.y,p.x), T = uT; vec3 c = uC1;
   if(r > uW*1.6) discard;
+  if(dot(uCut.zw, uCut.zw) > .1){ vec2 k = (vUV-.5)*vec2(uAsp,1.) - uCut.xy; float N = floor(uCt*13.), s = dot(k, uCut.zw), q = dot(k, vec2(-uCut.w, uCut.z)); if(s - .055*(abs(fract(q*4.3 + h1(N))*2.-1.) - .5) - .035*(abs(fract(q*11. + h1(N+3.))*2.-1.) - .5) - .012*(abs(fract(q*31. - h1(N+5.))*2.-1.) - .5) > uCs) discard; }
   if(uK==0){ c = mix(uC1,uC2,step(0.,sin((a+T*.35)*11.))); float R=.27+.012*sin(T*11.); c=mix(c,uC3,step(r,R)); c=mix(c,vec3(1.,.98,.9),step(abs(r-R-.022),.007)); }
   else if(uK==1){ vec2 q=rt(p,.42); float n=fb(vec2(q.x*1.3-T*.25,q.y*8.))+.24*smoothstep(.1,.75,abs(q.y)); c=mix(uC1,uC3,step(length(p-vec2(0.,.12)),.31)); c=mix(c,uC2,step(.6,n)); }
   else if(uK==2){ c=mix(uC1,mix(uC1,vec3(1.),.35),step(0.,sin((a+T*.2)*9.))); vec2 g=p*4.6+vec2(sin(T*.7)*.2,-T*.7); g.x+=mod(floor(g.y),2.)*.5; vec2 id=floor(g), f=(fract(g)-.5)*(2.0-.8*h2(id))+vec2(0.,.52); float h=heart(f); vec3 k=h2(id+3.)>.5?uC2:uC3; c=mix(c,vec3(1.),step(h,.07)); c=mix(c,k,step(h,0.)); }
@@ -94,7 +95,7 @@ const STAGE = {
     if (this.wash && (this.wash.t += dt) > this.wash.sec) this.wash = null;
   },
   paint(b, asp, alpha = 1) {
-    const gl = R.gl, pr = PROG.back, u = pr.u; gl.useProgram(pr.p); gl.uniform1i(u.uK, b.k); gl.uniform1f(u.uT, b.t * (b.spd || 1)); gl.uniform1f(u.uAsp, asp); gl.uniform2fv(u.uO, b.o || [0, 0]);
+    const gl = R.gl, pr = PROG.back, u = pr.u; gl.useProgram(pr.p); gl.uniform1i(u.uK, b.k); gl.uniform1f(u.uT, b.t * (b.spd || 1)); gl.uniform1f(u.uAsp, asp); gl.uniform2fv(u.uO, b.o || [0, 0]); gl.uniform4fv(u.uCut, b.cut || [0, 0, 0, 0]); gl.uniform1f(u.uCt, b.ct || 0); gl.uniform1f(u.uCs, b.cs || 0);
     gl.uniform1f(u.uW, b.inn ? smooth(clamp(b.t / b.inn, 0, 1)) + 0.02 : 9); gl.uniform1f(u.uA, alpha); gl.uniform3fv(u.uC1, b.c[0]); gl.uniform3fv(u.uC2, b.c[1]); gl.uniform3fv(u.uC3, b.c[2]);
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.bindVertexArray(R.quadVAO); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.bindVertexArray(null); gl.disable(gl.BLEND); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
   },
@@ -109,8 +110,8 @@ const STAGE = {
   panel(pl, o = {}) {
     if (!FX.layer || !pl || !pl.hero || !MESH_DATA[pl.hero.id] || (G && G.autoAll && !MAIN.auto)) return; const side = o.side || (this.panels.some(p => p.side < 0) ? 1 : -1);
     for (let i = this.panels.length - 1; i >= 0; i--) if (this.panels[i].side === side || this.panels[i].pl === pl) { this.panels[i].el.remove(); this.panels.splice(i, 1); }
-    const M = MOOD[pl.hero.id] || {}, ex = M[o.face] || FACES[o.face] || o.face || M.out, bk = o.back || ['lines', ['#ffd21c', '#ffffff', '#ff7b17']], el = document.createElement('div'); el.className = 'pnl ' + (side < 0 ? 'l' : 'r'); el.innerHTML = '<b></b>'; el.firstChild.textContent = o.text || ''; if (!o.text) el.firstChild.hidden = true; FX.layer.appendChild(el);
-    this.panels.push({ pl, side, ex, pose: PPOSE[o.pose || (PPOSE[o.face] ? o.face : 'hurt')] || PPOSE.still, back: { k: BACKK.indexOf(bk[0]), c: bk[1].map(RGB), t: 0, o: [0, 0], spd: 1 }, t: 0, sec: o.sec || 1.5, el, wear: o.wear, xray: o.xray, top: o.top });
+    const M = MOOD[pl.hero.id] || {}, ex = M[o.face] || FACES[o.face] || o.face || M.out, bk = o.back || ['lines', ['#ffd21c', '#ffffff', '#ff7b17']], el = document.createElement('div'); el.className = 'pnl ' + (side < 0 ? 'l' : 'r'); el.innerHTML = '<b></b>'; el.firstChild.textContent = o.text || ''; if (!o.text) el.firstChild.hidden = true; else if ([...o.text].length > 9) el.firstChild.style.fontSize = Math.max(11, Math.floor(150 / ([...o.text].length + 0.6))) + 'px'; FX.layer.appendChild(el);
+    this.panels.push({ pl, side, ex, pose: PPOSE[o.pose || (PPOSE[o.face] ? o.face : 'hurt')] || PPOSE.still, back: { k: BACKK.indexOf(bk[0]), c: bk[1].map(RGB), t: 0, o: [0, 0], spd: 1 }, t: 0, sec: o.sec || 1.5, el, wear: o.wear, xray: o.xray, top: o.top, k: o.k });
   },
   // the same frame with a little scene in it: { draw(t, H), text, side, sec, back, at, go }
   scene(o) {
@@ -120,7 +121,7 @@ const STAGE = {
   drawPanels() {
     if (!this.panels.length) return; const gl = R.gl, W = R.cssW, H = R.cssH, tall = H > W; if (!this.pt) this.pt = glTarget(420, 320, true); const T = this.pt;
     for (const p of this.panels) {
-      const id = p.pl && p.pl.hero.id, sp = p.pl && (this.sprites[id] || (this.sprites[id] = makeHeroSprite(p.pl.hero))), t = p.t, w = tall ? Math.min(210, W * 0.46) : Math.min(230, H * 0.52), h = w * 0.74, e = 1 - Math.pow(1 - clamp(t / 0.16, 0, 1), 3), x = clamp((p.sec - t) / 0.13, 0, 1), k = e * x, sk = 13;
+      const id = p.pl && p.pl.hero.id, sp = p.pl && (this.sprites[id] || (this.sprites[id] = makeHeroSprite(p.pl.hero))), t = p.t, w = (tall ? Math.min(210, W * 0.46) : Math.min(230, H * 0.52)) * (p.k || 1), h = w * 0.74, e = 1 - Math.pow(1 - clamp(t / 0.16, 0, 1), 3), x = clamp((p.sec - t) / 0.13, 0, 1), k = e * x, sk = 13;
       p.back.t = t + 2; if (p.scn && p.scn.at !== undefined && t >= p.scn.at && !p.gone) { p.gone = 1; p.el.firstChild.hidden = !p.scn.text; if (p.scn.go) p.scn.go(); }
       if (sp) { sp.look._t = t; sp.scale = 1; sp.lift = 0; sp.pos = [0, 0, 0]; sp.yaw = 0; sp.pose = p.pose(t); sp.face = bruised(p.pl, p.ex); sp.gray = p.pl.petrify > 0 ? 1 : 0; sp.tint = p.pl.sprite.tint.map(v => Math.max(v, 0.62)); sp.xray = p.xray && (t * 14 | 0) % 2 && t < 1; }
       const keep = [R.camPos, R.fovy, R.camRight, R.camUp, R.camFwd, R.vp.slice(), R.view.slice(), R.proj.slice()], fog = R.env.fog; R.env.fog = [900, 999];

@@ -133,6 +133,7 @@ const INPUT = {
     if (G.isUserDefense() && G.phase === 'pre') return 'pitch';
     if (G.isUserOffense() && G.phase === 'play' && FLD.pick && !FLD.pick.gone) return 'back';
     if (G.isUserDefense() && G.phase === 'play' && FLD.ask && FLD.ask.got === undefined) return 'glove';
+    if (G.phase === 'play' && TRIX.wants()) return 'park';
     return null;
   },
   last() { const p = this.pts[this.pts.length - 1]; return p ? [p[0], p[1]] : null; },
@@ -145,6 +146,7 @@ const INPUT = {
     if (!this.mode) return;
     e.preventDefault();
     if (this.mode === 'glove') { TAC.askTap(); this.mode = null; return; }
+    if (this.mode === 'park') { TRIX.tap(e); this.mode = null; return; } // a bubble to burst, a hand to shake off
     if (this.mode === 'back') { FLD.pick.back = Math.min(FLD.pick.back, FLD.pick.t + 0.03); UI.swingFx([e.clientX, e.clientY]); this.mode = null; return; } // he saw it coming
     if (this.mode === 'pitch' && !UI.pitchType) { UI.hint('先選擇球種', 1.4); UI.flashMenu(); this.mode = null; return; }
     try { this.el.setPointerCapture(e.pointerId); } catch (_) { }

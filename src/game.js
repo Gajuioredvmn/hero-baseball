@@ -107,8 +107,8 @@ const GAME_API = {
       this.camMode = 'overview';
       const extra = this.inning > this.innings; UI.banner(`${extra ? '延長' : ''}${this.inning}局${this.half ? '下' : '上'}`, extra ? '突破僵局：二壘有人開始' : `${this.bat.meta.name} 進攻`, this.bat.meta.color, 1.7);
       SFX.horn();
-      UI.say(`${this.inning}局${this.half ? '下' : '上'}，${this.bat.meta.name}進攻。` + (this.inning > 1 || this.half ? `比數 ${this.scoreLine()}` : `比賽開始！`), 1);
-      this.rollWeather();
+      UI.say(`${this.inning}局${this.half ? '下' : '上'}，${this.bat.meta.name}進攻。` + (this.inning > 1 || this.half ? `比數 ${this.scoreLine()}` : `比賽開始！${TOUR.info[PARK.id] ? TOUR.info[PARK.id].say : ''}`), 1);
+      TRIX.set(); this.rollWeather();
       if (ST.broken && this.inning * 2 + this.half > (ST.brokenAt || 0) + 1) ST.broken = 0;
       if (ST.blimp && ST.blimp.hit && R.time - ST.blimp.hit > 20) ST.blimp.hit = 0;
       if (this.inning > this.innings) { // 突破僵局: the last man of the order starts on second
@@ -153,7 +153,7 @@ const GAME_API = {
       for (const T2 of this.teams) for (const id in T2.players) T2.players[id].awake = false;
       this.clutch = null;
       if (!this.autoAll) { // the whole stand sings his song; when you are in the field the visitors get one time through
-        MUSIC.clutch(false); MUSIC.play('c_' + b.id, this.isUserDefense() ? { then: 'def' } : null); const nb = T.order[T.idx % 9]; if (nb) MUSIC.load('c_' + nb.id);
+        MUSIC.clutch(false); MUSIC.play('c_' + b.id, this.isUserDefense() ? { then: PARK.tune() } : null); const nb = T.order[T.idx % 9]; if (nb) MUSIC.load('c_' + nb.id);
       }
       const shots = [];
       const rv = this.rivalFor(P, b);
@@ -206,7 +206,7 @@ const GAME_API = {
   rollWeather() {
     const first = this.inning === 1 && this.half === 0;
     let kind = null;
-    if (!first && rand() < 0.3) { const r = rand(); kind = r < 0.19 ? 'rain' : r < 0.38 ? 'wind' : r < 0.52 ? 'fog' : r < 0.66 ? 'storm' : r < 0.84 ? 'snow' : 'fish'; }
+    const own = PARK.def.w8; if (own && !first && rand() < 0.3) { const L = Object.keys(own); let r = rand() * L.reduce((a, k) => a + own[k].w, 0), i = 0; while (i < L.length - 1 && (r -= own[L[i]].w) > 0) i++; kind = L[i]; } else if (!first && rand() < 0.3) { const r = rand(); kind = r < 0.19 ? 'rain' : r < 0.38 ? 'wind' : r < 0.52 ? 'fog' : r < 0.66 ? 'storm' : r < 0.84 ? 'snow' : 'fish'; }
     if (MAIN.forceW8 !== undefined) kind = MAIN.forceW8 || null;
     W8set(kind);
     if (!kind) return;
@@ -511,7 +511,7 @@ const GAME_API = {
     this.lastCatch = null; this.putBy = null; this.star = null;
     ST.cheerTarget = q > 0.5 ? 0.6 : 0.2;
     // env
-    FLD.envMul = { dragMul: W8.drag || 1, liftMul: 1, roll: W8.roll || 1, wind: W8.kind === 'wind' ? [W8.wind[0], 0, W8.wind[1]] : null };
+    const PH = PARK.def.phys; FLD.envMul = { dragMul: (W8.drag || 1) * PH.drag, liftMul: PH.lift, gravMul: PH.grav, roll: (W8.roll || 1) * PH.roll, wind: W8.kind === 'wind' ? [W8.wind[0], 0, W8.wind[1]] : null };
     if (B.hero.passive.id === 'stormWind') FLD.envMul.dragMul *= 0.82;
     if (P.hero.passive.id === 'headwind' && !P.ko) FLD.envMul.dragMul *= 1.25;
     FLD.quicksand = 0; this.strategyDelay = 0; this.gazeHold = null; FLD.settle = false; FLD.foul = false; FLD.phantomBall = null;
@@ -626,7 +626,7 @@ const GAME_API = {
   startWild(kind, batterRuns, plate) {
     const b = FLD.ball, C = this.fld.pos.C, B = this.batter, sx = this.ump && this.ump.pos[0] > 0 ? -1 : 1, bad = Math.abs(plate[0]) > 0.45 || plate[1] < 0.12 || plate[1] > 1.25; // whose fault was it
     this.stealPlay = kind; this.wild = { bad, d3k: batterRuns }; this.camMode = 'field'; tally(bad ? this.fld.pos.P : C, bad ? 'sWP' : 'sPB');
-    FLD.playT = 0; FLD.endT = 0; FLD.looseT = 0; FLD.outsThisPlay = 0; FLD.catchFly = false; FLD.throwSel = null; FLD.settle = false; FLD.foul = false; FLD.envMul = { dragMul: 1, liftMul: 1, roll: W8.roll || 1, wind: null };
+    FLD.playT = 0; FLD.endT = 0; FLD.looseT = 0; FLD.outsThisPlay = 0; FLD.catchFly = false; FLD.throwSel = null; FLD.settle = false; FLD.foul = false; FLD.envMul = { dragMul: PARK.def.phys.drag, liftMul: 1, gravMul: PARK.def.phys.grav, roll: (W8.roll || 1) * PARK.def.phys.roll, wind: null }; TRIX.drop();
     for (const f of fielderList()) { f.task = null; f.decided = false; f.runTo = null; f.onBase = null; f.hasBall = false; f.catchCD = 0; f.dive = null; }
     b.reset(); b.pos = [plate[0] * 0.6 + sx * 0.5, 0.2, 1.35]; b.vel = [sx * rrange(2.4, 4.6) * MTR, 1.4 * MTR, rrange(4, 7.5) * MTR]; b.state = 'loose'; b.landed = true; b.firstLand = vcopy(b.pos); b.fairDecided = b.fair = true; b.fieldAt = 0;
     if (this.ump) { this.ump.dodge = 0.42; this.ump.setAnim('stand'); }
@@ -859,7 +859,7 @@ const GAME_API = {
       for (const r of FLD.runners) r.pl.sprite.visible = false;
       FLD.runners = [];
       drawScoreboard(this);
-      if (W8.kind) { UI.say({ rain: '雨停了。', storm: '雷雨停了。', wind: '風勢減弱了。', fog: '濃霧散了。', snow: '雪停了，地上的雪人也融化了。', fish: '魚雨停了，廚房表示今晚加菜。' }[W8.kind], 0); W8set(null); } // weather lasts one half inning
+      if (W8.kind) { UI.say({ rain: '雨停了。', storm: '雷雨停了。', wind: '風勢減弱了。', fog: '濃霧散了。', snow: '雪停了，地上的雪人也融化了。', fish: '魚雨停了，廚房表示今晚加菜。' }[W8own().stop ? 'x' : W8.kind] || W8own().stop, 0); W8set(null); } // weather lasts one half inning
     }
     if (this.phaseT < 0.6) return;
     const [a, h] = [this.teams[0].runs, this.teams[1].runs];

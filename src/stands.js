@@ -1,7 +1,8 @@
 // ===== stands.js : seating bowl, roofs, banners, flags, the town behind the park, things in the sky =====
 // The bowl follows two straight foul lines that meet behind the plate, plus the outfield arc.
 // Each path point: { p: front edge, n: outward, ang: bearing round the park, d: distance along the path }
-const CW_COL = { E: [0.93, 0.26, 0.2, 1], E2: [1, 0.78, 0.22, 1], W: [0.17, 0.42, 0.95, 1], W2: [0.96, 0.97, 1, 1], wall: [0.98, 0.95, 0.88, 1], step: [0.86, 0.84, 0.88, 1], dark: [0.2, 0.17, 0.27, 1] };
+const CW_COL = { E: [0.93, 0.26, 0.2, 1], E2: [1, 0.78, 0.22, 1], W: [0.17, 0.42, 0.95, 1], W2: [0.96, 0.97, 1, 1], wall: [0.98, 0.95, 0.88, 1], step: [0.86, 0.84, 0.88, 1], dark: [0.2, 0.17, 0.27, 1],
+  front: [0.1, 0.5, 0.46, 1], back: [0.1, 0.46, 0.44, 1], rail: [1, 0.8, 0.28, 1], mid: [1, 0.82, 0.3, 1], hall: [0.42, 0.36, 0.5, 1], under: [0.72, 0.68, 0.78, 1] };
 const S45 = 0.70710678, FW = FIELD.foul; // FW: from the foul line out to the front wall of the stands
 function foulPath(sx, t0, t1, step) { // sx: 1 = first-base (west) side, -1 = third-base (east) side; t = distance along the line from the plate's height
   const out = [], n = Math.max(1, Math.round((t1 - t0) / step));
@@ -18,25 +19,26 @@ const PROF = {
   deck: { y0: 10.8, off: 8.0, rows: 6, tread: 1.0, rise: 0.8 },
   out: { y0: 2.75, rows: 7, tread: 1.05, rise: 0.74 },
 };
-const LED = { cv: null, tex: null, mode: '', off: 0 };
+const LED = { cv: null, tex: null, mode: '', off: 0,
+  play: [['熱血沸騰', '#ffd23c'], ['英雄棒球大戰', '#ffffff'], ['打到對方跪下', '#ff6a5a'], ['加油加油加油', '#7ad0ff'], ['神仙打架中', '#ffd23c'], ['小心飛球', '#8affa0']], bg: ['#141a4a', '#7a1030', '#a01838'] };
 function ledTexture(mode) {
   if (LED.mode === mode) return; LED.mode = mode;
   const cv = LED.cv || (LED.cv = mkCanvas(2048, 64)), g = cv.getContext('2d'), W = 2048, H = 64;
-  const T = { play: [['熱血沸騰', '#ffd23c'], ['英雄棒球大戰', '#ffffff'], ['打到對方跪下', '#ff6a5a'], ['加油加油加油', '#7ad0ff'], ['神仙打架中', '#ffd23c'], ['小心飛球', '#8affa0']], hr: [['HOME RUN!!', '#ffe14a'], ['全壘打！！', '#ff5a4a'], ['HOME RUN!!', '#ffffff'], ['飛出去啦！！', '#7affff']] }[mode];
-  g.fillStyle = mode === 'hr' ? '#7a1030' : '#141a4a'; g.fillRect(0, 0, W, H);
-  if (mode === 'hr') { g.fillStyle = '#a01838'; for (let x = -64; x < W; x += 64) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 32, 0); g.lineTo(x + 64, 0); g.lineTo(x + 32, H); g.fill(); } }
+  const D = PARK.def.led || LED, B = D.bg || LED.bg, T = { play: D.play, hr: [['HOME RUN!!', '#ffe14a'], ['全壘打！！', '#ff5a4a'], ['HOME RUN!!', '#ffffff'], ['飛出去啦！！', '#7affff']] }[mode];
+  g.fillStyle = mode === 'hr' ? B[1] : B[0]; g.fillRect(0, 0, W, H);
+  if (mode === 'hr') { g.fillStyle = B[2]; for (let x = -64; x < W; x += 64) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + 32, 0); g.lineTo(x + 64, 0); g.lineTo(x + 32, H); g.fill(); } }
   g.font = '900 46px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
   const w = W / T.length; T.forEach(([t, c], i) => { g.lineWidth = 9; g.strokeStyle = 'rgba(0,0,0,.55)'; g.lineJoin = 'round'; g.strokeText(t, w * (i + 0.5), H / 2 + 2, w - 40); g.fillStyle = c; g.fillText(t, w * (i + 0.5), H / 2 + 2, w - 40); g.fillStyle = c; g.beginPath(); g.arc(w * i, H / 2, 7, 0, TAU); g.fill(); });
-  const gl = R.gl; if (!LED.tex) LED.tex = glTexture(cv, 0, 0, { mips: true, repeat: true }); else { gl.bindTexture(gl.TEXTURE_2D, LED.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D); }
+  const gl = R.gl; if (!LED.tex) { const bin = R.bin; R.bin = null; LED.tex = glTexture(cv, 0, 0, { mips: true, repeat: true }); R.bin = bin; } else { gl.bindTexture(gl.TEXTURE_2D, LED.tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv); gl.generateMipmap(gl.TEXTURE_2D); }
 }
 // hand-painted bed-sheet banners, hung on the upper deck and along the outfield
 const BANNERS = [
   ['打爆他們！', '#fff4d6', '#e0301e', 'E'], ['阿嬤也在看', '#ffd23c', '#7a1f1f', 'E'], ['天兵天將 必勝', '#d8261c', '#ffe27a', 'E'], ['輸了走路回家', '#ffffff', '#1c1c2a', 'E'], ['請往這裡打', '#ffe9b8', '#c8321e', 'E'], ['全壘打拜託', '#e8402c', '#ffffff', 'E'], ['觀眾比球員強', '#fff', '#c02a6a', 'E'], ['老師我請假來看球', '#ffdf6a', '#4a2a10', 'E'],
   ['雷神挺你！', '#1d4fd8', '#ffe14a', 'W'], ['球打破要賠', '#ffffff', '#1c3a9a', 'W'], ['三振你喔', '#cfe6ff', '#12348a', 'W'], ['奧林帕斯最強', '#16309a', '#ffffff', 'W'], ['我媽叫我回家', '#fff', '#2a6a3a', 'W'], ['今天也很熱血', '#7ac8ff', '#0e2a66', 'W'], ['主審看這邊', '#ffe9b8', '#1c3a9a', 'W'], ['便當還沒吃完', '#2456d6', '#fff2b0', 'W'],
 ];
-function bannerAtlas() {
+function bannerAtlas(list) {
   const cv = mkCanvas(1024, 1024), g = cv.getContext('2d'); // 2 x 8 cells of 512 x 128
-  BANNERS.forEach(([t, bg, fg], i) => {
+  list.forEach(([t, bg, fg], i) => {
     const x = (i >> 3) * 512, y = (i & 7) * 128; g.fillStyle = bg; g.fillRect(x, y, 512, 128); g.strokeStyle = fg; g.lineWidth = 7; g.strokeRect(x + 8, y + 9, 496, 110);
     g.save(); g.translate(x + 256, y + 66); g.rotate((i % 3 - 1) * 0.018); g.font = '900 84px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = fg; g.fillText(t, 0, 0, 452); g.restore();
   });
@@ -83,8 +85,8 @@ function buildFlags(list) {
   const gl = R.gl, q = [], tri = (a, b, c) => q.push(...a, ...b, ...c), N = 7;
   for (let i = 0; i < N; i++) for (let j = 0; j < 2; j++) { const a = [i / N, j / 2, 0], b = [(i + 1) / N, j / 2, 0], c = [(i + 1) / N, (j + 1) / 2, 0], d = [i / N, (j + 1) / 2, 0]; tri(a, b, c); tri(a, c, d); }
   tri([0, 0, 1], [1, 0, 1], [1, 1, 1]); tri([0, 0, 1], [1, 1, 1], [0, 1, 1]);
-  flagProgram(); FLAGS.tex = flagAtlas(); FLAGS.nv = q.length / 3; FLAGS.n = list.length;
-  FLAGS.vao = gl.createVertexArray(); gl.bindVertexArray(FLAGS.vao); glBuffer(new Float32Array(q)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+  if (!PROG.flag) flagProgram(); FLAGS.tex = flagAtlas(); FLAGS.nv = q.length / 3; FLAGS.n = list.length;
+  FLAGS.vao = gl.createVertexArray(); if (R.bin) R.bin.push(['VertexArray', FLAGS.vao]); gl.bindVertexArray(FLAGS.vao); glBuffer(new Float32Array(q)); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
   glBuffer(new Float32Array(list.flat())); for (const [l, o] of [[1, 0], [2, 16]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 4, gl.FLOAT, false, 32, o); gl.vertexAttribDivisor(l, 1); }
   gl.bindVertexArray(null);
 }
@@ -95,8 +97,8 @@ function drawFlags() {
 }
 
 // ---------- the seating bowl ----------
-function buildStands() {
-  const g = new Geo(), led = new Geo(), bn = new Geo(), seats = [], flags = [], r = makeRng(5), C = CW_COL, gold = [1, 0.8, 0.28, 1];
+function buildStands(D0) {
+  const g = new Geo(), led = new Geo(), bn = new Geo(), seats = [], flags = [], r = makeRng(5), C = Object.assign({}, CW_COL, D0.seat), gold = C.rail;
   const fan = (q, off, y, s, side, o = {}) => seats.push(Object.assign({ p: pathAt(q, off, y), s, side, ang: q.ang, d: o.d === undefined ? Math.hypot(q.p[0], q.p[2]) * 0.02 + off : o.d }, o));
   const at = (P, d) => { let i = 1; while (i < P.length - 1 && P[i].d < d) i++; const a = P[i - 1], b = P[i], k = clamp((d - a.d) / (b.d - a.d), 0, 1); return { p: vlerp(a.p, b.p, k), n: vlerp(a.n, b.n, k), ang: lerp(a.ang, b.ang, k), t: a.t === undefined ? 0 : lerp(a.t, b.t, k), d }; };
   // ---- foul sides
@@ -105,11 +107,11 @@ function buildStands() {
     const T0 = P.find(q => q.t >= 3.4).t, T1 = TE; // the upper deck starts beside the infield, clear of the high camera behind the plate
     for (let i = 0; i < P.length - 1; i++) {
       const [A, B] = ord(P[i], P[i + 1]);
-      strip(g, A, B, 0, 0, 0, F.y0 + 0.5, [0.1, 0.5, 0.46, 1]); strip(g, A, B, 0, F.y0 + 0.5, 0.22, F.y0 + 0.5, gold); strip(g, A, B, 0.02, F.y0 + 0.28, 0.02, F.y0 + 0.5, gold);
+      strip(g, A, B, 0, 0, 0, F.y0 + 0.5, C.front); strip(g, A, B, 0, F.y0 + 0.5, 0.22, F.y0 + 0.5, gold); strip(g, A, B, 0.02, F.y0 + 0.28, 0.02, F.y0 + 0.5, gold);
       for (let k = 0; k < F.rows; k++) { const y = F.y0 + k * F.rise; strip(g, A, B, k * F.tread + 0.2, y, (k + 1) * F.tread + 0.2, y, k % 2 ? main : vscale(main, 0.8).concat([1])); strip(g, A, B, (k + 1) * F.tread + 0.2, y, (k + 1) * F.tread + 0.2, y + F.rise, C.step); }
       const top = F.y0 + F.rows * F.rise, oT = F.rows * F.tread + 0.2;
       const deck = P[i].t >= T0 - 0.01;
-      strip(g, A, B, oT, top, oT, deck ? D.y0 - 1.4 : top + 2.0, deck ? [0.42, 0.36, 0.5, 1] : C.wall); // concourse wall
+      strip(g, A, B, oT, top, oT, deck ? D.y0 - 1.4 : top + 2.0, deck ? C.hall : C.wall); // concourse wall
       if (!deck) { strip(g, A, B, oT, top + 2.0, oT + 0.8, top + 2.0, main); strip(g, A, B, oT - 0.02, top + 1.6, oT - 0.02, top + 2.0, main); }
       else {
         const o = D.off, u = [A.d, B.d].map(v => v / 56 * (E ? 1 : -1));
@@ -121,7 +123,7 @@ function buildStands() {
         const yb = D.y0 + D.rows * D.rise, ob = o + 0.2 + D.rows * D.tread, yr = yb + 3.9;
         strip(g, A, B, ob, yb, ob, yr + 1.2, C.wall);
         // roof: sloping slab with a deep painted eave
-        strip(g, A, B, o - 1.6, yr - 0.5, ob + 1, yr + 1.4, [0.72, 0.68, 0.78, 1]); strip(g, B, A, o - 1.6, yr + 0.3, ob + 1, yr + 2.2, main); strip(g, A, B, o - 1.6, yr - 0.7, o - 1.6, yr + 0.35, main); strip(g, A, B, o - 1.65, yr - 0.95, o - 1.65, yr - 0.62, alt);
+        strip(g, A, B, o - 1.6, yr - 0.5, ob + 1, yr + 1.4, C.under); strip(g, B, A, o - 1.6, yr + 0.3, ob + 1, yr + 2.2, main); strip(g, A, B, o - 1.6, yr - 0.7, o - 1.6, yr + 0.35, main); strip(g, A, B, o - 1.65, yr - 0.95, o - 1.65, yr - 0.62, alt);
       }
     }
     // end walls of both decks
@@ -133,7 +135,8 @@ function buildStands() {
       const q = at(P, t + FW), rot = Math.atan2(q.n[0], q.n[2]), yr = D.y0 + D.rows * D.rise + 3.9, o = D.off;
       g.cyl(pathAt(q, o + 0.6, D.y0 + 0.8), 0.13, yr - D.y0 - 1, 6, alt);
       for (const dt of [0, 2.8]) { const q2 = at(P, t + dt + FW), c = pathAt(q2, o - 1.6, yr - 1.75);
-        if (E) { g.cyl(vadd(c, [0, 0.42, 0]), 0.05, 0.6, 4, C.dark); g.cyl(vadd(c, [0, -0.42, 0]), 0.36, 0.42, 8, [1, 0.3, 0.16, 1], 0.5); g.cyl(vadd(c, [0, 0, 0]), 0.5, 0.42, 8, [1, 0.36, 0.18, 1], 0.32); g.cyl(vadd(c, [0, -0.5, 0]), 0.2, 0.1, 6, gold); }
+        if (D0.eave) D0.eave(g, c, E, dt ? 1 : 0, q2, pathAt(q2, o - 1.62, yr - 0.9));
+        else if (E) { g.cyl(vadd(c, [0, 0.42, 0]), 0.05, 0.6, 4, C.dark); g.cyl(vadd(c, [0, -0.42, 0]), 0.36, 0.42, 8, [1, 0.3, 0.16, 1], 0.5); g.cyl(vadd(c, [0, 0, 0]), 0.5, 0.42, 8, [1, 0.36, 0.18, 1], 0.32); g.cyl(vadd(c, [0, -0.5, 0]), 0.2, 0.1, 6, gold); }
         else { const a = pathAt(q2, o - 1.62, yr - 0.9), w = 0.55, u2 = [-q2.n[2], 0, q2.n[0]]; geoTri(g, vmad(a, u2, -w), vadd(a, [0, -1.6, 0]), vmad(a, u2, w), (dt ? C.W2 : [1, 0.78, 0.22, 1])); }
       }
     }
@@ -150,8 +153,8 @@ function buildStands() {
     let bi = E ? 0 : 8; for (let t = T0 + 2.6; t < T1 - 7.6; t += 9.6) { const A = at(P, t + FW), B = at(P, t + 7.6 + FW), [a, b] = ord(A, B); strip(bn, a, b, D.off - 0.14, D.y0 - 1.45, D.off - 0.14, D.y0 + 0.62, [1, 1, 1, 1], bannerUV(bi)); bi = E ? (bi + 1) % 8 : 8 + (bi - 7) % 8; }
     for (let t = 1, k = 0; t < TE - 2; t += 7.4, k++) { const q = at(P, t + FW), rw = 5 + (k % 3); flags.push([...pathAt(q, rw * F.tread + 0.5, F.y0 + rw * F.rise), 1.45, r(), sx, k % 4, Math.atan2(q.n[0], -q.n[2])]); }
     // corner tower between the foul seats and the outfield: hides the seam, carries the team colours
-    { const tc = TE + 3.4, c = [sx * (tc + 4.6) * S45, 0, (-tc + 4.6) * S45], rot = sx * -PI / 4; g.box(vadd(c, [0, 7.6, 0]), [5.6, 7.6, 3.2], C.wall, rot); g.box(vadd(c, [0, 15.6, 0]), [6.2, 0.55, 3.8], main, rot); g.box(vadd(c, [0, 1.8, 0]), [5.7, 0.35, 3.3], main, rot);
-      for (let k = -3; k <= 3; k++) { const o = rotY([k * 1.8, 16.7, 3.2], rot); g.box(vadd(c, o), [0.56, 0.6, 0.45], k % 2 ? alt : main, rot); }
+    { const tc = TE + 3.4, c = [sx * (tc + 4.6) * S45, 0, (-tc + 4.6) * S45], rot = sx * -PI / 4; if (D0.corner) D0.corner(g, c, rot, E, main, alt, C); else { g.box(vadd(c, [0, 7.6, 0]), [5.6, 7.6, 3.2], C.wall, rot); g.box(vadd(c, [0, 15.6, 0]), [6.2, 0.55, 3.8], main, rot); g.box(vadd(c, [0, 1.8, 0]), [5.7, 0.35, 3.3], main, rot);
+      for (let k = -3; k <= 3; k++) { const o = rotY([k * 1.8, 16.7, 3.2], rot); g.box(vadd(c, o), [0.56, 0.6, 0.45], k % 2 ? alt : main, rot); } }
       const fr = rotY([0, 0, 1], rot), rt = rotY([1, 0, 0], rot), o = vmad(c, fr, 3.25); const W2 = 4.3, y0 = 4.4; const uv = E ? [[0.0, 0.245], [0.5, 0.245], [0.5, 0.005], [0.0, 0.005]] : [[0.5, 0.245], [1, 0.245], [1, 0.005], [0.5, 0.005]]; ST.crest = ST.crest || new Geo();
       ST.crest.quad(vadd(vmad(o, rt, -W2), [0, y0 + 2.6, 0]), vadd(vmad(o, rt, W2), [0, y0 + 2.6, 0]), vadd(vmad(o, rt, W2), [0, y0 + 6.9, 0]), vadd(vmad(o, rt, -W2), [0, y0 + 6.9, 0]), [1, 1, 1, 1], uv);
       for (const s of [-1, 1]) flags.push([...vadd(c, rotY([s * 4.1, 16.0, 0], rot)), 2.4, r(), sx, s > 0 ? 0 : 1, -rot]); }
@@ -160,8 +163,8 @@ function buildStands() {
   {
     const P = arcPath(64), O = PROF.out, L = P[P.length - 1].d;
     for (let i = 0; i < P.length - 1; i++) {
-      const A = P[i], B = P[i + 1], m = (A.ang + B.ang) / 2, c = m < -0.06 ? C.E : m > 0.06 ? C.W : [1, 0.82, 0.3, 1];
-      strip(g, A, B, 0, 0, 0, O.y0, [0.1, 0.46, 0.44, 1]);
+      const A = P[i], B = P[i + 1], m = (A.ang + B.ang) / 2, c = m < -0.06 ? C.E : m > 0.06 ? C.W : C.mid;
+      strip(g, A, B, 0, 0, 0, O.y0, C.back);
       for (let k = 0; k < O.rows; k++) { const y = O.y0 + k * O.rise; strip(g, A, B, k * O.tread, y, (k + 1) * O.tread, y, k % 2 ? c : vscale(c, 0.8).concat([1])); strip(g, A, B, (k + 1) * O.tread, y, (k + 1) * O.tread, y + O.rise, C.step); }
       const top = O.y0 + O.rows * O.rise, o = O.rows * O.tread, u = [A.d, B.d].map(v => v / 60);
       strip(g, A, B, o, top, o, top + 0.35, C.wall); strip(led, A, B, o - 0.02, top + 0.35, o - 0.02, top + 2.15, [1, 1, 1, 1], [[u[0], 1], [u[1], 1], [u[1], 0], [u[0], 0]]); strip(g, A, B, o, top + 2.15, o, top + 2.5, gold); strip(g, A, B, o, top + 2.5, o + 0.9, top + 2.5, gold);
@@ -172,8 +175,8 @@ function buildStands() {
     for (const [k, a] of [[5, -0.62], [3, -0.38], [0, -0.14], [8, 0.14], [9, 0.38], [15, 0.62]]) { const w = 0.066, Q = [a - w, a + w].map(x => { const rr = fenceR(x) + 0.95; return { p: [Math.sin(x) * rr, 0, -Math.cos(x) * rr], n: [Math.sin(x), 0, -Math.cos(x)] }; }); strip(bn, Q[0], Q[1], 0, O.y0 + 0.02, 0, O.y0 + 1.75, [1, 1, 1, 1], bannerUV(k)); }
   }
   ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.24 });
-  ledTexture('play'); ST.led = { mesh: led.build(), tex: LED.tex, emis: 0.92, led: true }; ST.meshes.push(ST.led);
-  ST.meshes.push({ mesh: bn.build(), tex: bannerAtlas(), emis: 0.55 });
+  LED.mode = ''; ledTexture('play'); ST.led = { mesh: led.build(), tex: LED.tex, emis: 0.92, led: true }; ST.meshes.push(ST.led);
+  ST.meshes.push({ mesh: bn.build(), tex: bannerAtlas(D0.banners || BANNERS), emis: 0.55 });
   buildFlags(flags);
   ST.meshes.push({ mesh: ST.crest.build(), tex: FLAGS.tex, emis: 0.5 }); ST.crest = null;
   buildCrowd(seats);
@@ -197,6 +200,9 @@ function signAtlas() {
   SIGNS.forEach(([t, bg, fg], i) => { const x = (i >> 2) * 256, y = (i & 3) * 128; g.fillStyle = bg; g.fillRect(x, y, 256, 128); g.strokeStyle = fg; g.lineWidth = 8; g.strokeRect(x + 9, y + 9, 238, 110); g.fillStyle = fg; g.font = '900 76px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(t, x + 128, y + 68, 212); });
   return glTexture(cv, 0, 0, { mips: true });
 }
+// a moving thing: geo, and fn(t) -> its matrix, in real metres
+const mover = (geo, fn, o = {}) => ST.movers.push(Object.assign({ mesh: geo.mesh || (geo.mesh = geo.build()), tex: R.white, emis: 0.4, fn, tint: [1, 1, 1] }, o));
+const moverM = (p, yaw, roll, s = 1) => { const c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll); return new Float32Array([c * cr * s, sr * s, -n * cr * s, 0, -c * sr * s, cr * s, n * sr * s, 0, n * s, 0, c * s, 0, p[0], p[1], p[2], 1]); };
 function buildTown() {
   const g = new Geo(), roof = new Geo(), sg = new Geo(), r = makeRng(31);
   const pal = [[1, 0.86, 0.7, 1], [1, 0.72, 0.62, 1], [0.72, 0.88, 1, 1], [1, 0.95, 0.72, 1], [0.78, 0.94, 0.78, 1], [0.92, 0.8, 1, 1], [1, 1, 1, 1]], rf = [[0.88, 0.32, 0.26, 1], [0.24, 0.5, 0.85, 1], [0.3, 0.68, 0.45, 1], [0.95, 0.62, 0.2, 1], [0.55, 0.38, 0.7, 1]];
@@ -215,10 +221,7 @@ function buildTown() {
   // trees: round heads all along the back of the bleachers and on the slopes
   for (let i = 0; i < 80; i++) { const sd = i % 2 ? 1 : -1, a = sd * (0.44 + r() * 1.2), d = 158 + r() * 22, x = Math.sin(a) * d, z = -Math.cos(a) * d, h = 13 + r() * 7, k = 4 + r() * 2.4, c = [[0.36, 0.74, 0.34, 1], [0.28, 0.64, 0.36, 1], [0.52, 0.82, 0.34, 1]][i % 3]; if (Math.abs(a) > 0.78 && d < 170) continue; roof.cyl([x, 0, z], 0.7, h, 6, [0.56, 0.38, 0.26, 1], 0.5); roof.ball([x, h + k * 0.5, z], [k, k * 0.95, k], c, 9, 6); roof.ball([x + k * 0.5, h - k * 0.1, z + 1], [k * 0.7, k * 0.65, k * 0.7], c, 8, 5); }
   ST.meshes.push({ mesh: g.build(), tex: townTexture(), emis: 0.42, far: 1 }); ST.meshes.push({ mesh: roof.build(), tex: R.white, emis: 0.34, far: 1 }); ST.meshes.push({ mesh: sg.build(), tex: signAtlas(), emis: 0.75, far: 1 });
-  // ---- moving things: [mesh, transform(t)]
-  ST.movers = [];
-  const mv = (geo, fn, o = {}) => ST.movers.push(Object.assign({ mesh: geo.build(), tex: R.white, emis: 0.4, fn, tint: [1, 1, 1] }, o));
-  const M = (p, yaw, roll, s = 1) => { const c = Math.cos(yaw), n = Math.sin(yaw), cr = Math.cos(roll), sr = Math.sin(roll); return new Float32Array([c * cr * s, sr * s, -n * cr * s, 0, -c * sr * s, cr * s, n * sr * s, 0, n * s, 0, c * s, 0, p[0], p[1], p[2], 1]); };
+  const mv = mover, M = moverM;
   { // big wheel
     const F = lmFrame(0.585, 200), H = 33, RR = 24, w = new Geo(), stand = new Geo(), K = 12, cab = new Geo();
     for (const z of [-1.4, 1.4]) { for (let i = 0; i < 36; i++) { const a = i / 36 * TAU, b = (i + 1) / 36 * TAU; geoBeam(w, [Math.cos(a) * RR, Math.sin(a) * RR, z], [Math.cos(b) * RR, Math.sin(b) * RR, z], 0.45, i % 2 ? [1, 0.36, 0.34, 1] : [1, 0.98, 0.94, 1]); } for (let i = 0; i < K; i++) { const a = i / K * TAU; geoBeam(w, [0, 0, z], [Math.cos(a) * RR, Math.sin(a) * RR, z], 0.2, [1, 0.94, 0.8, 1]); } }
@@ -235,8 +238,8 @@ function buildTown() {
     const cv = mkCanvas(512, 128), g2 = cv.getContext('2d'); g2.clearRect(0, 0, 512, 128); g2.font = '900 92px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g2.textAlign = 'center'; g2.textBaseline = 'middle'; g2.lineWidth = 14; g2.strokeStyle = '#7a1420'; g2.strokeText('熱血轉播', 256, 66); g2.fillStyle = '#ffe14a'; g2.fillText('熱血轉播', 256, 66);
     for (const s of [-1, 1]) t2.quad([-7.6 * s, -1.9, 5.5 * s], [7.6 * s, -1.9, 5.5 * s], [7.6 * s, 1.9, 5.5 * s], [-7.6 * s, 1.9, 5.5 * s], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
     const P = t => { const a = t * 0.045 + 0.4; return [[Math.sin(a) * 78, 62 + Math.sin(t * 0.5) * 1.6, -176 - Math.cos(a) * 26], Math.cos(a) >= 0 ? 0.1 * Math.sin(a) : PI + 0.1 * Math.sin(a)]; };
-    ST.blimp = { P: t => { const [p, y] = P(t); return [farP(p), y]; }, hit: 0 }; // hit by a home run: it farts its way down behind the stands, and is back a couple of half innings later
-    const f = t => { const h = ST.blimp.hit; if (!h) { const [p, y] = P(t); return M(p, y, 0); } const u = t - h, [p, y] = P(h); if (u > 6) return M([0, -200, 0], 0, 0); const q = [p[0] + Math.sin(u * 3.4) * 26 * Math.min(1, u), p[1] + 8 * u - 5.2 * u * u + Math.sin(u * 7) * 3, p[2] - u * 8]; const Q = farP(q); if (rand() < 0.8) FX.emit({ x: Q[0] + gauss(), y: Q[1] + gauss(), z: Q[2] + 2.5, life: 1.2, size: 2.3, grow: 1.5, r: 0.95, g: 0.93, b: 0.9, a: 0.6, soft: true, dust: true, fa: true }); return M(q, y + Math.sin(u * 3) * 0.8, u * 4.2, 1 - u * 0.09); }; mv(b, f, { emis: 0.45 }); mv(t2, f, { tex: glTexture(cv, 0, 0, { mips: true }), emis: 0.8 });
+    skyTarget([[b, { emis: 0.45 }], [t2, { tex: glTexture(cv, 0, 0, { mips: true }), emis: 0.8 }]], { path: P, word: '噗——！', sfx: 'balloon', title: '飛船中彈', line: '全壘打打中了轉播飛船，飛船漏氣亂飛！', // it farts its way down behind the stands, and is back a couple of half innings later
+      hurt(u, p, y) { if (u > 6) return M([0, -200, 0], 0, 0); const q = [p[0] + Math.sin(u * 3.4) * 26 * Math.min(1, u), p[1] + 8 * u - 5.2 * u * u + Math.sin(u * 7) * 3, p[2] - u * 8], Q = farP(q); if (Math.random() < 0.8) FX.emit({ x: Q[0] + gauss(), y: Q[1] + gauss(), z: Q[2] + 2.5, life: 1.2, size: 2.3, grow: 1.5, r: 0.95, g: 0.93, b: 0.9, a: 0.6, soft: true, dust: true, fa: true }); return M(q, y + Math.sin(u * 3) * 0.8, u * 4.2, 1 - u * 0.09); } });
   }
   // hot-air balloons
   [[-0.72, 210, 58, [1, 0.42, 0.36], [1, 0.88, 0.4]], [0.36, 236, 78, [0.4, 0.66, 1], [1, 1, 1]], [0.95, 190, 60, [0.55, 0.85, 0.5], [1, 0.95, 0.55]], [-1.25, 170, 62, [0.95, 0.55, 0.8], [1, 0.95, 0.9]], [-0.1, 262, 92, [1, 0.7, 0.28], [0.95, 0.35, 0.3]]].forEach(([a, d, y, c1, c2], i) => {
@@ -253,6 +256,12 @@ function buildTown() {
     else { b.box([0, 5.4, 0], [15, 1, 5], [1, 1, 1, 1]); b.box([0, 11, -1], [11, 4.6, 3], [0.8, 0.9, 1, 1]); for (let i = -4; i <= 4; i++) b.cyl([i * 3, 6.4, 4], 0.75, 9.4, 8, [1, 1, 1, 1], 0.62); b.box([0, 16.4, 0.5], [14, 0.9, 5.2], [1, 0.82, 0.32, 1]); for (const z of [5.7, -4.7]) geoTri(b, [-14.6, 17.3, z], [14.6, 17.3, z], [0, 23, z], [1, 1, 1, 1]); b.quad([-14.6, 17.3, 5.7], [0, 23, 5.7], [0, 23, -4.7], [-14.6, 17.3, -4.7], [0.24, 0.5, 0.95, 1]); b.quad([14.6, 17.3, -4.7], [0, 23, -4.7], [0, 23, 5.7], [14.6, 17.3, 5.7], [0.24, 0.5, 0.95, 1]); b.ball([0, 24.6, 0], 1.6, [1, 0.88, 0.4, 1]); }
     const a = s * 0.175, d = 300, c = [Math.sin(a) * d, 122, -Math.cos(a) * d]; mv(b, t => M([c[0], c[1] + Math.sin(t * 0.3 + s) * 1.8, c[2]], -a, 0, 1.15), { emis: 0.55 });
   }
+}
+// something big that floats behind the fence and may be hit by a home run (ST.blimp). o.path(t) = [place in metres, yaw]; o.hurt(u, p, yaw) = its matrix, u seconds after the hit (null: back to normal)
+function skyTarget(geos, o) {
+  ST.blimp = Object.assign({ hit: 0, P: t => { const [p, y] = o.path(t); return [farP(p), y]; } }, o); const T = ST.blimp;
+  const fn = t => { const h = T.hit; if (h) { const [p, y] = o.path(h), m = o.hurt(t - h, p, y); if (m) return m; } const [p, y] = o.path(t); return moverM(p, y, o.roll ? o.roll(t) : 0); };
+  for (const [g, e] of geos) mover(g, fn, e);
 }
 function drawMovers(pr) {
   if (!ST.movers) return; const gl = R.gl, u = pr.u;

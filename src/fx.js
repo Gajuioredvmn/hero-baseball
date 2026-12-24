@@ -16,9 +16,10 @@ const WEATHER = {
   fish: { name: '魚雨', chip: '#9ff0dc', desc: '天上下起魚來了！野手會踩到魚滑倒，也會被魚砸到頭', icon: '<path d="M3 12c4-6 11-6 15 0-4 6-11 6-15 0zM17.500 12L22 8v8z"/><path d="M7.500 11v.4"/>',
     look: { fog: [60, 420], fogCol: [0.5, 0.6, 0.64], gain: [0.86, 0.92, 0.95], sat: 0.92, gloom: 0.7 } },
 };
-function W8label(short) { return W8.kind === 'wind' ? `強風・${short ? W8.windShort : W8.windName}` : W8.kind ? WEATHER[W8.kind].name : ''; }
+const W8own = k => (PARK.def.w8 || {})[k || W8.kind] || {}; // what this weather is called and looks like in the park that is loaded
+function W8label(short) { const o = W8own(); return W8.kind === 'wind' ? (short ? W8.windShort : `${o.name || '強風'}・${W8.windName}`) : W8.kind ? short && o.s || o.name || WEATHER[W8.kind].name : ''; } // short: two characters, for the tag beside the scoreboard
 function W8desc() {
-  if (W8.kind !== 'wind') return W8.kind ? WEATHER[W8.kind].desc : '';
+  if (W8.kind !== 'wind') return W8.kind ? W8own().desc || WEATHER[W8.kind].desc : '';
   return W8.windName === '順風' ? '風往外野吹，高飛球會飛得更遠' : W8.windName === '逆風' ? '風往本壘吹，高飛球會被吹回來' : `高飛球會被${W8.windName}`;
 }
 function W8set(kind) {
@@ -37,7 +38,7 @@ function W8set(kind) {
   if (typeof UI !== 'undefined' && UI.weatherChip) UI.weatherChip(W8.kind);
 }
 const FX = {
-  parts: [], soft: [], dust: [], bolts: [], texts: [], trail: [], trail2: [], shake: 0, hitstop: 0, layer: null, decals: [],
+  parts: [], soft: [], dust: [], bolts: [], texts: [], trail: [], trail2: [], shake: 0, hitstop: 0, layer: null, decals: [], orbs: [],
   sand: 0, rewindT: 0, clockT: 0, punch: 0, lines: null, batTrail: null, impCv: null, impCtx: null, impDirty: false,
   init() {
     this.layer = document.getElementById('fx');
@@ -259,7 +260,7 @@ const FX = {
       else if (o.skid) { vx += ux * rrange(1.5, 3.2) + uz * gauss() * 0.9; vz += uz * rrange(1.5, 3.2) - ux * gauss() * 0.9; vy = rrange(0.4, 1.1); }
       else { vx -= (o.vx || 0) * 0.07; vz -= (o.vz || 0) * 0.07; }
       const tone = rrange(-0.04, 0.04);
-      const c = dirt ? (wet ? [0.55 + tone, 0.42 + tone, 0.3] : [0.97 + tone, 0.86 + tone, 0.68 + tone]) : [0.86 + tone, 0.9 + tone, 0.72];
+      const c = PARK.def.dust[dirt ? (wet ? 'wet' : 'dirt') : 'turf'].map(v => v + tone);
       const heavy = o.heavy || o.skid || o.ring;
       this.emit({
         x: x - ux * 0.2 + gauss() * 0.12, y: rrange(0.12, 0.3), z: z - uz * 0.2 + gauss() * 0.12, vx, vy: wet ? vy * 0.5 : vy, vz,
@@ -389,7 +390,7 @@ const FX = {
     if (!R.envBase) { R.envBase = JSON.parse(JSON.stringify(R.env)); POST.baseGain = POST.gain.slice(); POST.baseSat = POST.sat; }
     if (W8.kind) W8.lookKind = W8.kind;
     W8.mix += ((W8.kind ? 1 : 0) - W8.mix) * Math.min(1, dt * 1.1);
-    const L = W8.lookKind && WEATHER[W8.lookKind].look, m = L ? W8.mix : 0, E = R.envBase;
+    const L = W8.lookKind && (W8own(W8.lookKind).look || WEATHER[W8.lookKind].look), m = L ? W8.mix : 0, E = R.envBase;
     R.env.fog = L ? [lerp(E.fog[0], L.fog[0] * MTR, m), lerp(E.fog[1], L.fog[1] * MTR, m)] : E.fog;
     R.env.fogCol = L ? E.fogCol.map((v, i) => lerp(v, L.fogCol[i], m)) : E.fogCol;
     POST.gain = L ? POST.baseGain.map((v, i) => v * lerp(1, L.gain[i], m)) : POST.baseGain;
@@ -408,7 +409,7 @@ const FX = {
       if (Math.abs(d.x - C[0]) > 12) d.x = C[0] + rrange(-11, 11);
       if (Math.abs(d.z - C[2]) > 12) d.z = C[2] + rrange(-11, 11);
     }
-    if (W8.snow && W8.mix > 0.1) snowFx(this, dt, C); if (W8.fish && W8.mix > 0.4) fishFx(this, dt);
+    if (PARK.def.fx && !STAGE.back && !G.scene) PARK.def.fx(dt, C); TRIX.tick(dt); if (W8.snow && W8.mix > 0.1) snowFx(this, dt, C); if (W8.fish && W8.mix > 0.4) fishFx(this, dt);
     // wind streaks
     const wantWind = W8.kind === 'wind';
     if (wantWind && !W8.streaks) W8.streaks = Array.from({ length: 36 }, () => ({ x: C[0] + rrange(-14, 14), y: rrange(0.4, 7), z: C[2] + rrange(-14, 14), t: rand() * 2, len: rrange(2.5, 5) }));
@@ -416,7 +417,7 @@ const FX = {
     if (W8.streaks) { const wl = Math.hypot(W8.wind[0], W8.wind[1]) || 1, sp = 12; for (const s of W8.streaks) { s.t += dt; s.x += W8.wind[0] / wl * sp * dt; s.z += W8.wind[1] / wl * sp * dt; if (s.t > 2 || Math.abs(s.x - C[0]) > 16 || Math.abs(s.z - C[2]) > 16) { s.t = 0; s.x = C[0] - W8.wind[0] / wl * 9 + rrange(-9, 9); s.z = C[2] - W8.wind[1] / wl * 9 + rrange(-9, 9); s.y = rrange(0.4, 7); } }
       if (rand() < dt * 14) { const a = rand() * TAU; this.emit({ x: C[0] + rrange(-12, 12), y: rrange(0.3, 4), z: C[2] + rrange(-12, 12), vx: W8.wind[0] / wl * rrange(7, 11), vy: rrange(-0.3, 0.6), vz: W8.wind[1] / wl * rrange(7, 11), life: rrange(1.2, 2), size: rrange(0.07, 0.12), r: 0.55 + rand() * 0.3, g: 0.6, b: 0.3, a: 0.9 }); } } // leaves
     // fog wisps drifting over the grass
-    if (W8.fog && W8.mix > 0.3 && rand() < dt * 3) this.emit({ x: C[0] + rrange(-16, 16), y: rrange(0.5, 3), z: C[2] + rrange(-20, 6), vx: rrange(0.3, 0.9), vy: 0, vz: rrange(-0.2, 0.2), life: rrange(4, 7), size: rrange(4.5, 8), r: 0.9, g: 0.88, b: 0.94, a: 0.1, soft: true, dust: true, fa: true });
+    if (W8.fog && W8.mix > 0.3 && rand() < dt * 3) this.emit({ x: C[0] + rrange(-16, 16), y: rrange(0.5, 3), z: C[2] + rrange(-20, 6), vx: rrange(0.3, 0.9), vy: 0, vz: rrange(-0.2, 0.2), life: rrange(4, 7), size: rrange(4.5, 8), r: (W8own().col || [0.9])[0], g: (W8own().col || [0, 0.88])[1], b: (W8own().col || [0, 0, 0.94])[2], a: 0.1, soft: true, dust: true, fa: true });
     // thunderstorm: lightning in the distance, now and then a strike on the field
     if (W8.storm && W8.mix > 0.5) {
       W8.boltT -= dt;
@@ -560,7 +561,7 @@ const FX = {
       for (const q of pack) { const px = q[0] * k, py = zc + (q[1] - zc) * k; line3([px - dot, py, z], [px + dot, py, z], dot, col); }
     }
     cur = glow;
-    this.weatherDraw(pushTri, line3);
+    this.weatherDraw(pushTri, line3); if (!STAGE.back) TRIX.shine(line3, c => { cur = c ? solid : glow; });
     for (const bo of this.bolts) {
       const a = bo.life / bo.max;
       for (let i = 1; i < bo.pts.length; i++) {
@@ -574,7 +575,7 @@ const FX = {
     }
     glDrawRibbons(solid.v, solid.n, false);
     glDrawRibbons(glow.v, glow.n, true);
-    glDrawParticles(this.dust, true, false);
+    glDrawParticles(this.dust, true, false); if (this.orbs.length) { glDrawParticles(this.orbs, false, false); this.orbs.length = 0; }
     glDrawParticles(this.soft, true, true);
     glDrawParticles(this.parts, false, false);
   },

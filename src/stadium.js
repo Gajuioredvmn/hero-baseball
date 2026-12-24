@@ -45,14 +45,28 @@ const groundY = (x, z) => Math.min(moundY(x, z), FIELD.moundH);
 
 const ST = { meshes: [], crowd: null, ground: null, mound: null, sky: null, towers: [], scoreTex: null, scoreCanvas: null, cheer: 0, cheerTarget: 0 };
 
-function stadiumPrograms() {
-  const n4 = v => v.toFixed(4), SL = BX * 1.41421; // numbers for the shader
-  PROG.ground = glProgram(`
+// what the ground is made of. A park can replace any of these pieces of the shader (all colours before lighting):
+// turf(q, band, near, d, fair): the two mown greens; soil(q, track, near, d, dr): the dirt; lip, chalk; over(col, q, D, near, foot, d, wall): last word (glow = light of its own)
+const GROUND = {
+  head: '',
+  turf: `vec3 turf(vec2 q, float band, float near, float d, bool fair){ vec3 col = mix(vec3(0.33,0.66,0.22), vec3(0.45,0.78,0.29), band);
+  vec2 tc = floor(q*2.2), tp = fract(q*2.2)-0.5; float tr = h21(tc); // little tufts close to the camera
+  if(tr > 0.72){ vec2 o2 = tp - vec2(tr-0.86, fract(tr*7.0)-0.5)*0.7; float bl = min(min(length(vec2(o2.x*5.0+o2.y*1.8, o2.y*1.5)), length(vec2(o2.x*5.0, o2.y*1.2))), length(vec2(o2.x*5.0-o2.y*1.8, o2.y*1.5))); col = mix(col, vec3(0.26,0.56,0.18), (1.0-smoothstep(0.1,0.16,bl))*near*0.8); }
+  return col; }`,
+  soil: `vec3 soil(vec2 q, bool track, float near, float d, float dr){ vec3 dirt = track ? vec3(0.80,0.55,0.33) : vec3(0.90,0.66,0.42);
+  float sp = h21(floor(q*3.0)); vec2 pp = fract(q*3.0)-0.5;
+  return mix(dirt, dirt*0.86, (1.0-smoothstep(0.06,0.12,length(pp-vec2(sp-0.5,fract(sp*9.0)-0.5)*0.6)*(sp>0.8?1.0:9.0)))*near); }`,
+  lip: 'vec3(0.24,0.50,0.16)', chalk: 'vec3(1.0,0.99,0.95)',
+  over: 'void over(inout vec3 col, vec2 q, float D, float near, float foot, float d, float wall){}',
+};
+function groundProgram(o) {
+  const n4 = v => v.toFixed(4), SL = BX * 1.41421, K = Object.assign({}, GROUND, o || {}); // numbers for the shader
+  return glProgram(`
 in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
 uniform mat4 uVP; out vec3 vP; out vec3 vN;
 void main(){ vP = aPos; vN = aNor; gl_Position = uVP*vec4(aPos,1.0); }`,
   GLSL_LIGHT + `
-in vec3 vP; in vec3 vN; uniform float uPx, uSnow; out vec4 o;
+in vec3 vP; in vec3 vN; uniform float uPx, uSnow, uTime; out vec4 o; vec3 glow = vec3(0.0);
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float fenceR(float a){ return ${n4(FENCE[0] * MTR)} + ${n4(FENCE[1] * MTR)}*cos(2.0*a); }
 float sdSeg(vec2 p, vec2 a, vec2 b){ vec2 pa=p-a, ba=b-a; float h=clamp(dot(pa,ba)/dot(ba,ba),0.0,1.0); return length(pa-ba*h); }
@@ -63,6 +77,10 @@ float rectLine(vec2 p, vec2 lo, vec2 hi, float w){
 }
 float box(vec2 p, vec2 c, vec2 e){ vec2 d = abs(p-c)-e; return length(max(d,0.0)) + min(max(d.x,d.y),0.0); }
 float noi(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
+${K.head}
+${K.turf}
+${K.soil}
+${K.over}
 void main(){
   vec2 q = vP.xz; vec2 fw = fwidth(q); float foot = max(max(fw.x, fw.y), 0.004), near = 1.0 - smoothstep(0.03, 0.12, foot);
   float d = length(q), ang = atan(q.x, -q.y), fz = -q.y; bool fair = fz >= abs(q.x);
@@ -71,10 +89,7 @@ void main(){
   float band, bw;
   if(fair && d > ${n4(29 * MTR)}) band = mod(floor(d/3.6) + floor((ang+1.0)*5.0), 2.0);
   else { vec2 r = (vec2(s,t) - ${n4(FIELD.lane)})/${n4((SL - 2 * FIELD.lane) / 6)}; band = mod(floor(r.x)+floor(r.y), 2.0); }
-  vec3 col = mix(vec3(0.33,0.66,0.22), vec3(0.45,0.78,0.29), band);
-  // little tufts close to the camera
-  vec2 tc = floor(q*2.2), tp = fract(q*2.2)-0.5; float tr = h21(tc);
-  if(tr > 0.72){ vec2 o2 = tp - vec2(tr-0.86, fract(tr*7.0)-0.5)*0.7; float bl = min(min(length(vec2(o2.x*5.0+o2.y*1.8, o2.y*1.5)), length(vec2(o2.x*5.0, o2.y*1.2))), length(vec2(o2.x*5.0-o2.y*1.8, o2.y*1.5))); col = mix(col, vec3(0.26,0.56,0.18), (1.0-smoothstep(0.1,0.16,bl))*near*0.8); }
+  vec3 col = turf(q, band, near, d, fair);
   // dirt: signed distance, negative inside
   const vec2 B1 = vec2(${n4(BX)},${n4(-BX)}), B3 = vec2(${n4(-BX)},${n4(-BX)});
   float dr = length(q - vec2(0.0,${n4(-MZ)}));
@@ -84,12 +99,10 @@ void main(){
   float bR = fair ? fenceR(clamp(ang,-0.7854,0.7854)) : 0.0, perp = (abs(q.x) - fz)*0.70710678;
   bool track = false; float Tk = fair ? bR - ${n4(FIELD.track)} - d : ${n4(FIELD.foul - FIELD.track)} - perp; if(Tk < D){ D = Tk; track = true; }
   D += (noi(q*1.6)-0.5)*0.14*near;
-  vec3 dirt = track ? vec3(0.80,0.55,0.33) : vec3(0.90,0.66,0.42);
-  float sp = h21(floor(q*3.0)); vec2 pp = fract(q*3.0)-0.5;
-  dirt = mix(dirt, dirt*0.86, (1.0-smoothstep(0.06,0.12,length(pp-vec2(sp-0.5,fract(sp*9.0)-0.5)*0.6)*(sp>0.8?1.0:9.0)))*near);
+  vec3 dirt = soil(q, track, near, d, dr);
   dirt *= 1.0 - (exp(-d*d/5.0)*0.10 + exp(-dr*dr/2.5)*0.10);
   float aa = foot*0.8;
-  col = mix(vec3(0.24,0.50,0.16), col, smoothstep(0.05, 0.05+aa, D));       // dark lip of the grass
+  col = mix(${K.lip}, col, smoothstep(0.05, 0.05+aa, D));       // dark lip of the grass
   col = mix(dirt, col, smoothstep(-aa, aa, D));
   if(uSnow > 0.01){ float sk = noi(q*0.21)*0.6 + noi(q*0.8+7.0)*0.4, th = uSnow*(D < 0.0 ? 0.34 : 0.62), e = 0.012 + foot*0.12; vec3 sc = mix(vec3(0.76,0.84,0.95), vec3(0.85,0.91,0.98), band); col = mix(sc, mix(sc*vec3(0.80,0.86,0.97), col, smoothstep(th+0.018-e, th+0.018+e, sk)), smoothstep(th-e, th+e, sk)); } // snow lying in patches with a soft blue edge
   // chalk
@@ -99,35 +112,49 @@ void main(){
   if(q.y > 0.91 && q.y < 2.9) c = min(c, abs(abs(q.x)-0.55) - 0.035);
   if(abs(q.x) < 0.55) c = min(c, abs(q.y-2.9) - 0.035);
   c = min(c, min(abs(length(q - vec2(-4.1, 2.1)) - 0.72), abs(length(q - vec2(4.1, 2.1)) - 0.72)) - 0.045);
-  col = mix(mix(vec3(1.0,0.99,0.95), vec3(0.36,0.47,0.78), uSnow), col, smoothstep(-aa, aa, c)); // blue lines on snow
+  col = mix(mix(${K.chalk}, vec3(0.36,0.47,0.78), uSnow), col, smoothstep(-aa, aa, c)); // blue lines on snow
   float wallD = fair ? bR - d : ${n4(FIELD.foul - 0.2)} - perp;
+  over(col, q, D, near, foot, d, wallD);
   col *= 0.80 + 0.20*smoothstep(0.0, 2.8, wallD);
-  o = vec4(applyFog(col * lightAt(vP, normalize(vN)), vP), 1.0);
+  o = vec4(applyFog(col * lightAt(vP, normalize(vN)) + glow, vP), 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
-
-  PROG.sky = glProgram(`
+}
+// the sky: vec3 sky(vec3 d, float el, float az), looking along d (el = height, az = bearing from centre field)
+const SKY = {
+  sky: `vec3 sky(vec3 d, float el, float az){
+  vec3 col = mix(vec3(0.72,0.92,1.0), vec3(0.32,0.68,0.98), smoothstep(0.0, 0.32, el));
+  col = mix(col, vec3(0.13,0.42,0.90), smoothstep(0.28, 0.95, el));
+  col = clouds(col, el, az, vec3(0.78,0.88,0.98), vec3(1.0));
+  float m1 = 0.055 + 0.05*n1(az*3.0+7.0) + 0.012*n1(az*11.0), m2 = 0.02 + 0.045*n1(az*4.6+2.0) + 0.01*n1(az*15.0);
+  if(el < m1) col = mix(vec3(0.60,0.80,0.93), vec3(0.45,0.70,0.90), smoothstep(0.0, m1, el));
+  if(el < m2) col = mix(vec3(0.52,0.80,0.52), vec3(0.36,0.68,0.44), smoothstep(0.0, m2, el));
+  return col; }`,
+  gloom: ['vec3(0.62,0.66,0.72)', 'vec3(0.42,0.46,0.55)'],
+};
+function skyProgram(o) {
+  const K = Object.assign({}, SKY, o || {});
+  return glProgram(`
 in vec3 aPos; in vec3 aNor; in vec2 aUV; in vec4 aCol;
 uniform mat4 uVP; uniform vec3 uCam; out vec3 vD;
 void main(){ vD = aPos; vec4 p = uVP*vec4(aPos + uCam, 1.0); gl_Position = p.xyww; }`,
   `in vec3 vD; uniform float uTime, uGloom; out vec4 o;
 float h21(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
 float n1(float x){ float i=floor(x), f=fract(x); return mix(h21(vec2(i,1.0)), h21(vec2(i+1.0,1.0)), f*f*(3.0-2.0*f)); }
+float n2(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.0-2.0*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x), mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x), f.y); }
 float puff(vec2 p, float seed){ // one cartoon cloud: a flat-bottomed pile of circles, negative inside
   float m = 1e3; for(int i=0;i<6;i++){ float f = float(i), r = h21(vec2(seed, f*3.1)); vec2 c = vec2((f-2.5)*0.36, 0.10 + 0.16*r - abs(f-2.5)*0.03); m = min(m, length(p-c) - (0.24 + 0.16*h21(vec2(f, seed))) * (1.0 - abs(f-2.5)*0.13)); }
   float a = m, b = -p.y, h = clamp(0.5 + 0.5*(a-b)/0.14, 0.0, 1.0); return mix(b, a, h) + 0.14*h*(1.0-h);
 }
-void main(){
-  vec3 d = normalize(vD); float el = d.y, az = atan(d.x, -d.z);
-  vec3 col = mix(vec3(0.72,0.92,1.0), vec3(0.32,0.68,0.98), smoothstep(0.0, 0.32, el));
-  col = mix(col, vec3(0.13,0.42,0.90), smoothstep(0.28, 0.95, el));
+vec3 clouds(vec3 col, float el, float az, vec3 lo, vec3 hi){
   for(int L=0; L<2; L++){ float fl = float(L), n = 9.0 + fl*5.0, sc = 0.36 - fl*0.12, x = az/6.28318*n + uTime*0.004*(1.0+fl) + fl*0.37, id = floor(x), r = h21(vec2(mod(id, n), 5.0+fl));
     if(r > 0.22){ vec2 p = vec2((fract(x)-0.5)*6.28318/n, el - (0.13 + 0.17*fract(r*7.3) + fl*0.03))/sc; float m = puff(p*1.35, r*31.0), aa = fwidth(el)/sc*2.0 + 0.003;
-      vec3 cc = mix(vec3(0.78,0.88,0.98), vec3(1.0), smoothstep(-0.03, 0.05, puff(p*1.35 + vec2(0.03,-0.09), r*31.0)*-1.0));
+      vec3 cc = mix(lo, hi, smoothstep(-0.03, 0.05, puff(p*1.35 + vec2(0.03,-0.09), r*31.0)*-1.0));
       col = mix(cc, col, smoothstep(-aa, aa, m)); } }
-  float m1 = 0.055 + 0.05*n1(az*3.0+7.0) + 0.012*n1(az*11.0), m2 = 0.02 + 0.045*n1(az*4.6+2.0) + 0.01*n1(az*15.0);
-  if(el < m1) col = mix(vec3(0.60,0.80,0.93), vec3(0.45,0.70,0.90), smoothstep(0.0, m1, el));
-  if(el < m2) col = mix(vec3(0.52,0.80,0.52), vec3(0.36,0.68,0.44), smoothstep(0.0, m2, el));
-  col = mix(col, mix(vec3(0.62,0.66,0.72), vec3(0.42,0.46,0.55), smoothstep(0.0,0.6,el)), uGloom);
+  return col; }
+${K.sky}
+void main(){
+  vec3 d = normalize(vD), col = sky(d, d.y, atan(d.x, -d.z)); float el = d.y;
+  col = mix(col, mix(${K.gloom[0]}, ${K.gloom[1]}, smoothstep(0.0,0.6,el)), uGloom);
   o = vec4(col, 1.0);
 }`, ['aPos', 'aNor', 'aUV', 'aCol']);
 }
@@ -135,13 +162,14 @@ void main(){
 // ---------- canvas helpers ----------
 function mkCanvas(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
 
-function wallTexture() {
-  const W = 4096, H = 96, c = mkCanvas(W, H), g = c.getContext('2d');
-  g.fillStyle = '#0f8f86'; g.fillRect(0, 0, W, H); g.fillStyle = '#0c7d76'; for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 64, H);
-  const ads = [['天庭快遞', '#e8301f', '#fff1c9'], ['雷霆電力', '#1f56e0', '#ffe36b'], ['龍宮海鮮', '#ffffff', '#0e7a8a'], ['冥府保險', '#5a2a9a', '#ffe14a'], ['月宮年糕', '#ffd23c', '#a8241c'], ['蜂蜜酒館', '#ff8a1e', '#ffffff'], ['筋斗雲航空', '#ffffff', '#e8301f'], ['奧林帕斯健身', '#16309a', '#ffd23c'], ['九尾茶屋', '#e84a8a', '#ffffff'], ['神鍛鐵工', '#2a2a3a', '#ff9a3c']];
+const WALLART = { col: ['#0f8f86', '#0c7d76'], top: '#ffd23c', line: '#0a4f4a', cap: [0.9, 0.75, 0.25, 1],
+  ads: [['天庭快遞', '#e8301f', '#fff1c9'], ['雷霆電力', '#1f56e0', '#ffe36b'], ['龍宮海鮮', '#ffffff', '#0e7a8a'], ['冥府保險', '#5a2a9a', '#ffe14a'], ['月宮年糕', '#ffd23c', '#a8241c'], ['蜂蜜酒館', '#ff8a1e', '#ffffff'], ['筋斗雲航空', '#ffffff', '#e8301f'], ['奧林帕斯健身', '#16309a', '#ffd23c'], ['九尾茶屋', '#e84a8a', '#ffffff'], ['神鍛鐵工', '#2a2a3a', '#ff9a3c']] };
+function wallTexture(o) {
+  const W = 4096, H = 96, c = mkCanvas(W, H), g = c.getContext('2d'), ads = o.ads;
+  g.fillStyle = o.col[0]; g.fillRect(0, 0, W, H); g.fillStyle = o.col[1]; for (let x = 0; x < W; x += 128) g.fillRect(x, 0, 64, H); if (o.art) o.art(g, W, H);
   const n = 14, w = W / n; g.textAlign = 'center'; g.textBaseline = 'middle';
   for (let i = 0; i < n; i++) { const [t, bg, fg] = ads[i % ads.length], x = i * w + 14; g.fillStyle = bg; g.fillRect(x, 15, w - 28, H - 22); g.strokeStyle = fg; g.lineWidth = 4; g.strokeRect(x + 6, 21, w - 40, H - 34); g.fillStyle = fg; g.font = '900 54px "HB Pop", "HB Round", "PingFang TC", sans-serif'; g.fillText(t, x + w / 2 - 14, 55, w - 60); }
-  g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 10); g.fillStyle = '#0a4f4a'; g.fillRect(0, 10, W, 4);
+  g.fillStyle = o.top; g.fillRect(0, 0, W, 10); g.fillStyle = o.line; g.fillRect(0, 10, W, 4);
   return c;
 }
 
@@ -165,9 +193,7 @@ function stoneTexture(base, line, seed) {
 }
 
 // ---------- build ----------
-function buildStadium() {
-  stadiumPrograms();
-  const gl = R.gl;
+function buildStadium() { // the field itself, the same in every park. Everything round it: buildPark()
   // ground: big polar grid out to boundary + margin
   {
     const g = new Geo();
@@ -216,26 +242,6 @@ function buildStadium() {
     for (let i = 0; i < 5; i++) g.idx.push(c, ids[(i + 1) % 5], ids[i]);
     ST.meshes.push({ mesh: g.build(), tex: R.white });
   }
-  // outfield wall
-  {
-    const g = new Geo();
-    const N = 96, a0 = -PI / 4 - 0.06, a1 = PI / 4 + 0.06;
-    let arc = 0, prev = null;
-    const H = FIELD.fenceH;
-    for (let i = 0; i < N; i++) {
-      const aa = lerp(a0, a1, i / N), ab = lerp(a0, a1, (i + 1) / N);
-      const ra = fenceR(clamp(aa, -PI / 4, PI / 4)) + (Math.abs(aa) > PI / 4 ? 0 : 0), rb = fenceR(clamp(ab, -PI / 4, PI / 4));
-      const A = [Math.sin(aa) * ra, 0, -Math.cos(aa) * ra], B = [Math.sin(ab) * rb, 0, -Math.cos(ab) * rb];
-      const len = vdistXZ(A, B);
-      const u0 = arc / 112, u1 = (arc + len) / 112; arc += len;
-      g.quad(A, B, [B[0], H, B[2]], [A[0], H, A[2]], [1, 1, 1, 1], [[u0, 1], [u1, 1], [u1, 0], [u0, 0]]);
-      // top cap
-      const oA = vscale(vnorm([A[0], 0, A[2]]), 0.4), oB = vscale(vnorm([B[0], 0, B[2]]), 0.4);
-      g.quad([A[0], H, A[2]], [B[0], H, B[2]], [B[0] + oB[0], H, B[2] + oB[2]], [A[0] + oA[0], H, A[2] + oA[2]], [0.9, 0.75, 0.25, 1], [[0, 0.02], [0, 0.02], [0, 0.02], [0, 0.02]]);
-    }
-    const tex = glTexture(wallTexture(), 0, 0, { mips: true, repeat: true });
-    ST.meshes.push({ mesh: g.build(), tex, flipV: true });
-  }
   // foul poles
   {
     const g = new Geo();
@@ -245,15 +251,6 @@ function buildStadium() {
     }
     ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.35 });
   }
-  // stands: terraces + crowd quads
-  buildStands();
-  // light towers
-  buildTowers();
-  // scoreboard
-  buildScoreboard();
-  // mythic landmarks beyond the outfield: East gate + pagoda (left field), West temple + colossus (right field)
-  buildLandmarks();
-  buildTown();
   // backstop net
   {
     const g = new Geo();
@@ -281,9 +278,38 @@ function buildStadium() {
     }
     ST.sky = g.build();
   }
+  ST.fixed = ST.meshes;
+}
+// wall, stands, scoreboard, lights and whatever stands behind them. D: the park (parks.js)
+function buildPark(D) {
+  ST.meshes = ST.fixed.slice(); ST.movers = []; ST.towers = []; ST.blimp = null;
+  // outfield wall
+  {
+    const g = new Geo();
+    const N = 96, a0 = -PI / 4 - 0.06, a1 = PI / 4 + 0.06;
+    let arc = 0, prev = null;
+    const H = FIELD.fenceH;
+    for (let i = 0; i < N; i++) {
+      const aa = lerp(a0, a1, i / N), ab = lerp(a0, a1, (i + 1) / N);
+      const ra = fenceR(clamp(aa, -PI / 4, PI / 4)) + (Math.abs(aa) > PI / 4 ? 0 : 0), rb = fenceR(clamp(ab, -PI / 4, PI / 4));
+      const A = [Math.sin(aa) * ra, 0, -Math.cos(aa) * ra], B = [Math.sin(ab) * rb, 0, -Math.cos(ab) * rb];
+      const len = vdistXZ(A, B);
+      const u0 = arc / 112, u1 = (arc + len) / 112; arc += len;
+      g.quad(A, B, [B[0], H, B[2]], [A[0], H, A[2]], [1, 1, 1, 1], [[u0, 1], [u1, 1], [u1, 0], [u0, 0]]);
+      // top cap
+      const oA = vscale(vnorm([A[0], 0, A[2]]), 0.4), oB = vscale(vnorm([B[0], 0, B[2]]), 0.4);
+      g.quad([A[0], H, A[2]], [B[0], H, B[2]], [B[0] + oB[0], H, B[2] + oB[2]], [A[0] + oA[0], H, A[2] + oA[2]], D.wall.cap, [[0, 0.02], [0, 0.02], [0, 0.02], [0, 0.02]]);
+    }
+    const tex = glTexture(wallTexture(D.wall), 0, 0, { mips: true, repeat: true });
+    ST.meshes.push({ mesh: g.build(), tex, flipV: true });
+  }
+  buildStands(D); // terraces and crowd
+  buildTowers(D); // light towers
+  buildScoreboard(D);
+  D.far(); // what can be seen behind the stands
 }
 
-function buildTowers() {
+function buildTowers(park) {
   const g = new Geo(), lamps = new Geo();
   const spots = [];
   for (const sx of [-1, 1]) for (const [t, o] of [[28, FIELD.foul + 17], [8, FIELD.foul + 19]]) spots.push([sx * (t + o) * S45, 0, (-t + o) * S45]);
@@ -292,7 +318,7 @@ function buildTowers() {
   const pos = R.lights.pos, col = R.lights.col;
   spots.forEach((base, i) => {
     const H = 28;
-    g.cyl(base, 0.55, H, 8, [0.55, 0.58, 0.66, 1], 0.38);
+    if (park.pole) park.pole(g, base, H, i); else g.cyl(base, 0.55, H, 8, [0.55, 0.58, 0.66, 1], 0.38);
     // lamp bank faces field center
     const toC = vnorm(vsub([0, H, -40 * MTR], [base[0], H, base[2]]));
     const right = vnorm(vcross([0, 1, 0], toC));
@@ -308,7 +334,7 @@ function buildTowers() {
       const lp = vadd(c, vscale(toC, 1.5));
       pos[k * 4] = lp[0]; pos[k * 4 + 1] = lp[1]; pos[k * 4 + 2] = lp[2]; pos[k * 4 + 3] = 125;
       const warm = i < 4 ? [1.0, 0.92, 0.78] : [0.95, 0.95, 1.0];
-      const s = i < 4 ? 0.10 : 0.08; // daylight: the floodlights only add a little warmth
+      const s = (i < 4 ? 0.10 : 0.08) * (park.lamp || 1); // daylight: the floodlights only add a little warmth
       col[k * 3] = warm[0] * s; col[k * 3 + 1] = warm[1] * s; col[k * 3 + 2] = warm[2] * s;
     }
     ST.towers.push({ pos: vadd(c, vscale(toC, 1)), dir: toC });
@@ -496,16 +522,16 @@ function buildLandmarks() {
   }
 }
 
-function buildScoreboard() {
-  const g = new Geo(), Gw = new Geo(), w = 46, h = w * 420 / 960, y0 = 20, z = -150, gold = [1, 0.78, 0.26, 1], navy = [0.16, 0.2, 0.46, 1], red = [0.95, 0.27, 0.2, 1], blue = [0.2, 0.44, 0.96, 1];
-  for (const x of [-16, 0, 16]) g.box([x, y0 / 2, z - 2.5], [1.6, y0 / 2, 1.4], [0.72, 0.76, 0.9, 1]);
+function buildScoreboard(D) {
+  const B = D.board, g = new Geo(), Gw = new Geo(), w = 46, h = w * 420 / 960, y0 = 20, z = -150, gold = B.trim, navy = B.frame, red = [0.95, 0.27, 0.2, 1], blue = [0.2, 0.44, 0.96, 1];
+  for (const x of [-16, 0, 16]) g.box([x, y0 / 2, z - 2.5], [1.6, y0 / 2, 1.4], B.leg);
   g.box([0, y0 + h / 2, z - 1.6], [w / 2 + 1.4, h / 2 + 1.4, 1.5], navy);
   for (const s of [-1, 1]) { g.box([s * (w / 2 + 1.1), y0 + h / 2, z - 0.4], [0.8, h / 2 + 1.5, 0.8], gold); g.box([0, y0 + h / 2 + s * (h / 2 + 1), z - 0.4], [w / 2 + 1.9, 0.75, 0.8], gold);
     // loudspeaker stacks
     const c = s < 0 ? red : blue; g.box([s * (w / 2 + 5), y0 + 7.5, z - 1.4], [3, 8.4, 1.6], c); for (const k of [0, 1, 2]) { const p = [s * (w / 2 + 5), y0 + 2.4 + k * 5, z + 0.2]; for (let i = 0; i < 16; i++) { const a0 = i / 16 * TAU, a1 = (i + 1) / 16 * TAU, q = (a, r, d) => [p[0] + Math.cos(a) * r, p[1] + Math.sin(a) * r, p[2] + d]; geoTri(g, q(0, 0, 0.06), q(a0, 2.1, 0.06), q(a1, 2.1, 0.06), [0.16, 0.14, 0.26, 1]); geoTri(g, q(0, 0, 0.16), q(a0, 0.95, 0.12), q(a1, 0.95, 0.12), gold); } } }
   // the crown: two team horns around a big ball
-  const ty = y0 + h + 2; g.box([0, ty + 0.9, z - 1], [9, 1, 1.4], [1, 0.97, 0.9, 1]); Gw.ball([0, ty + 5, z - 1], [3.9, 3.9, 2], [1, 1, 1, 1], 18, 12);
-  for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const a = -0.95 + i / 8 * 1.9; geoBeam(Gw, [s * (5.4 - Math.cos(a) * 3.2), ty + 5 + Math.sin(a) * 3.6, z + 0.55], [s * (5.4 - Math.cos(a + 0.24) * 3.2), ty + 5 + Math.sin(a + 0.24) * 3.6, z + 0.55], 0.16, [0.95, 0.2, 0.16, 1]); } for (let k = 0; k < 4; k++) geoTri(g, [s * (6 + k * 3), ty + 1.8, z - 1], [s * (8.4 + k * 3), ty + 1.8, z - 1], [s * (8.8 + k * 3), ty + 7.6 - k * 1.3, z - 1], s < 0 ? red : blue); }
+  const ty = y0 + h + 2; if (B.crown) B.crown(g, Gw, ty, z); else { g.box([0, ty + 0.9, z - 1], [9, 1, 1.4], [1, 0.97, 0.9, 1]); Gw.ball([0, ty + 5, z - 1], [3.9, 3.9, 2], [1, 1, 1, 1], 18, 12);
+  for (const s of [-1, 1]) { for (let i = 0; i < 9; i++) { const a = -0.95 + i / 8 * 1.9; geoBeam(Gw, [s * (5.4 - Math.cos(a) * 3.2), ty + 5 + Math.sin(a) * 3.6, z + 0.55], [s * (5.4 - Math.cos(a + 0.24) * 3.2), ty + 5 + Math.sin(a + 0.24) * 3.6, z + 0.55], 0.16, [0.95, 0.2, 0.16, 1]); } for (let k = 0; k < 4; k++) geoTri(g, [s * (6 + k * 3), ty + 1.8, z - 1], [s * (8.4 + k * 3), ty + 1.8, z - 1], [s * (8.8 + k * 3), ty + 7.6 - k * 1.3, z - 1], s < 0 ? red : blue); } }
   ST.meshes.push({ mesh: g.build(), tex: R.white, emis: 0.42, far: 1 }); ST.meshes.push({ mesh: Gw.build(), tex: R.white, emis: 0.7, far: 1 });
   const s = new Geo();
   s.quad([-w / 2, y0, z + 0.05], [w / 2, y0, z + 0.05], [w / 2, y0 + h, z + 0.05], [-w / 2, y0 + h, z + 0.05], [1, 1, 1, 1], [[0, 1], [1, 1], [1, 0], [0, 0]]);
@@ -537,10 +563,10 @@ function drawScoreMode(m) {
 }
 function drawScoreboard(game) {
   if (ST.scoreMode && game) return; // a show is running: the line score comes back after it
-  const cv = ST.scoreCanvas, g = cv.getContext('2d'), W = 960, H = 420; g.setTransform(1, 0, 0, 1, 0, 0);
-  g.fillStyle = '#1a2358'; g.fillRect(0, 0, W, H); g.fillStyle = '#212c6c'; for (let x = -H; x < W; x += 96) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.lineTo(x + H + 48, 0); g.lineTo(x + 48, H); g.fill(); }
-  g.fillStyle = '#ffd23c'; g.fillRect(0, 0, W, 78); g.fillStyle = '#e8301f'; g.fillRect(0, 70, W, 8);
-  g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#2a1430'; g.font = SCFONT(52); g.fillText('英雄棒球大戰', W / 2, 38);
+  const cv = ST.scoreCanvas, g = cv.getContext('2d'), W = 960, H = 420, B = PARK.def.board; g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = B.bg[0]; g.fillRect(0, 0, W, H); g.fillStyle = B.bg[1]; for (let x = -H; x < W; x += 96) { g.beginPath(); g.moveTo(x, H); g.lineTo(x + H, 0); g.lineTo(x + H + 48, 0); g.lineTo(x + 48, H); g.fill(); }
+  g.fillStyle = B.bar[0]; g.fillRect(0, 0, W, 78); g.fillStyle = B.bar[1]; g.fillRect(0, 70, W, 8);
+  g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = '#2a1430'; g.font = SCFONT(52); g.fillText(B.title, W / 2, 38);
   const cols = clamp(game ? Math.max(game.innings, game.inning) : 9, 3, 12), x0 = 190, cw = (W - x0 - 150) / cols, rr = (x, y, w, h, r, c) => { g.fillStyle = c; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
   g.font = SCFONT(34); for (let i = 0; i < cols; i++) { const now = game && i === game.inning - 1; g.fillStyle = now ? '#ffe14a' : '#aab6ee'; g.fillText(String(i + 1), x0 + cw * (i + 0.5), 112); } g.fillStyle = '#ffe14a'; g.fillText('計', W - 78, 112);
   const teams = game ? game.teams : [{ short: '東', color: '#e8301f', line: [] }, { short: '西', color: '#1f56e0', line: [] }];
@@ -563,12 +589,12 @@ function drawStadium() {
   const gl = R.gl;
   // sky
   gl.disable(gl.DEPTH_TEST);
-  let pr = PROG.sky; gl.useProgram(pr.p);
+  let pr = PARK.sky; gl.useProgram(pr.p);
   gl.uniformMatrix4fv(pr.u.uVP, false, R.vp); gl.uniform3fv(pr.u.uCam, R.camPos); gl.uniform1f(pr.u.uTime, R.time); gl.uniform1f(pr.u.uGloom, R.gloom || 0);
   glDrawMesh(ST.sky);
   gl.enable(gl.DEPTH_TEST);
   // ground
-  pr = PROG.ground; gl.useProgram(pr.p);
+  pr = PARK.ground; gl.useProgram(pr.p); gl.uniform1f(pr.u.uTime, R.time);
   gl.uniformMatrix4fv(pr.u.uVP, false, R.vp); gl.uniform1f(pr.u.uPx, 0.075); gl.uniform1f(pr.u.uSnow, W8.lookKind === 'snow' ? W8.mix : 0);
   glSetLightUniforms(pr);
   glDrawMesh(ST.ground);

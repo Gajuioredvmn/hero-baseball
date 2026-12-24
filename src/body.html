@@ -141,11 +141,19 @@
       <div class="lineup">
         <div class="lnClip"></div>
         <div class="lnTitle">比賽申請書<small>（請用紅筆圈選）</small></div>
+        <div class="opt"><span>球　場</span><button id="btnPark"></button></div>
         <div class="opt"><span>打幾局</span><div class="seg" data-opt="innings"><button data-v="1">1 局<small>趕時間</small></button><button data-v="3" class="on">3 局<small>剛剛好</small></button><button data-v="9">9 局<small>拚到底</small></button></div></div>
         <div class="opt"><span>難　度</span><div class="seg" data-opt="diff"><button data-v="easy">簡單</button><button data-v="normal" class="on">普通</button><button data-v="hard">困難</button></div></div>
         <div class="opt"><span>攻　守</span><div class="seg" data-opt="first"><button data-v="1" class="on">先攻</button><button data-v="0">後攻</button></div></div>
         <div class="lnGo"><button class="tag" id="btnLineup">排先發<br>名單</button><button id="btnStart" class="burstBtn" data-burst="14,0.780,#e5301f,#ff7b17"><span class="pt" data-t="送出！">送出！</span></button></div>
       </div>
+    </div>
+  </section>
+  <section id="scrPark" class="screen" hidden>
+    <div class="tour">
+      <div class="trHead"><button class="tag back" id="tourBack">◀ 申請書</button><div class="trT"><b class="pt" data-t="神遊旅行社">神遊旅行社</b><span>球場型錄　輸球不退費</span></div></div>
+      <div id="trips"></div>
+      <button id="tripAny" class="tag">閉著眼睛選一座<i class="trS">隨便！</i></button>
     </div>
   </section>
 
@@ -201,6 +209,8 @@
         <div class="hcard"><h3>戰術板</h3><p>投球前點<b>戰術</b>：代打、代跑、換投手、對調守位、全隊往前或往後站、故意保送。對方飛毛腿站上三壘時往前站，比較守得住本壘，但也容易被打穿；往後站是防長打。<b>急救箱</b>能幫一個人補 40 點體力。換下來的人這場不能再上場。</p><p>開打前按<b>排先發名單</b>，可以自己決定打序、守位和先發投手。站到不習慣的位置比較容易漏接。</p></div>
         <div class="hcard"><h3>殺人棒球</h3><p>每位英雄都有體力。觸身球、強襲球、衝撞和必殺技都會扣血，扣光就<b>被擊倒退場</b>，換替補上。體力剩不到三成就會<b>受傷</b>：跑得慢、打不遠、球速也掉。場上能打的不到 6 人就直接輸掉。</p></div>
         <div class="hcard"><h3>比賽事件</h3><p><b>宿敵對決</b>：有過節的神明碰面會先放話，雙方必殺槽加 20%。<b>覺醒</b>：被球砸過、或隊友被擊倒，下一個打席會爆發。<b>關鍵時刻</b>：滿壘或最終局落後，雙方都卯足全力，球更快、也打得更遠。<b>天候異變</b>：暴雨、雷雨、強風、濃霧、大雪（滾地球會越滾越大顆）、魚雨（小心踩到魚），每次持續半局。</p><p>延長賽每個半局從<b>二壘有人</b>開始。9 局的比賽打完五局差 15 分、打完七局差 10 分，就提前結束。</p></div>
+        <div class="hcard"><h3>換球場</h3><svg class="hIll" viewBox="0 0 220 110" aria-hidden="true"><rect width="110" height="110" fill="#3fb4d8"/><rect x="110" width="110" height="110" fill="#5b3f9e"/><path d="M0 88h110v22H0z" fill="#f0d79a"/><path d="M110 84h110v26H110z" fill="#3c2a6e"/><path d="M110 0v110" stroke="#1d1020" stroke-width="4"/><circle cx="55" cy="44" r="31" fill="#dff6ff" fill-opacity=".55" stroke="#fff" stroke-width="4"/><path d="M34 34c3-9 9-14 18-15" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/><use href="#ico-ball" x="40" y="30" width="30" height="30"/><circle cx="92" cy="70" r="6" fill="none" stroke="#fff" stroke-width="3"/><circle cx="20" cy="76" r="4" fill="none" stroke="#fff" stroke-width="3"/><g fill="#a8f0c8" stroke="#1d1020" stroke-width="3.500" stroke-linejoin="round"><path d="M136 98V60c0-8 9-8 9 0V44c0-9 10-9 10 0v14-20c0-9 10-9 10 0v20-13c0-8 9-8 9 0v20c4-10 14-8 11 1l-9 32z"/></g><path d="M190 30l12-10M196 46h14M184 18l4-13" stroke="#ffd21c" stroke-width="5" stroke-linecap="round"/></svg>
+          <p>填比賽申請書的時候點<b>球場</b>，可以搬到龍宮海底、冥府、火焰山、雲上天宮或廟口夜市去打。每一座的球飛起來都不太一樣，還有自己的<b>機關</b>和來搗蛋的傢伙。</p><p>球被大泡泡帶走時，<b>點一下螢幕</b>就能戳破。你的人被地下伸出來的手抓住時，<b>連點螢幕</b>把手甩掉。</p></div>
         <div class="hcard"><h3>球場怪事</h3><p>野狗叼球（搶輸了會咬屁股）、牛群把野手載走、湖中女神問你掉的是哪顆球、食人花、壘包長腳逃走、投手的媽媽打電話來……四十多種狀況都會<b>真的影響比賽</b>。打中鴿子的話，小心牠的親戚來報仇。觸身球還可能引發兩隊大亂鬥。</p></div>
         <div class="hcard"><h3>應援曲與繞場</h3><p>每位英雄上場都有自己的應援曲，歌詞會跟著亮。打出全壘打會繞場慶祝，<b>點一下</b>可以跳過。嫌吵可以在暫停時關掉音樂。</p></div>
       </div>
@@ -233,6 +243,7 @@
     </div>
   </section>
 
+  <div id="flight" hidden><div class="fpCard"><div class="fpHead"><b>登機證</b><span>神遊航空　送到為止</span></div><div class="fpMain"><img class="fpPic" alt=""><div class="fpRoute"><small>家裡</small><i>➜</i><span class="fpTo"></span></div></div><dl class="fpInfo"></dl><div class="fpFoot"><span class="fpBar"></span><span class="fpNote"></span></div><em class="fpStamp">出發！</em></div></div>
   <div id="loading"><div class="ldRays"></div><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#ico-ball"/></svg><p>英雄們正在熱身…</p></div>
   <div id="nogl" hidden>這個瀏覽器不支援 WebGL2，無法顯示遊戲畫面。</div>
 </div>

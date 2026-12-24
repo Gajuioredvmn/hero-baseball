@@ -73,9 +73,9 @@ function ballStep(b, dt, env) {
       const lift = (b.liftOn ? LIFT : 0) * (env && env.liftMul || 1);
       const vh2 = v[0] * v[0] + v[2] * v[2];
       v[0] += (-k * sp * v[0]) * h;
-      v[1] += (-GRAV * (b.gravMul || 1) - k * sp * v[1] + lift * vh2) * h;
+      v[1] += (-GRAV * (b.gravMul || 1) * (env && env.gravMul || 1) - k * sp * v[1] + lift * vh2) * h;
       v[2] += (-k * sp * v[2]) * h;
-      if (b.wind) { v[0] += b.wind[0] * MTR * h; v[2] += b.wind[2] * MTR * h; }
+      if (b.wind) { v[0] += b.wind[0] * MTR * h; v[2] += b.wind[2] * MTR * h; if (b.windT !== undefined && (b.windT -= h) <= 0) { b.wind = null; b.windT = undefined; } } // (a gust that dies down after a while)
       if (env && env.wind && p[1] > 1.5) { v[0] += env.wind[0] * MTR * h; v[2] += env.wind[2] * MTR * h; } // weather: strong wind
     }
     p[0] += v[0] * h; p[1] += v[1] * h; p[2] += v[2] * h;
@@ -130,7 +130,7 @@ let ballEvent = () => { };
 // predict future path of a batted ball (copy)
 function predictBall(b, maxT = 9, dt = 1 / 30, env) {
   const c = new Ball();
-  c.pos = vcopy(b.pos); c.vel = vcopy(b.vel); c.liftOn = b.liftOn; c.landed = b.landed; c.gravMul = b.gravMul; c.wind = b.wind; c.flightT = b.flightT;
+  c.pos = vcopy(b.pos); c.vel = vcopy(b.vel); c.liftOn = b.liftOn; c.landed = b.landed; c.gravMul = b.gravMul; c.wind = b.wind; c.windT = b.windT; c.flightT = b.flightT;
   const saveEv = ballEvent; ballEvent = () => { };
   const pts = [];
   let t = 0;

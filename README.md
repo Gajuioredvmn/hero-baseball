@@ -4,6 +4,8 @@
 
 比賽中會遇到宿敵對決、覺醒、關鍵時刻和天候異變（暴雨、雷雨、強風、濃霧、大雪、魚雨），還有實況字幕、飛身撲接、沒收全壘打、必殺技特寫，全壘打繞場慶祝，以及 24 位英雄各自的應援曲（觀眾合唱、歌詞同步）。球場上隨時會出怪事，共四十多種：野狗叼球（搶輸了就咬屁股）、牛群載走野手、湖中女神問你掉的是金球還是銀球、食人花、天上伸下來的蒼蠅拍、球孵出小雞、神轎出巡、壘包長腳逃走、替身術、全壘打打到停電、投手的媽媽來電、觸身球引發大亂鬥……都會真的影響比賽。
 
+共有六座球場可以選：神仙聯合球場、龍宮海底、冥府、火焰山、雲上天宮、廟口夜市。每一座都有自己的場景、觀眾、廣告看板、配樂、環境聲和天氣，球的飛法不同，還有自己的機關：大泡泡帶走球、大蛤蜊吞球、地下伸手抓腳、三頭犬搶球、孟婆請人喝湯、火山口噴球、芭蕉扇把球搧彎、彈簧雲、漏球的雲洞、送子鳥送錯包裹、鞭炮炸場、電音三太子拉人跳舞、夾娃娃機夾走球……
+
 **線上玩：** https://gajuioredvmn.github.io/hero-baseball/
 
 ## 操作
@@ -18,6 +20,7 @@
 - **牽制**：投球前點小球場上的跑者。想盜壘的跑者會抖個不停、離壘比較遠；同一個打者面前第三次牽制沒抓到算投手犯規。
 - **戰術板**：投球前點「戰術」，可以代打、代跑、換投手、對調守位、全隊往前或往後站、故意保送、用急救箱；開打前按「排先發名單」決定打序、守位和先發投手。
 - 球打出去後，右上角的小球場會即時顯示球、跑者和野手的位置。
+- **換球場**：填比賽申請書時點「球場」。球被大泡泡帶走時點一下螢幕就能戳破；你的人被鬼手抓住時，連點螢幕把手甩掉。
 - 暫停選單可以切換畫質、音效和音樂。
 
 ## 開發
@@ -25,6 +28,7 @@
 ```
 python3 build.py src/main.js dist/index.html   # 把 src/ 串成單一檔案
 cp dist/index.html index.html                   # 根目錄的 index.html 就是 GitHub Pages 上線的版本
+                                                # snd/ 要跟它放在同一層（應援曲、各球場的配樂與環境聲）；少了 snd/ 也能玩，會改放頁面內的音樂
 ```
 
 - `src/*.js` 依 `build.py` 裡的 `ORDER` 串接成一個 IIFE；`src/head.html`、`src/body.html`、`src/style.css` 是頁面骨架與樣式。
@@ -32,12 +36,13 @@ cp dist/index.html index.html                   # 根目錄的 index.html 就是
 - 球場比例：角色在每個畫面都是同一個大小（1.4 單位），球場用 `src/stadium.js` 的 `MTR`（真實 1 公尺 = 0.38 單位）縮成小球場，壘間大約是 7 個半人高；壘包、投手丘、牆和座位照角色的大小做。球速、跑速、傳球速度用真實數值寫，使用時乘上 `MTR`。
 - `src/fieldcam.js` 是球打出去之後的轉播鏡頭：跟著球和相關的人，不放大角色，改成鏡頭靠近。
 - `src/crowd.js`、`src/stands.js` 是觀眾、看台與場外景色；`src/show.js` 是繞場等演出；`src/clash.js` 是牆頂對決（規則、畫面、練習），`src/clashgods.js` 是每位神在牆頂的背景、氣勢、幫手與台詞，`src/clashtricks.js` 是 24 招神技，`src/spirits.js` 是幫手與神技道具的模型；`src/gags.js`、`src/gags2.js` 是球場怪事與大雪、魚雨；`src/props.js`、`src/props2.js` 是道具與頭上戴的東西。
+- `src/parks.js` 是可以更換的球場架構（`parkDef` 定義一座球場的顏色、圍牆、看台、天空、天氣、物理），`src/park_sea.js`、`park_hades.js`、`park_fire.js`、`park_sky.js`、`park_night.js` 各是一座球場的場景；`src/tricks.js`、`src/tricks2.js` 是各球場的機關，`src/tour.js` 是選球場的旅行社與登機證，`src/parkpics.js` 是型錄照片。
 - `src/tactics.js` 是比賽的細部規則：看慣球種、暴投與不死三振、離壘、牽制、盜壘、短打、撲接時機、守備站位、換人，以及電腦教練的決定；`src/board.js` 是戰術板與先發名單；`src/records.js` 是個人成績與生涯紀錄（存在玩家自己的瀏覽器）。
 - `src/specials.js` 是 24 個必殺技的小劇場，`src/specialfx.js` 是必殺技在場上的效果；`src/stage.js` 是漫畫背景、地面記號和臉部特寫小格。
 - `src/moves.js` 是每位英雄的跑步、待機、勝利、沮喪、上場與傳球動作；`src/mood.js` 是每位英雄的表情與台詞；`src/face.js` 把表情即時畫到臉上（`src/facedata.js` 是五官位置，由 `tools_model/face_fit.py` 量出來）。
 - `src/speed.js` 是球本身和速度感（拉長的球、彗星尾、集中線、追球鏡頭）；`src/emotes.js` 是頭上的漫畫符號、眼淚和三種終場小劇場；`src/mesh.js` 裡的 `clearWeapon` 讓武器不穿過身體。
 - `src/fonts.css` 是由 `tools_font/subset.py` 從 Potta One 與 Chiron GoRound TC（皆為 SIL OFL 授權）取出遊戲用到的字；改了畫面文字後要重跑一次。
-- `tools_audio/` 是配樂、應援曲與觀眾聲的作曲和合成程式（Python：numpy、scipy、pyworld、pypinyin、espeakng-loader，外加 ffmpeg）：依序執行 `music.py`、`cheers.py 0 1`、`crowd.py`、`pack.py`，產生 `src/sounds.js`。
+- `tools_audio/` 是配樂、應援曲與觀眾聲的作曲和合成程式（Python：numpy、scipy、pyworld、pypinyin、espeakng-loader，外加 ffmpeg）：依序執行 `music.py`、`cheers.py 0 1`、`crowd.py`、`parks.py`、`pack.py`，產生 `src/sounds.js`（包在頁面裡的主要曲目與觀眾聲）和 `snd/*.mp3`（應援曲、各球場的配樂與環境聲，需要時才下載）。
 - `test/` 是開發用的測試腳本：Playwright 截圖、模擬玩家操作的機器人、無頭的電腦對打模擬（`main_sim.js` 檢查平衡，`main_bases.js` 單獨測盜壘、牽制、短打、高飛犧牲打、三壘有人的滾地球和守備站位）。
 
 純原創美術與音效；字型採 SIL Open Font License。

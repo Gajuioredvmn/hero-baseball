@@ -11,7 +11,7 @@ const MAIN = {
   },
   boot1(canvas) {
     glPrograms(); postPrograms(); toonPrograms(); stagePrograms(); try { clashPrograms(); } catch (e) { PROG.clash = null; console.warn('clash', e); } glParticlesInit(); glRibbonInit();
-    buildStadium();
+    buildStadium(); { let id = new URLSearchParams(location.search).get('park'); if (!id) try { id = localStorage.getItem('hb_park'); } catch (e) { } PARK.load(PARKS[id] ? id : 'union'); }
     this.resize();
     addEventListener('resize', () => this.resize());
     // leaving the tab: the game pauses itself and the music goes quiet
@@ -30,7 +30,7 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS, CLASH, FIELD, fenceR, mk: makeHeroSprite };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS, CLASH, PARK, PARKS, TRIX, TRIX_KIT, TOUR, FIELD, fenceR, mk: makeHeroSprite };
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -73,7 +73,7 @@ const MAIN = {
     CLASH.drop(); GAG.reset(); drawScoreboard(null);
     newGame({ userTeam: opts.team, innings: opts.innings, diff: opts.diff, userBatsFirst: !!opts.first, cpuOnly: opts.cpuOnly });
     UI.startHud();
-    if (!opts.cpuOnly) for (const k of [opts.team, 'def', 'hr', 'gag', 'clutch']) MUSIC.load(k);
+    if (!opts.cpuOnly) { for (const k of [opts.team, PARK.tune(), 'hr', 'gag', 'clutch']) MUSIC.load(k); MUSIC.warm(G.teams.flatMap(T => T.order.map(p => 'c_' + p.id))); MUSIC.air(PARK.id); }
     ST.cheerTarget = 0.4;
   },
   pause(on) {
@@ -84,7 +84,7 @@ const MAIN = {
     if (!on) UI.hideScreens();
   },
   toTitle() {
-    CLASH.drop(); G = null; this.paused = false; MUSIC.stop(); W8set(null); GAG.reset(); UI.sceneEnd(); MUSIC.play('title');
+    CLASH.drop(); G = null; this.paused = false; MUSIC.stop(); MUSIC.air(null); W8set(null); GAG.reset(); UI.sceneEnd(); MUSIC.play('title');
     document.getElementById('hud').hidden = true;
     UI.clearBaseBtns(); UI.closePad();
     for (const t of FX.texts) t.el.remove(); FX.texts = [];
@@ -256,6 +256,7 @@ const MAIN = {
       gl.uniform2f(pr.u.uSize, 0.95 * s, 0.7 * s); gl.uniform1f(pr.u.uRot, 0); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.42);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     }
+    if (!STAGE.back) for (const a of TRIX.things) if (a.sh) { gl.uniform3f(pr.u.uPos, a.pos[0], 0.032, a.pos[2]); gl.uniform2f(pr.u.uSize, a.sh, a.sh * 0.86); gl.uniform1f(pr.u.uShape, 0); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.4); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     for (const a of SHOW.actors) if (!a.hide && (a.m || a.sp) && !a.air) { const s = a.scale / (1 + a.pos[1] * 0.12); gl.uniform3f(pr.u.uPos, a.pos[0], groundY(a.pos[0], a.pos[2]) + 0.03, a.pos[2]); gl.uniform2f(pr.u.uSize, 0.9 * s, 0.75 * s); gl.uniform4f(pr.u.uCol, 0.05, 0.03, 0.1, 0.36); if (a.pos[1] < 25) gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
     const b = FLD.ball;
     const ballVisible = G && b.state !== 'none' && b.pos[1] > -1;
@@ -290,7 +291,7 @@ const MAIN = {
       const sp = p.sprite; sp.gray = p.petrify > 0 || p.gray ? 1 : 0; sp.xray = p.xrayT > 0 && (R.time * 15 | 0) % 2 === 0; sp.dis = p.dis || 0; toonDraw(sp, E, POST.main.h); if (p.wear) drawWear(p, POST.main.h);
       if (p.ghosts) for (const g of p.ghosts) { const k = [sp.pos, sp.yaw, sp.dis, sp.face]; sp.pos = g.pos; if (g.yaw !== undefined) sp.yaw = g.yaw; sp.dis = g.dis === undefined ? 0.5 : g.dis; toonDraw(sp, E, POST.main.h); [sp.pos, sp.yaw, sp.dis, sp.face] = k; }
     }
-    SHOW.draw(POST.main.h);
+    if (!STAGE.back) TRIX.draw(POST.main.h); SHOW.draw(POST.main.h);
     if (ballVisible && !(G.phase === 'flight' && G.pitch && G.pitch.junk)) this.drawBall();
     FX.zoneFrame = batView && ['pre', 'windup', 'flight'].includes(G.phase) ? (G.batter && G.batter.hero.passive.id === 'tinyZone' ? 0.6 : 1) : 0;
     FX.draw();

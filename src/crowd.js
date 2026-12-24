@@ -60,9 +60,11 @@ const FANS = (() => {
     ['W', NV, WH, SKY, (h) => { hairCap(h, NV, 0.27); SB([h[0], h[1] - 0.02, h[2] + 0.03], [0.26, 0.2, 0.245], SKY); SB([h[0], h[1] - 0.1, h[2] + 0.045], [0.245, 0.13, 0.235], WH); for (let i = 0; i < 5; i++) SC([h[0], h[1] + 0.2, h[2] + 0.12 - i * 0.08], [h[0], h[1] + 0.4, h[2] + 0.14 - i * 0.1], 0.05, 0.02, WH); }],
     ['W', PK, NV, SK, (h) => { hairCap(h, [240, 110, 60]); SB([h[0], h[1] - 0.05, h[2] + 0.03], [0.255, 0.18, 0.24], SK); for (const s of [-1, 1]) { SB([h[0] + s * 0.27, h[1] - 0.1, h[2] - 0.08], [0.09, 0.22, 0.12], [240, 110, 60]); SB([h[0] + s * 0.115, h[1] + 0.02, h[2] + 0.27], [0.085, 0.07, 0.02], RD); } }, 'glasses'],
   ];
+  let L = C; // the people of the park that is loaded: eight for the east, eight for the west
+  const use = l => { L = l || C; };
   // pose: 0 watching, 1 clapping, 2 arms up, 3 jumping with a megaphone, 4 gutted
   function draw(i, pose) {
-    const [team, shirt, pants, skin, extra, kind] = C[i], up = pose === 3 ? 0.14 : 0, h = [0, 0.99 + up - (pose === 4 ? 0.05 : 0), pose === 4 ? 0.06 : 0.02], v = (x, y, z) => [x, y + up, z];
+    const [team, shirt, pants, skin, extra, kind] = L[i]; if (typeof kind === 'function') return kind(pose, L[i], i); const up = pose === 3 ? 0.14 : 0, h = [0, 0.99 + up - (pose === 4 ? 0.05 : 0), pose === 4 ? 0.06 : 0.02], v = (x, y, z) => [x, y + up, z];
     for (const s of [-1, 1]) { const kick = pose === 3 ? 0.1 : 0; SC(v(s * 0.09, 0.34, 0), v(s * (0.1 + kick), 0.08, pose === 3 ? -0.08 : 0), 0.085, 0.07, pants); SB(v(s * (0.1 + kick), 0.045, pose === 3 ? -0.06 : 0.04), [0.08, 0.05, 0.12], team === 'E' ? BK : BR); }
     tpLathe(v(0, 0.26, 0), [0, 1, 0], [[0, 0.02, shirt], [0.01, 0.19, shirt], [0.12, 0.2, shirt], [0.34, 0.165, shirt], [0.46, 0.1, shirt], [0.5, 0.01, shirt]], 14);
     SB(h, [0.272, 0.255, 0.255], skin);
@@ -84,7 +86,7 @@ const FANS = (() => {
     if (pose === 2 && i % 3 === 1) for (const s of [-1, 1]) for (let q = 0; q < 7; q++) { const a = q / 7 * TAU; SB([s * 0.4 + Math.cos(a) * 0.09, 1.36 + Math.sin(a) * 0.09, 0.08], 0.062, team === 'E' ? [YL, RD][q % 2] : [SKY, WH][q % 2]); } // pom-poms
     if (pose === 2 && i % 3 === 2) { SC([0.4, 1.28, 0.08], [0.4, 1.72, 0.08], 0.014, 0.014, BR); SB([0.55, 1.6, 0.08], [0.15, 0.1, 0.012], team === 'E' ? RD : BL); SB([0.55, 1.6, 0.09], [0.05, 0.05, 0.012], team === 'E' ? YL : WH); } // little flag
   }
-  return { draw, n: C.length, nE: C.filter(c => c[0] === 'E').length };
+  return { draw, use, base: C, n: C.length, nE: C.filter(c => c[0] === 'E').length };
 })();
 const CROWD = { tex: null, vao: null, n: 0, CW: 192, cols: 10, rows: 8, mood: [0, 0], goal: [0, 0], hold: [0, 0], waveA: -9, waveK: 0, waveT: 30 };
 function buildCrowdAtlas() {
@@ -95,11 +97,12 @@ function buildCrowdAtlas() {
   glSetCamera([0, 0.88 + dist * 0.16, dist], [0, 0.88, 0], fov, 1); // slightly from above, the way the stands are seen
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb); gl.viewport(0, 0, W, H); gl.clearColor(0, 0, 0, 0); gl.depthMask(true); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   toonBegin(S, S);
+  const bin = R.bin;
   for (let i = 0; i < FANS.n; i++) for (let p = 0; p < 5; p++) {
-    const m = toonBake(() => FANS.draw(i, p)); gl.useProgram(PROG.toon.p);
+    R.bin = []; const m = toonBake(() => FANS.draw(i, p)), tmp = R.bin; R.bin = bin; gl.useProgram(PROG.toon.p);
     gl.viewport(((i % 2) * 5 + p) * S, (i >> 1) * S, S, S);
     toonMesh(m, { pos: [0, 0, 0], yaw: 0, ink: 1.9 }, S);
-    gl.deleteVertexArray(m.vao);
+    gl.deleteVertexArray(m.vao); PARK.free(tmp);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, R.W, R.H);
   gl.deleteFramebuffer(T.fb); gl.deleteTexture(T.depth);
@@ -138,14 +141,14 @@ void main(){ vec4 c = texture(uTex, vUV); if(c.a < 0.03) discard; c.rgb = mix(c.
 function buildCrowd(seats) {
   if (!TOON.dyn) return;
   const gl = R.gl, r = makeRng(77);
-  crowdProgram(); buildCrowdAtlas();
+  if (!PROG.crowd) crowdProgram(); buildCrowdAtlas();
   seats.sort((a, b) => b.d - a.d);
   const f = new Float32Array(seats.length * 10);
   seats.forEach((q, i) => {
     const E = q.side < 0 || (q.side === 0 && r() < 0.5), nE = FANS.nE, id = q.fig !== undefined ? q.fig : E ? Math.floor(r() * nE) : nE + Math.floor(r() * (FANS.n - nE));
     f.set([q.p[0], q.p[1], q.p[2], q.s * (0.92 + r() * 0.16), id, r(), id < nE ? -1 : 1, q.ang, q.shade || 1, q.rowdy || 0.85 + r() * 0.35], i * 10);
   });
-  CROWD.n = seats.length; CROWD.vao = gl.createVertexArray(); gl.bindVertexArray(CROWD.vao);
+  CROWD.n = seats.length; CROWD.vao = gl.createVertexArray(); if (R.bin) R.bin.push(['VertexArray', CROWD.vao]); gl.bindVertexArray(CROWD.vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, R.quadBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   glBuffer(f); for (const [l, n, o] of [[1, 4, 0], [2, 4, 16], [3, 2, 32]]) { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 40, o); gl.vertexAttribDivisor(l, 1); }
   gl.bindVertexArray(null);

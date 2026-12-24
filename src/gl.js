@@ -6,7 +6,7 @@ const R = {
   camPos: [0, 2, 8], camRight: [1, 0, 0], camUp: [0, 1, 0], camFwd: [0, 0, -1], fovy: 30 * DEG, near: 0.3, far: 900,
   lights: { n: 0, pos: new Float32Array(24), col: new Float32Array(18) },
   env: { sunDir: vnorm([-0.4, 0.8, 0.45]), sunCol: [0.42, 0.39, 0.32], sky: [0.66, 0.68, 0.74], gnd: [0.50, 0.50, 0.56], fogCol: [0.68, 0.86, 0.98], fog: [90, 450] },
-  time: 0,
+  time: 0, bin: null, // bin: while a park is being built, everything it puts on the GPU is noted down here (see parks.js)
 };
 
 function glInit(canvas) {
@@ -26,7 +26,7 @@ function glInit(canvas) {
 }
 
 function glBuffer(data, target, usage) {
-  const gl = R.gl, b = gl.createBuffer();
+  const gl = R.gl, b = gl.createBuffer(); if (R.bin) R.bin.push(['Buffer', b]);
   target = target || gl.ARRAY_BUFFER;
   gl.bindBuffer(target, b); gl.bufferData(target, data, usage || gl.STATIC_DRAW);
   return b;
@@ -62,7 +62,7 @@ function glProgram(vs, fs, attribs) {
 }
 
 function glTexture(src, w, h, o = {}) {
-  const gl = R.gl, t = gl.createTexture();
+  const gl = R.gl, t = gl.createTexture(); if (R.bin) R.bin.push(['Texture', t]);
   gl.bindTexture(gl.TEXTURE_2D, t);
   if (src) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
   else gl.texImage2D(gl.TEXTURE_2D, 0, o.internal || gl.RGBA, w, h, 0, o.format || gl.RGBA, o.type || gl.UNSIGNED_BYTE, o.data || null);
@@ -115,7 +115,7 @@ function glMesh(geo) {
     data[o + 6] = geo.uv ? geo.uv[i * 2] : 0; data[o + 7] = geo.uv ? geo.uv[i * 2 + 1] : 0;
     data[o + 8] = geo.col ? geo.col[i * 4] : 1; data[o + 9] = geo.col ? geo.col[i * 4 + 1] : 1; data[o + 10] = geo.col ? geo.col[i * 4 + 2] : 1; data[o + 11] = geo.col ? geo.col[i * 4 + 3] : 1;
   }
-  const vao = gl.createVertexArray();
+  const vao = gl.createVertexArray(); if (R.bin) R.bin.push(['VertexArray', vao]);
   gl.bindVertexArray(vao);
   glBuffer(data);
   const S = 48;

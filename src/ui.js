@@ -35,7 +35,7 @@ const UI = {
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { SFX.click(); this.renderRoster(b.dataset.t); });
     $('#cdClose').onclick = () => this.closeCard(); $('#cardView').onclick = e => { if (e.target === e.currentTarget) this.closeCard(); };
     $('#cdPrev').onclick = () => this.stepCard(-1); $('#cdNext').onclick = () => this.stepCard(1); $('#cdSong').onclick = () => this.cardSong(); $('.cdArt').onclick = () => { if (this.card) { SFX.init(); this.cardAct(this.card.i + 1); } };
-    $('#btnStart').onclick = () => { SFX.init(); SFX.click(); MAIN.startGame(this.opts); };
+    $('#btnStart').onclick = () => { SFX.init(); SFX.click(); TOUR.go(() => MAIN.startGame(this.opts)); }; TOUR.init();
     $('#pauseBtn').onclick = () => { SFX.click(); MAIN.pause(true); };
     $('#btnResume').onclick = () => { SFX.click(); MAIN.pause(false); };
     $('#btnQuality').onclick = () => { R.quality = R.quality === 'high' ? 'low' : 'high'; $('#btnQuality').textContent = '畫質：' + (R.quality === 'high' ? '高' : '低'); MAIN.resize(); try { localStorage.setItem('hb_q', R.quality); } catch (e) { } };
@@ -44,7 +44,7 @@ const UI = {
     try { if (localStorage.getItem('hb_music') === '0') { MUSIC.enabled = false; $('#btnMusic').textContent = '音樂：關'; } } catch (e) { }
     $('#btnHow2').onclick = () => { this.howFrom = 'scrPause'; this.show('scrHow'); $('#btnGift2').hidden = true; }; // not in the middle of a game
     $('#btnQuit').onclick = () => { MAIN.toTitle(); };
-    $('#btnAgain').onclick = () => { SFX.click(); MAIN.startGame(this.opts); };
+    $('#btnAgain').onclick = () => { SFX.click(); TOUR.go(() => MAIN.startGame(this.opts)); };
     $('#btnHome').onclick = () => { MAIN.toTitle(); };
     $('#skillBtn').onclick = () => this.openPad();
     $('#btnBunt').onclick = () => this.toggleBunt(); BOARD.init();
@@ -325,7 +325,8 @@ const UI = {
     const el = $('#w8chip');
     if (!kind) { el.hidden = true; return; }
     const W = WEATHER[kind];
-    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${W.icon}</svg>${W8label(true)}`;
+    const tf = W8.kind === 'wind' ? { 往左: 'scaleX(-1)', 順風: 'rotate(-90deg)', 逆風: 'rotate(90deg)' }[W8.windShort] : ''; // the wind drawing blows the way the wind does
+    el.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true"${tf ? ` style="transform:${tf}"` : ''}>${W.icon}</svg><span>${W8label(true)}</span>`;
     el.hidden = false;
   },
   timing(dt, W) {
@@ -651,7 +652,7 @@ const UI = {
     const T0 = W || a; const M = bestOf(T0), what = [M.sHR && `${M.sHR} 發全壘打`, M.sH && `${M.sH} 支安打`, M.sRBI && `${M.sRBI} 分打點`, M.sK && `${M.sK} 次三振`, M.sKO && `打趴 ${M.sKO} 人`].filter(Boolean).slice(0, 3).join('、');
     const cv = $('.nwPic'), g = cv.getContext('2d'); g.fillStyle = '#e8d9ae'; g.fillRect(0, 0, 300, 300); try { g.save(); g.translate(150, 165); for (let i = 0; i < 24; i++) { g.rotate(TAU / 24); g.fillStyle = i % 2 ? 'rgba(29,16,32,.13)' : 'rgba(29,16,32,0)'; g.beginPath(); g.moveTo(0, 0); g.lineTo(300, -40); g.lineTo(300, 40); g.fill(); } g.restore(); g.drawImage(this.portraitCanvas(M.hero), -14, -8, 328, 328); const im = g.getImageData(0, 0, 300, 300), D = im.data; for (let y = 0; y < 300; y++) for (let x = 0; x < 300; x++) { const o = (y * 300 + x) * 4, v = (D[o] * 0.35 + D[o + 1] * 0.5 + D[o + 2] * 0.15) / 255, u = ((x + y) % 5 - 2) / 5, w = ((x - y + 300) % 5 - 2) / 5, dot = Math.hypot(u, w) * 1.150, k = v > 0.9 ? 0 : v < 0.24 ? 1 : dot < (1 - v) * 0.74 ? 0.78 : 0; D[o] = 29 + (236 - 29) * (1 - k); D[o + 1] = 16 + (224 - 16) * (1 - k); D[o + 2] = 32 + (190 - 32) * (1 - k); } g.putImageData(im, 0, 0); } catch (e) { } // coarse newsprint screen
     $('.nwBody figcaption').textContent = `本場最佳球員 ${M.hero.name}（${pick(['千里眼', '順風耳', '荷米斯快遞', '路過的烏鴉'])} 攝）`;
-    const GN = { dog: '野狗叼球', mole: '地鼠偷球', cows: '牛群衝場', banana: '有人踩到香蕉皮', bird: '鴿子被球打中', ufo: '飛碟來抓球', melon: '投手丟出西瓜', bun: '投手丟出肉包', bomb: '投手丟出炸彈', chicken: '投手丟出一隻雞', clock: '投手丟出鬧鐘', brawl: '兩隊大亂鬥', argue: '打者抗議', poop: '鳥糞從天而降', slippers: '看台丟拖鞋', board: '計分板被打壞', geyser: '水管爆炸', bonk: '野手互撞', batfly: '球棒脫手', blimp: '飛船被打中', umpHit: '主審被球打到', invader: '觀眾闖進場', duel: '壘上對毆', headshot: '傳球打到頭', log: '替身術', legs: '壘包長腳逃走', fart: '捕手放屁', phone: '投手的媽媽來電', snowball: '滾地球變雪球', fishslip: '有人踩到魚', ...Object.fromEntries(Object.values(GX).map(q => [q.k, q.name])) }, lg = Object.entries(GAG.log || {}).filter(([k]) => GN[k]).sort((x, y) => y[1] - x[1]), n = lg.reduce((q, [, v]) => q + v, 0);
+    const GN = { dog: '野狗叼球', mole: '地鼠偷球', cows: '牛群衝場', banana: '有人踩到香蕉皮', bird: '鴿子被球打中', ufo: '飛碟來抓球', melon: '投手丟出西瓜', bun: '投手丟出肉包', bomb: '投手丟出炸彈', chicken: '投手丟出一隻雞', clock: '投手丟出鬧鐘', brawl: '兩隊大亂鬥', argue: '打者抗議', poop: '鳥糞從天而降', slippers: '看台丟拖鞋', board: '計分板被打壞', geyser: '水管爆炸', bonk: '野手互撞', batfly: '球棒脫手', blimp: '飛船被打中', umpHit: '主審被球打到', invader: '觀眾闖進場', duel: '壘上對毆', headshot: '傳球打到頭', log: '替身術', legs: '壘包長腳逃走', fart: '捕手放屁', phone: '投手的媽媽來電', snowball: '滾地球變雪球', fishslip: '有人踩到魚', ...TRIXNAME, ...Object.fromEntries(Object.values(GX).map(q => [q.k, q.name])) }, lg = Object.entries(Object.assign({}, GAG.log, TRIX.log)).filter(([k]) => GN[k]).sort((x, y) => y[1] - x[1]), n = lg.reduce((q, [, v]) => q + v, 0);
     $('.nwText').innerHTML = `<b>${M.hero.name}</b>昨天${what ? `繳出 ${what}的成績` : '從頭到尾都站得很帥'}，賽後表示：「${pick(['我只是想早點下班', '剛好球自己撞過來', '這都要感謝我的早餐', '下一題', '其實我看不懂規則', '我媽有來看'])}。」` + (n ? `比賽因為${lg.slice(0, 2).map(([k]) => GN[k]).join('和')}等狀況中斷 ${n} 次，主審說他「已經習慣了」。` : '整場比賽居然沒有動物闖入，球迷紛紛要求退票。') + (L ? `${L.meta.name}總教練拒絕受訪，並把記者的椅子拿走了。` : '');
     const N = Math.max(G.innings, G.inning); let t = '<table><tr><th></th>' + Array.from({ length: N }, (_, i) => `<th>${i + 1}</th>`).join('') + '<th>分</th><th>安</th><th>失</th></tr>';
     for (const T of G.teams) t += `<tr><th style="color:${T.meta.color}">${T.meta.short}</th>` + Array.from({ length: N }, (_, i) => `<td>${T.line[i] === undefined ? (i < G.inning ? 'x' : '') : T.line[i]}</td>`).join('') + `<td><b>${T.runs}</b></td><td>${T.hits}</td><td>${T.errors}</td></tr>`;

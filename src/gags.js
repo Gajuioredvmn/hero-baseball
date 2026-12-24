@@ -1,7 +1,7 @@
 // ===== gags.js : 熱血-style nonsense. Every one of these can really change the play. =====
 const GAG = {
   used: {}, heat: 0.5, force: null, log: {},
-  reset() { this.used = {}; this.heat = 0.5; this.grudge = 0; SHOW.clear(); ST.broken = 0; if (ST.blimp) ST.blimp.hit = 0; },
+  reset() { TRIX.reset(); this.used = {}; this.heat = 0.5; this.grudge = 0; SHOW.clear(); ST.broken = 0; if (ST.blimp) ST.blimp.hit = 0; },
   // the longer nothing silly has happened, the likelier the next chance is taken
   roll(p, list) { if (this.force) return list.includes(this.force); return rand() < p * this.heat; },
   pick(list) { // least-seen ones first
@@ -18,8 +18,9 @@ const GAG = {
     FLD.gag = null; FLD.duel = null;
     if (b.special || b.move || b.phantom || b.skyT > 0 || b.invisible || b.arrow === 'fire') return; // a special move is quite enough
     if (foulBack) { if (G.ump && this.roll(0.2, ['umpHit'])) { this.mark('umpHit'); this.umpHit(); } return; }
+    if (TRIX.contact(B, b, ev, la, hrBound)) return; // the park itself has something in mind
     const L = hrBound ? ['board', 'blimp', 'ufo', ...gxFor('hr')] : la > 24 && ev > 27 ? ['bird', 'bonk', 'geyser', 'cows', 'batfly', ...gxFor('fly', 'any')] : ['dog', 'mole', 'banana', 'cows', 'batfly', 'face', ...gxFor('gnd', 'any')];
-    if (!this.roll(hrBound ? 0.45 : la > 24 && ev > 27 ? 0.5 : 0.32, L)) return;
+    if (!this.roll((hrBound ? 0.45 : la > 24 && ev > 27 ? 0.5 : 0.32) * (TRIX.kit() && !hrBound ? 0.7 : 1), L)) return;
     const g = FLD.gag = { k: this.pick(L), t: 0, st: 0 }, land = FLD.pred[FLD.pred.length - 1].p, touch = FLD.pred.find(p => !p.air) || FLD.pred[FLD.pred.length - 1];
     g.land = vcopy(touch.p); g.landT = touch.t; g.stop = vcopy(land); if (GX[g.k]) { if (GX[g.k].init) GX[g.k].init(g, b, B); return; }
     if (g.k === 'bird') { let hi = FLD.pred[0]; for (const p of FLD.pred) if (p.air && p.p[1] > hi.p[1]) hi = p; g.at = hi.t; const s = hi.p[0] > 0 ? -1 : 1; g.a = SHOW.add({ m: a => a.ko ? 'birdKO' : (a.t * 9 | 0) % 2 ? 'bird' : 'bird2', scale: 1.9, life: 14, yaw: s * PI / 2 * -1, pos: [hi.p[0] + s * 6 * hi.t, hi.p[1] + 0.4, hi.p[2]], upd: (a, dt) => { if (!a.ko) { a.pos[0] -= s * 6 * dt; a.pos[1] += Math.sin(a.t * 9) * 0.02; } } }); }
@@ -91,13 +92,13 @@ const GAG = {
     if (g.st === 0) { g.st = 1; g.w = g.t; g.from = vcopy(b.pos); g.T = 0.75; b.locked = true;
       if (g.k === 'ufo') { g.u = SHOW.add({ m: 'ufo', scale: 1.1, life: 5.5, pos: vadd(b.pos, [0, 14, -8]), upd: a => { a.yaw = a.t * 2.4; } }); g.uh = vadd(b.pos, [b.pos[0] * 0.12, 7, b.pos[2] * 0.12]); SFX.ufo(); } }
     const u = clamp((g.t - g.w) / g.T, 0, 1), blimpAt = () => ST.blimp ? ST.blimp.P(R.time)[0] : farP([0, 60, -180]);
-    if (g.st === 1 && !g.cam) { g.cam = 1; if (g.k === 'board') this.close({ pos: ST.scoreAt }, 2.7, { d: 52 * MTR, h: -1, up: 0, slow: 0.85 }); else if (g.k === 'blimp') this.close({ get pos() { const h = ST.blimp && ST.blimp.hit; return h ? vadd(ST.blimp.P(h)[0], [0, 2.5 - (R.time - h) * 2.5, 0]) : blimpAt(); } }, 3.0, { d: 60 * MTR, h: 2, up: 0, slow: 0.85 }); else this.close({ get pos() { return g.st > 1 ? vadd(g.uh, [0, 0.6, 0]) : vadd(g.u.pos, [0, -2.4, 0]); } }, 2.9, { d: 15, h: -2.4, up: 0, slow: 0.85 }); }
+    if (g.st === 1 && !g.cam) { g.cam = 1; if (g.k === 'board') this.close({ pos: ST.scoreAt }, 2.7, { d: 52 * MTR, h: -1, up: 0, slow: 0.85 }); else if (g.k === 'blimp') this.close({ get pos() { const h = ST.blimp && ST.blimp.hit; return h ? vadd(ST.blimp.P(h)[0], ST.blimp.stay ? [0, 0, 0] : [0, 2.5 - (R.time - h) * 2.5, 0]) : blimpAt(); } }, 3.0, { d: 60 * MTR, h: 2, up: 0, slow: 0.85 }); else this.close({ get pos() { return g.st > 1 ? vadd(g.uh, [0, 0.6, 0]) : vadd(g.u.pos, [0, -2.4, 0]); } }, 2.9, { d: 15, h: -2.4, up: 0, slow: 0.85 }); }
     if (g.st === 1) {
       const to = g.k === 'board' ? vadd(ST.scoreAt, [clamp(g.from[0] * 0.2, -16 * MTR, 16 * MTR), 1.5, 0.5]) : g.k === 'blimp' ? blimpAt() : g.uh;
       if (g.k === 'ufo') { g.u.pos = vadd(vlerp(vadd(g.from, [0, 16, -15]), to, easeOut(u)), [0, 3, 0]); b.pos = vlerp(g.from, vadd(to, [0, -0.6, 0]), u); } else { b.pos = vlerp(g.from, to, u); b.pos[1] += Math.sin(u * PI) * 4; }
       if (u >= 1) { g.st = 2; g.w = g.t;
         if (g.k === 'board') { b.visible = false; ST.broken = 1 + Math.floor(rand() * 9999); ST.brokenAt = G.inning * 2 + G.half; ST.scoreMode = null; drawScoreboard(G); for (let i = 0; i < 70; i++) FX.emit({ x: to[0], y: to[1], z: to[2] + 1, vx: gauss() * 6, vy: rrange(-1.5, 8), vz: rrange(1, 9), life: rrange(0.8, 1.8), size: rrange(0.35, 0.8), r: [1, 0.3, 0.9][i % 3], g: [0.85, 0.8, 0.95][i % 3], b: [0.3, 1, 1][i % 3], grav: 7.5 }); FX.emit({ x: to[0], y: to[1], z: to[2] + 1, life: 0.4, size: 12, r: 1, g: 0.8, b: 0.4, soft: true }); FX.shake = 0.7; comic(to, '鏘啷——！！', 't3'); SFX.glass(); this.tell('大螢幕破了', `${G.batter.hero.name}的全壘打把計分板的大螢幕打爆了！修理費從薪水扣！`, 2, '72%'); }
-        else if (g.k === 'blimp') { b.visible = false; if (ST.blimp) ST.blimp.hit = R.time; FX.shake = 0.4; comic(to, '噗——！', 't3'); SFX.balloon(); FX.emit({ x: to[0], y: to[1], z: to[2] + 2, life: 0.4, size: 10, r: 1, g: 0.8, b: 0.5, soft: true }); this.tell('飛船中彈', '全壘打打中了轉播飛船，飛船漏氣亂飛！', 2, '72%'); }
+        else if (g.k === 'blimp') { b.visible = false; const S = ST.blimp; if (S) S.hit = R.time; FX.shake = 0.4; comic(to, S ? S.word : '噗——！', 't3'); SFX[S && SFX[S.sfx] ? S.sfx : 'balloon'](); FX.emit({ x: to[0], y: to[1], z: to[2] + 2, life: 0.4, size: 10, r: 1, g: 0.8, b: 0.5, soft: true }); if (S) { this.tell(S.title, S.line, 2, '72%'); if (S.after) S.after(to); } }
         else { b.visible = false; SFX.zap(); comic(to, '嗶——', 't2'); const U = g.u; U.upd = (a, dt) => { a.yaw += dt * 9; a.v = (a.v || 0) + dt * 34; if (a.t > 1.6) { a.pos[1] += a.v * dt; a.pos[0] += a.v * dt * 0.8; } }; later(0.35, () => { SHOW.say(U, '謝謝，這頭還你', 0.9); const q = vadd(U.pos, [0, -1, 0]); let vy = 0; SFX.moo(); SHOW.add({ m: 'cow', pos: q, scale: 1.5, life: 7, yaw: 0.6, upd: (c, d) => { vy -= 13 * d; c.pos[1] = Math.max(0, c.pos[1] + vy * d); c.rot = c.pos[1] > 0 ? [c.t * 2.2, 0, Math.sin(c.t * 6) * 0.4] : null; } }); }); this.tell('外星人收走', '飛碟收走了全壘打的球，還丟下一頭牛當交換！', 2, '72%'); } } }
     if (g.k === 'ufo' && g.st >= 1 && g.t - g.w < 1.4) for (let i = 0; i < 3; i++) { const p = g.u.pos, k = rand(); FX.emit({ x: p[0] + gauss() * (0.3 + k * 1.0), y: p[1] - 0.7 - k * 5.4, z: p[2] + gauss() * (0.3 + k * 1.0), vy: 2.4, life: 0.4, size: 0.8, r: 0.6, g: 1, b: 0.75, a: 0.4, soft: true }); }
   },

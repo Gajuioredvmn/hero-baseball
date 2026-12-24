@@ -1,7 +1,7 @@
 // headless fast simulation of full CPU games for logic/balance testing
 const canvas = document.getElementById('gl');
 canvas.width = 64; canvas.height = 64; R.W = R.H = 64; R.cssW = 390; R.cssH = 780;
-glInit(canvas); glPrograms(); postPrograms(); toonPrograms(); glParticlesInit(); glRibbonInit(); buildStadium();
+glInit(canvas); glPrograms(); postPrograms(); toonPrograms(); glParticlesInit(); glRibbonInit(); buildStadium(); PARK.load(new URLSearchParams(location.search).get('park') || 'union'); TRIX.off = !!new URLSearchParams(location.search).get('notrick');
 FX.init(); SPD.init(); UI.init();
 ballEvent = (b, ev) => { if (b === FLD.ball && ev === 'hr') tryRobHR(b); };
 const q = new URLSearchParams(location.search);
@@ -41,6 +41,6 @@ try {
   for (let i = 0; i < games; i++) res.push(runGame(i % 2 ? 'E' : 'W'));
 } catch (e) { console.log('LOG EXC ' + e.message + ' ' + (e.stack || '').split('\n').slice(0, 4).join(' | ')); }
 console.log('LOG games ' + JSON.stringify(res));
-stats.gags = GAG.log; stats.dmg = FLD.dmgSum; console.log('LOG stats ' + JSON.stringify(stats));
+stats.gags = GAG.log; stats.trix = TRIX.log; stats.dmg = FLD.dmgSum; console.log('LOG stats ' + JSON.stringify(stats));
 console.log('LOG maxPlayT ' + maxPlayT.toFixed(1) + ' ms ' + (performance.now() - t0).toFixed(0));
 document.title = 'ready';

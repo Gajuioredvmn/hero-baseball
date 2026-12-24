@@ -10,14 +10,17 @@ const SFX = {
       const len = this.ctx.sampleRate * 2, buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate), d = buf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
       this.noise = buf;
+      // everything the stands do goes through one filter, so that a park can put water over it
+      const w = this.wet = this.ctx.createBiquadFilter(); w.type = 'lowpass'; w.frequency.value = this.deepOn ? 1150 : 20000; w.Q.value = this.deepOn ? 2.2 : 0.4; w.connect(this.master);
       // crowd ambience
       const src = this.ctx.createBufferSource(); src.buffer = buf; src.loop = true;
       const f = this.ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 700; f.Q.value = 0.6;
       const g = this.ctx.createGain(); g.gain.value = 0.05;
-      src.connect(f); f.connect(g); g.connect(this.master); src.start();
+      src.connect(f); f.connect(g); g.connect(w); src.start();
       this.crowdGain = g; this.crowdFilter = f;
     } catch (e) { this.ctx = null; }
   },
+  deep(on) { this.deepOn = on; if (!this.wet) return; const t = this.ctx.currentTime; this.wet.frequency.setTargetAtTime(on ? 1150 : 20000, t, 0.2); this.wet.Q.setTargetAtTime(on ? 2.2 : 0.4, t, 0.2); },
   setMuted(m) { this.muted = m; if (this.master) this.master.gain.value = m ? 0 : 0.8; },
   t() { return this.ctx ? this.ctx.currentTime : 0; },
   nb(o) { // noise burst
@@ -213,7 +216,7 @@ const SFX = {
   choir() { [523, 659, 784, 1046].forEach(f => { this.tone({ type: 'sine', f, dur: 1.5, g: 0.1, a: 0.12 }); this.tone({ type: 'triangle', f: f * 1.004, dur: 1.5, g: 0.05, a: 0.15 }); }); }, hiss() { this.nb({ type: 'highpass', f: 4600, dur: 0.95, g: 0.3, a: 0.25 }); }, gaze() { this.tone({ type: 'sine', f: 1500, f2: 180, dur: 0.75, g: 0.24 }); this.tone({ type: 'square', f: 92, f2: 70, dur: 0.75, g: 0.14, lp: 500 }); }, stone() { for (let i = 0; i < 10; i++) this.nb({ type: 'bandpass', f: 500 + (i * 331 % 900), dur: 0.05, g: 0.6, q: 2, a: 0.001, delay: i * 0.045 }); this.tone({ type: 'sine', f: 130, f2: 60, dur: 0.4, g: 0.4 }); },
   tock(i = 0) { this.tone({ type: 'triangle', f: i ? 1000 : 1400, f2: i ? 900 : 1260, dur: 0.05, g: 0.4, a: 0.001 }); this.nb({ type: 'bandpass', f: 2200, dur: 0.02, g: 0.3, a: 0.001 }); }, stopTime() { this.tone({ type: 'sine', f: 720, f2: 42, dur: 1.1, g: 0.35 }); this.nb({ type: 'bandpass', f: 3000, f2: 120, dur: 1.0, g: 0.3, q: 1.4 }); }, sip() { this.nb({ type: 'bandpass', f: 2100, f2: 3600, dur: 0.5, g: 0.22, q: 6, a: 0.05 }); },
   // recorded-style crowd (built offline from a few hundred synthetic voices); falls back to filtered noise until it has loaded
-  sample(k, g = 1, rate = 1, delay = 0) { const b = MUSIC.buf(k); if (!b || !this.ctx) return false; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = g; s.connect(v); v.connect(this.master); s.start(c.currentTime + delay); return true; },
+  sample(k, g = 1, rate = 1, delay = 0) { const b = MUSIC.buf(k); if (!b || !this.ctx) return false; const c = this.ctx, s = c.createBufferSource(), v = c.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = g; s.connect(v); v.connect(this.wet); s.start(c.currentTime + delay); return true; },
   crowdRoar(l = 1.5) { this.sample('roar', Math.min(1.1, 0.35 + l * 0.32)); this.cheer(l); },
   boo() { this.sample('boo', 0.95) || this.nb({ type: 'lowpass', f: 420, dur: 1.6, g: 0.4, a: 0.2 }); },
   cheer(level = 1) {
@@ -225,30 +228,45 @@ const SFX = {
   },
 };
 
-// ===== music: real rendered tracks (src/sounds.js), decoded when first needed =====
-// tracks: title, E / W (your side at bat), def (you are in the field), clutch, hr (the lap), gag (brawl), win, lose, c_<hero> (his own cheer song)
+// ===== music: real rendered tracks, decoded when first needed =====
+// in the page (src/sounds.js): title, E / W (your side at bat), def (you are in the field), clutch, hr (the lap), gag (brawl), win, lose, the sounds of the crowd
+// beside the page (snd/<name>.mp3): c_<hero> (his own cheer song), p_<park> (its tune for the half in the field), a_<park> (its background air). When a file cannot be had, a track from the page steps in
 const MUSIC = {
-  enabled: true, want: null, cur: null, vol: 0.44, bufs: {}, busy: {}, lru: [], gain: null, base: null, clutchOn: false, once: null,
+  enabled: true, want: null, cur: null, vol: 0.44, bufs: {}, busy: {}, lru: [], gain: null, base: null, clutchOn: false, once: null, raw: {}, gone: {}, airId: null, airOn: null,
   ensure() {
     if (!SFX.ctx) return false;
     if (!this.gain) { this.gain = SFX.ctx.createGain(); this.gain.gain.value = this.vol; this.gain.connect(SFX.master); for (const k of ['roar', 'ooh', 'aww', 'boo', 'hup']) this.load(k); this.load('murmur').then(b => this.ambience(b)); }
     return true;
   },
-  ambience(b) { if (!b || this.amb) return; const c = SFX.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + SND_LEN.murmur; g.gain.value = 0.34; s.connect(g); g.connect(SFX.master); s.start(0, 0.12); this.amb = g; if (SFX.crowdGain) SFX.crowdBase = 0.02; },
+  ambience(b) { if (!b || this.amb) return; const c = SFX.ctx, s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + SND_LEN.murmur; g.gain.value = 0.34; s.connect(g); g.connect(SFX.wet || SFX.master); s.start(0, 0.12); this.amb = g; if (SFX.crowdGain) SFX.crowdBase = 0.02; },
   buf(k) { if (this.bufs[k]) return this.bufs[k]; if (SFX.ctx) this.load(k); return null; },
-  load(k) {
-    if (this.bufs[k]) return Promise.resolve(this.bufs[k]); if (this.busy[k]) return this.busy[k]; if (!SFX.ctx || typeof SND === 'undefined' || !SND[k]) return Promise.resolve(null);
-    const bin = atob(SND[k]), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i);
-    return (this.busy[k] = new Promise(res => { const done = b => { delete this.busy[k]; if (b) { this.bufs[k] = b; if (SND_LEN[k] > 8 && k !== 'murmur') { this.lru.push(k); while (this.lru.length > 9) { const o = this.lru.shift(); if (this.cur && this.cur.id === o) this.lru.push(o); else delete this.bufs[o]; } } } res(b); }; try { const p = SFX.ctx.decodeAudioData(a.buffer, done, () => done(null)); if (p && p.catch) p.catch(() => { }); } catch (e) { done(null); } }));
+  // the packed file: out of the page, or from beside it (asked for once, kept; a failure is tried again after a while)
+  file(k) {
+    if (this.raw[k]) return Promise.resolve(this.raw[k]); if (typeof SND === 'undefined' || !SND_LEN[k]) return Promise.resolve(null);
+    if (SND[k]) { const bin = atob(SND[k]), a = new Uint8Array(bin.length); for (let i = 0; i < a.length; i++) a[i] = bin.charCodeAt(i); return Promise.resolve(a.buffer); }
+    if (typeof fetch === 'undefined' || location.protocol === 'file:' || this.gone[k] > performance.now()) return Promise.resolve(null);
+    const no = () => { this.gone[k] = performance.now() + 25000; return null; }; try { return fetch('snd/' + k + '.mp3').then(r => r.ok ? r.arrayBuffer() : null).then(a => a && a.byteLength > 2000 ? (this.raw[k] = a) : no(), no); } catch (e) { return Promise.resolve(no()); }
   },
-  unlock() { if (this.want && !this.cur) { const w = this.want; this.want = null; this.play(w, this.once); } },
+  load(k) {
+    if (this.bufs[k]) return Promise.resolve(this.bufs[k]); if (this.busy[k]) return this.busy[k]; if (!SFX.ctx) return Promise.resolve(null);
+    return (this.busy[k] = this.file(k).then(a => a && new Promise(res => { try { const p = SFX.ctx.decodeAudioData(a === this.raw[k] ? a.slice(0) : a, res, () => res(null)); if (p && p.catch) p.catch(() => { }); } catch (e) { res(null); } })).then(b => { delete this.busy[k]; if (b) { this.bufs[k] = b; if (SND_LEN[k] > 8 && k !== 'murmur' && !k.startsWith('a_')) { this.lru.push(k); while (this.lru.length > 9) { const o = this.lru.shift(); if (this.cur && this.cur.id === o) this.lru.push(o); else delete this.bufs[o]; } } } return b || null; }));
+  },
+  warm(ks) { let p = Promise.resolve(); for (const k of ks) p = p.then(() => SND[k] ? 0 : this.file(k)); return p; }, // fetch ahead, one after the other
+  standIn(id) { return id.startsWith('p_') ? 'def' : id.startsWith('c_') ? (HEROES.find(h => h.id === id.slice(2)) || {}).team || 'E' : null; },
+  // the place itself, under the crowd
+  air(id) {
+    this.airId = id; SFX.deep(id === 'ryugu'); if (!SFX.ctx || this.airOn && this.airOn.id === id) return; const c = SFX.ctx, t = c.currentTime, o = this.airOn; if (o) { this.airOn = null; o.g.gain.cancelScheduledValues(t); o.g.gain.setTargetAtTime(0.0001, t, 0.25); o.s.stop(t + 1.4); delete this.bufs['a_' + o.id]; }
+    if (!id || !SND_LEN['a_' + id]) return; this.load('a_' + id).then(b => { if (!b || this.airId !== id || this.airOn) return; const s = c.createBufferSource(), g = c.createGain(); s.buffer = b; s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + SND_LEN['a_' + id]; g.gain.value = 0.0001; g.gain.setTargetAtTime(this.hush ? 0.0001 : this.airVol, c.currentTime, 0.6); s.connect(g); g.connect(SFX.master); s.start(0, 0.12); this.airOn = { id, s, g }; });
+  },
+  airVol: 0.42,
+  unlock() { if (this.airId && !this.airOn && SFX.ctx && !this.busy['a_' + this.airId]) this.air(this.airId); if (this.want && !this.cur) { const w = this.want; this.want = null; this.play(w, this.once); } },
   // o: { then: track to fall into after one time through }
   play(id, o) {
-    if (this.clutchOn && (id.startsWith('c_') || id === 'E' || id === 'W' || id === 'def')) { this.base = id; id = 'clutch'; o = null; }
+    if (this.clutchOn && (id.startsWith('c_') || id.startsWith('p_') || id === 'E' || id === 'W' || id === 'def')) { this.base = id; id = 'clutch'; o = null; }
     if (this.want === id && this.cur && this.cur.id === id) return; this.want = id; this.once = o || null;
     if (!this.enabled || !this.ensure()) return;
     this.load(id).then(b => {
-      if (this.want !== id || !b || !this.enabled || (this.cur && this.cur.id === id)) return; const c = SFX.ctx, t = c.currentTime; this.cutOff(0.22); const s = c.createBufferSource(), g = c.createGain(), L = SND_LEN[id];
+      if (this.want !== id || !this.enabled || (this.cur && this.cur.id === id)) return; if (!b) { const s = this.standIn(id); if (s) this.play(s, o); return; } const c = SFX.ctx, t = c.currentTime; this.cutOff(0.22); const s = c.createBufferSource(), g = c.createGain(), L = SND_LEN[id];
       s.buffer = b; g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(id.startsWith('c_') ? 1.3 : 1, t + 0.05); s.connect(g); g.connect(this.gain);
       if (!(o && o.then)) { s.loop = true; s.loopStart = 0.12; s.loopEnd = 0.12 + L; } else { const n = o.then; s.onended = () => { if (this.cur && this.cur.s === s) this.play(n); }; }
       s.start(t + 0.03, 0.12); if (o && o.then) s.stop(t + 0.03 + L); this.cur = { id, s, g, t0: t + 0.03, L };
@@ -259,7 +277,7 @@ const MUSIC = {
   setEnabled(on) { this.enabled = on; try { localStorage.setItem('hb_music', on ? '1' : '0'); } catch (e) { } if (on) { const w = this.want; this.want = null; if (w) this.play(w); } else if (SFX.ctx) this.cutOff(0.2); },
   clutch(on) { on = !!on; if (on === this.clutchOn) return; if (on) { this.base = this.want; this.clutchOn = true; if (this.base) this.play('clutch'); } else { this.clutchOn = false; if (this.want === 'clutch' && this.base) this.play(this.base); } },
   ramp(v, sec) { if (!this.gain || !SFX.ctx) return; const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(v, t + sec); },
-  pause(p) { this.ramp(p ? 0.0001 : this.vol, 0.25); if (this.amb) { const t = SFX.ctx.currentTime; this.amb.gain.cancelScheduledValues(t); this.amb.gain.linearRampToValueAtTime(p ? 0.0001 : 0.34, t + 0.25); } },
+  pause(p) { this.hush = p; this.ramp(p ? 0.0001 : this.vol, 0.25); if (this.airOn) this.airOn.g.gain.setTargetAtTime(p ? 0.0001 : this.airVol, SFX.ctx.currentTime, 0.12); if (this.amb) { const t = SFX.ctx.currentTime; this.amb.gain.cancelScheduledValues(t); this.amb.gain.linearRampToValueAtTime(p ? 0.0001 : 0.34, t + 0.25); } },
   duck(sec = 2) { if (!this.gain || !SFX.ctx) return; const t = SFX.ctx.currentTime, g = this.gain.gain; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(this.vol * 0.35, t + 0.12); g.setValueAtTime(this.vol * 0.35, t + sec); g.linearRampToValueAtTime(this.vol, t + sec + 0.8); },
   // where the song is right now, in eighth notes (for the sing-along words); null when no cheer song is playing
   lyric() { const k = this.cur; if (!k || !k.id.startsWith('c_') || !SFX.ctx) return null; const y = LYRICS[k.id.slice(2)], t = SFX.ctx.currentTime - k.t0; if (!y || t < 0) return null; return { y, id: k.id, n: (t % k.L) / y.st }; },

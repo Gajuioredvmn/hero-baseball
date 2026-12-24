@@ -52,7 +52,7 @@ const SHOW = {
     // stars going round the heads of anybody who has just been hit
     if (G && G.phase === 'flight' && G.pitch && G.pitch.junk) { const j = G.pitch.junk, k = G.pitch.t; toonMesh(prop(j === 'chicken' && (k * 14 | 0) % 2 ? 'chicken2' : j), { pos: vadd(FLD.ball.pos, [0, j === 'chicken' ? -0.35 : 0, 0]), scale: j === 'chicken' ? 0.8 : 1.15, rot: j === 'chicken' ? [0, 0, Math.sin(k * 20) * 0.3] : [k * 9, 0, k * 4], yaw: 0 }, H); }
     if (!G) return; const S = prop('star'); if (!S) return;
-    const list = []; for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !p.koFly && (p.stun > 0.25 || p.dizzy > 0) && !p.ko) list.push(p); } if (G.ump && G.ump.dizzy > 0) list.push(G.ump);
+    const list = []; for (const T of G.teams) for (const id in T.players) { const p = T.players[id]; if (p.sprite.visible && !p.koFly && (p.stun > 0.25 && !(p.doing && p.doing.t > 0) || p.dizzy > 0) && !p.ko) list.push(p); } if (G.ump && G.ump.dizzy > 0) list.push(G.ump);
     for (const p of list) { const s = p.sprite.scale || 1, low = p.anim.k === 'ko' ? 0.55 : 1.5; for (let i = 0; i < 3; i++) { const a = R.time * 5 + i * TAU / 3; toonMesh(S, { pos: [p.pos[0] + Math.cos(a) * 0.36 * s, p.pos[1] + p.lift + (low + 0.05 * Math.sin(a * 2)) * s, p.pos[2] + Math.sin(a) * 0.36 * s], yaw: a, scale: 0.85 * s }, H); } }
   },
 };
@@ -133,7 +133,7 @@ Object.assign(GAME_API, {
   },
   fireworksRow() { for (let k = 0; k < 5; k++) setTimeout(() => { if (!G) return; const c = [[1, 0.8, 0.3], [0.5, 0.8, 1], [1, 0.4, 0.5], [0.6, 1, 0.6], [1, 0.6, 0.95]][k], pos = [-22 + k * 11, 24 + (k % 2) * 5, -73]; for (let i = 0; i < 60; i++) { const d = vnorm([gauss(), gauss(), gauss() * 0.4]); FX.emit({ x: pos[0], y: pos[1], z: pos[2], vx: d[0] * 8.5, vy: d[1] * 8.5, vz: d[2] * 8.5, life: rrange(0.9, 1.5), size: 0.85, r: c[0], g: c[1], b: c[2], grav: 2.7, drag: 0.9 }); } FX.emit({ x: pos[0], y: pos[1], z: pos[2], life: 0.35, size: 6.5, r: c[0], g: c[1], b: c[2], a: 0.8, soft: true }); SFX.boom(); }, k * 230); },
   // which tune belongs here: the batting side's cheer, or the tense one while you are in the field
-  song() { return this.isUserDefense() ? 'def' : this.bat.meta.id; },
+  song() { return this.isUserDefense() ? PARK.tune() : this.bat.meta.id; },
 });
 // how each hero celebrates: [running style, line on the plate, line on the way]
 const TROT = {

@@ -11,6 +11,7 @@ const REC = {
   add(G) {
     if (G.autoAll || G.user < 0 || G.recorded) return; G.recorded = true; const d = this.load(), T = G.teams[G.user], won = G.winner === G.user;
     if (G.winner < 0) { d.t++; d.run = 0; } else if (won) { d.w++; d.run = d.run > 0 ? d.run + 1 : 1; } else { d.l++; d.run = d.run < 0 ? d.run - 1 : -1; }
+    const pk = d.pk || (d.pk = {}), q = pk[PARK.id] || (pk[PARK.id] = [0, 0]); if (won) q[0]++; else if (G.winner >= 0) q[1]++; // which parks you have won in
     const K = { ab: 'sAB', h: 'sH', d: 's2B', t: 's3B', hr: 'sHR', r: 'sR', bi: 'sRBI', bb: 'sBB', so: 'sSO', sb: 'sSB', ko: 'sKO', o: 'sOuts', pr: 'sPR', ph: 'sPH', pk: 'sK', pb: 'sPBB' };
     for (const id in T.players) { const p = T.players[id]; if (!this.played(T, p)) continue; const q = d.p[id] || (d.p[id] = { g: 0 }); q.g++; for (const k in K) if (p[K[k]]) q[k] = (q[k] || 0) + p[K[k]]; }
     this.save();

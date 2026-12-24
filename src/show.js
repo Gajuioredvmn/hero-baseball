@@ -29,7 +29,7 @@ const SHOW = {
   layout() {
     EMO.layout(); const ttl = document.getElementById('spT'), top = ttl && !ttl.hidden && ttl.className === 'w' ? Math.max(128, innerHeight * 0.285) : 128; // under the headline
     for (const b of this.bubbles) {
-      const w = b.who, p = w.sprite ? [w.pos[0], w.pos[1] + w.lift + 1.42 * (w.sprite.scale || 1), w.pos[2]] : vadd(w.pos, [0, w.h || 1.5, 0]), s = worldToScreen(p);
+      const w = b.who; if (!w.pos) { b.life = 0; b.el.style.opacity = 0; continue; } const p = w.sprite ? [w.pos[0], w.pos[1] + w.lift + 1.42 * (w.sprite.scale || 1), w.pos[2]] : vadd(w.pos, [0, w.h || 1.5, 0]), s = worldToScreen(p);
       const off = s[2] <= 0 || (w.sprite && !w.sprite.visible); b.el.style.opacity = off ? 0 : 1; if (off) continue;
       const hw = b.el.offsetWidth / 2 + 8, x = clamp(s[0], hw, innerWidth - hw), y = clamp(s[1] - 14, top + b.el.offsetHeight, innerHeight - 90);
       b.el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`; b.el.style.setProperty('--tx', clamp(s[0] - x, -hw + 26, hw - 26).toFixed(0) + 'px');

@@ -1,7 +1,7 @@
 // ===== gags.js : 熱血-style nonsense. Every one of these can really change the play. =====
 const GAG = {
   used: {}, heat: 0.5, force: null, log: {},
-  reset() { TRIX.reset(); this.used = {}; this.heat = 0.5; this.grudge = 0; SHOW.clear(); ST.broken = 0; if (ST.blimp) ST.blimp.hit = 0; },
+  reset() { TRIX.reset(); this.used = {}; this.log = {}; this.heat = 0.5; this.grudge = 0; SHOW.clear(); ST.broken = 0; if (ST.blimp) ST.blimp.hit = 0; },
   // the longer nothing silly has happened, the likelier the next chance is taken
   roll(p, list) { if (this.force) return list.includes(this.force); return rand() < p * this.heat; },
   pick(list) { // least-seen ones first

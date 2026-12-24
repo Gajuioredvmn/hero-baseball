@@ -34,7 +34,7 @@ function W8set(kind) {
     W8.windShort = Math.abs(fa) < 45 ? '順風' : Math.abs(fa) > 135 ? '逆風' : fa < 0 ? '往左' : '往右';
   }
   W8.slip = kind === 'fish' ? 0.96 : W8.snow ? 0.93 : W8.rain ? 0.88 : 1; W8.drag = W8.rain && !W8.fish ? 1.1 : 1; W8.roll = W8.rain && !W8.fish ? 1.2 : 1;
-  W8.boltT = 3 + rand() * 4; W8.strikes = 0;
+  W8.boltT = 3 + rand() * 4; W8.strikes = 0; W8.man = W8.fishN = W8.slipNext = 0; // (nothing left over from the last time: a snowman for every snowfall)
   if (typeof UI !== 'undefined' && UI.weatherChip) UI.weatherChip(W8.kind);
 }
 const FX = {

@@ -65,7 +65,7 @@ const NET = {
   // ---------- when the two games have drifted apart after all, or one of the phones has lost its game altogether: the last pitch is played again from one and the same account of how things stood ----------
   source() { return !ROOM.lost && (this.src || ROOM.host); }, // whose account? The letter writer's, unless he is the one who has lost his
   heal() {
-    if (!this.on || !this.source() || performance.now() - (this.healedAt || -9e9) < 2500) return; this.healedAt = performance.now(); if ((this.heals = (this.heals || 0) + 1) > 6) { ROOM.box('兩支手機的比賽一直對不起來。'); return; }
+    if (!this.on || !this.source() || performance.now() - (this.healedAt || -9e9) < 2500) return; if (performance.now() - this.healedAt > 90000) this.heals = 0; this.healedAt = performance.now(); if (!this.src && ++this.heals > 6) { /* a lost page is nobody's fault and does not count */ ROOM.box('兩支手機的比賽一直對不起來。'); return; }
     const z = this.snap, seed = Math.floor(Math.random() * 4294967296), no = Math.round((this.no + 0.01) * 100) / 100, t = JSON.stringify({ z, seed }), n = Math.ceil(t.length / 1000); this.resume(z, seed, no); this.parts = Array.from({ length: n }, (_, i) => [i, n, t.slice(i * 1000, i * 1000 + 1000)]); // (small enough for the narrower of the two roads)
     this.pn = 0; this.flush(true);
   },
@@ -77,13 +77,13 @@ const NET = {
   begin(o) { // o: { seed, side, link }
     Object.assign(this, { on: true, side: o.side, link: o.link, plain: !!o.plain, my: { n: 0, q: [], at: new Map() }, his: { n: 0, at: new Map() }, promise: 0, word: 0, acc: 0, stall: 0, heard: performance.now(), sent: 0, hashes: new Map(), hisHash: new Map(), bad: 0, hash: null, hashAt: -1, late: 0, parts: null });
     SIM.on = true; SIM.step = 0; SIM.T = []; SIM.in = 0; SIM.cos = 0; RNG.set(o.seed); R.time = 0; FX.hitstop = 0;
-    for (const k of Object.keys(FLD)) if (!FLDK.includes(k)) delete FLD[k]; Object.assign(FLD, FLD0); W8set(null); W8.mix = 0; W8.boltT = 5; W8.strikes = 0; ST.brokenAt = 0; MOVE.friend = null; MOVE.bodies = []; // nothing left over from what this phone did before
+    for (const k of Object.keys(FLD)) if (!FLDK.includes(k)) delete FLD[k]; Object.assign(FLD, FLD0); W8set(null); W8.mix = 0; W8.boltT = 5; W8.strikes = 0; ST.brokenAt = 0; for (const k of Object.keys(MOVE)) if (typeof MOVE[k] !== 'function') delete MOVE[k]; MOVE.friend = null; MOVE.bodies = []; // nothing left over from what this phone did before
   },
   // both phones are ready: o: { seed, side (0 bats first), link, innings, teams: [first at bat, last at bat], lines: { E, W } }. The park is loaded already
   start(o) {
-    this.o = o; this.no = o.no === undefined ? this.no : o.no; this.heals = 0; this.healedAt = 0; this.sick = this.src = false; this.snap = null; this.begin(o); SIM.in = 1; try { MAIN.startGame({ team: o.teams[o.side], innings: o.innings, diff: 'normal', first: o.side === 0, lines: o.lines }); G.net = ROOM.who(); } finally { SIM.in = 0; } this.flush(true);
+    this.o = o; this.no = o.no === undefined ? this.no : o.no; this.heals = 0; this.healedAt = 0; this.sick = this.src = false; this.snap = this.tail = null; this.begin(o); SIM.in = 1; try { MAIN.startGame({ team: o.teams[o.side], innings: o.innings, diff: 'normal', first: o.side === 0, lines: o.lines }); G.net = ROOM.who(); } finally { SIM.in = 0; } this.flush(true);
   },
-  finish() { this.flush(true); this.ended = { step: SIM.step, score: G.teams.map(t => t.runs), winner: G.winner }; this.end(); if (ROOM.st === 'play') ROOM.over(); },
+  finish() { this.flush(true); this.tail = Object.assign(this.packet(), { u: 1e9, no: this.no }); /* the other one may still be on his way: he gets this again and again, or he would wait for ever for my word */ this.ended = { step: SIM.step, score: G.teams.map(t => t.runs), winner: G.winner }; this.end(); if (ROOM.st === 'play') ROOM.over(); },
   end() { this.on = false; SIM.on = false; SIM.in = 0; const T = SIM.T; SIM.T = []; for (const o of T) if (o.f) globalThis.setTimeout(o.f, Math.max(0, o.at - SIM.step) * 16.7); },
   // ---------- what I do ----------
   queue(k, d) {
@@ -97,9 +97,10 @@ const NET = {
     for (const c of p.c || []) if (c[0] === this.his.n + 1) { this.his.n++; this.put(this.his.at, c); if (c[1] <= SIM.step) this.late = (this.late || 0) + 1; } if (p.k <= this.his.n) this.word = Math.max(this.word, p.u);
     if (p.a !== undefined) while (this.my.q.length && this.my.q[0][0] <= p.a) this.my.q.shift(); if (p.h) this.compare(p.h[0], p.h[1]);
   },
+  packet() { return { g: 1, k: this.my.n, u: this.promise, a: this.his.n, c: this.my.q.length ? this.my.q.slice(0, 24) : undefined }; },
   flush(now) {
     if (!this.link) return; const t = performance.now(); { const free = this.may(this.other()) || !this.may(this.side) ? SIM.step + this.delay : SIM.step; if (free > this.promise) this.promise = free; } if (!now && t - this.sent < 42) return; this.sent = t;
-    this.link.send({ g: 1, k: this.my.n, u: this.promise, a: this.his.n, c: this.my.q.length ? this.my.q.slice(0, 24) : undefined, t: Math.round(t * 10) / 10, e: this.echo ? [this.echo[0], Math.round((t - this.echo[1]) * 10) / 10] : undefined, h: this.hash || undefined, x: this.sick ? 1 : undefined, z: this.parts ? this.parts[this.pn++ % this.parts.length] : undefined });
+    this.link.send(Object.assign(this.packet(), { t: Math.round(t * 10) / 10, e: this.echo ? [this.echo[0], Math.round((t - this.echo[1]) * 10) / 10] : undefined, h: this.hash || undefined, x: this.sick ? 1 : undefined, z: this.parts ? this.parts[this.pn++ % this.parts.length] : undefined }));
   },
   // ---------- the clock ----------
   limit() { return this.may(this.other()) ? this.word : Infinity; },

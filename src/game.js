@@ -208,7 +208,7 @@ const GAME_API = {
   rollWeather() {
     const first = this.inning === 1 && this.half === 0;
     let kind = null;
-    const own = PARK.def.w8; if (own && !first && rand() < 0.3) { const L = Object.keys(own); let r = rand() * L.reduce((a, k) => a + own[k].w, 0), i = 0; while (i < L.length - 1 && (r -= own[L[i]].w) > 0) i++; kind = L[i]; } else if (!first && rand() < 0.3) { const r = rand(); kind = r < 0.19 ? 'rain' : r < 0.38 ? 'wind' : r < 0.52 ? 'fog' : r < 0.66 ? 'storm' : r < 0.84 ? 'snow' : 'fish'; }
+    const own = PARK.def.w8; if (first || rand() >= 0.3) kind = null; else if (own) { /* a park with a sky of its own has only that: no rain under the sea */ const L = Object.keys(own); let r = rand() * L.reduce((a, k) => a + own[k].w, 0), i = 0; while (i < L.length - 1 && (r -= own[L[i]].w) > 0) i++; kind = L[i]; } else { const r = rand(); kind = r < 0.19 ? 'rain' : r < 0.38 ? 'wind' : r < 0.52 ? 'fog' : r < 0.66 ? 'storm' : r < 0.84 ? 'snow' : 'fish'; }
     if (MAIN.forceW8 !== undefined) kind = MAIN.forceW8 || null;
     W8set(kind);
     if (!kind) return;

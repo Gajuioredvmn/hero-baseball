@@ -329,17 +329,17 @@ const CLASH = {
   },
   onWall(dt) {
     const C = this.c, f = C.f, b = C.b; if (!C.hitOn) { C.hitOn = true; this.stand(); f.setAnim('stand'); setFace(f, 'effort', 3); const n = C.nrm, k = f.sprite.scale || 1; b.pos = vadd(f.pos, [-n[0] * 0.55 * k, f.lift + 0.72 * k, -n[2] * 0.55 * k]); FX.hitstop = 0.09; FX.shake = 0.7; SFX.crack(1, 46, 2); SFX.punch(); SFX.boomLow(); FX.burst(b.pos, [1, 0.95, 0.6], 16, 7, 0.07); comic(vadd(b.pos, [0, 0.35, 0]), '鏘——！！', 't2'); UI.say(C.D ? `${f.hero.name}在牆頂擋住了這一球！` : `什麼！${f.hero.name}跳上牆頂擋住了！`, 2); MUSIC.play('clutch'); buzz([60, 30, 60]); }
-    if (f.anim.k !== 'act') this.act(f, t => CPOSE.glove(t, -0.2, f.gloveHand)); /* what is left of the play may still have had him jumping */ f.lift = C.up; f.liftV = 0; f.pos = vadd(f.pos, [C.nrm[0] * dt * 0.12, 0, C.nrm[2] * dt * 0.12]); const k = f.sprite.scale || 1; b.pos = vadd(f.pos, [-C.nrm[0] * 0.55 * k + gauss() * 0.012, f.lift + 0.72 * k + gauss() * 0.012, -C.nrm[2] * 0.55 * k]);
+    if (f.anim.k !== 'act') this.act(f, t => CPOSE.glove(t, -0.2, f.gloveHand)); /* what is left of the play may still have had him jumping */ f.lift = C.up; f.liftV = 0; f.pos = vadd(f.pos, [C.nrm[0] * dt * 0.12, 0, C.nrm[2] * dt * 0.12]); const k = f.sprite.scale || 1; b.pos = vadd(f.pos, [-C.nrm[0] * 0.55 * k + Math.sin(C.t * 97) * 0.014, f.lift + 0.72 * k + Math.sin(C.t * 131 + 1) * 0.014, -C.nrm[2] * 0.55 * k]);
     if (rand() < dt * 60) { const d = vnorm([gauss() - C.nrm[0], gauss(), gauss() - C.nrm[2]]); FX.emit({ x: b.pos[0], y: b.pos[1], z: b.pos[2], vx: d[0] * 6, vy: d[1] * 6, vz: d[2] * 6, life: 0.3, size: 0.13, r: 1, g: 0.85, b: 0.4 }); }
   },
   after(dt) {
     const C = this.c, b = C.b, f = C.f; if (C.win === C.D) { f.liftV = 0; f.lift = FIELD.fenceH + Math.abs(Math.sin(Math.min(C.t, 0.9) * 7)) * 0.12 * Math.max(0, 0.9 - C.t);
-      if (f.sprite.J && f.anim.k === 'act') { b.pos = this.tip(f); b.visible = C.t > 0.04; } return; }
+      if ((SIM.on ? f.sprite.pose : f.sprite.J) && f.anim.k === 'act') { b.pos = this.tip(f, SIM.on); C.mitt = true; b.visible = C.t > 0.04; } return; }
     if (C.t > 2.4) { b.visible = false; return; }
     C.bv[1] -= 6 * dt; b.pos = vmad(b.pos, C.bv, dt); for (let i = 0; i < 2; i++) FX.emit({ x: b.pos[0] + gauss() * 0.08, y: b.pos[1] + gauss() * 0.08, z: b.pos[2] + gauss() * 0.08, life: 0.5, size: 0.5, r: 1, g: 0.55 + rand() * 0.3, b: 0.2, a: 0.8, soft: true });
   },
   // half in, half out of the end of the mitt
-  tip(f) { const J = f.sprite.J, k = f.gloveHand, h = J['ha' + k]; return f.sprite.localToWorld(vmad(h, vnorm(vsub(h, J['el' + k])), 0.22 * (f.sprite.look._body.arm > 1.25 ? 1.24 : 1))); },
+  tip(f, calc) { /* calc: worked out from the pose, the same on two phones; otherwise where it was last drawn */ const J = calc ? solveSkeleton(f.sprite.pose, f.sprite.look) : f.sprite.J, k = f.gloveHand, h = J['ha' + k]; return f.sprite.localToWorld(vmad(h, vnorm(vsub(h, J['el' + k])), 0.22 * (f.sprite.look._body.arm > 1.25 ? 1.24 : 1))); },
   cam(vf) {
     const C = this.c, n = C.nrm || [0, 0, -1], w = [-n[2], 0, n[0]], q = [C.f.pos[0], C.f.lift, C.f.pos[2]], base = vmad([C.p[0], 0, C.p[2]], n, 0.27);
     if (C.S.shot === 2) { const y = FIELD.fenceH; if (C.win === C.D) { const k = smooth(clamp(C.t / 1.6, 0, 1)), tall = R.cssH > R.cssW, sx = (C.f.gloveHand === 'L' ? -1 : 1) * (tall ? 0.42 : 0.5); /* room for his helper */ return { eye: vadd(vmad(vmad(base, n, (tall ? -5.3 : -4.6) + 0.6 * k), w, sx + (0.9 - 0.5 * k)), [0, y - 0.5 + 1.15 * k, 0]), tgt: vadd(vmad(base, w, sx), [0, y + (tall ? 0.42 : 0.62) + 0.1 * k, 0]), fov: vf(38, 38, 58), focus: [4.4, 26], snap: 9 }; }

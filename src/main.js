@@ -207,7 +207,7 @@ const MAIN = {
       if (!this.perfChecked && this.perfT > 5) { this.perfChecked = true; if (this.perfAvg > 0.034 && R.quality === 'high') { R.quality = 'low'; this.resize(); UI.toast('畫面有點卡，已自動切換成低畫質（可在暫停選單調整）'); const qb = document.getElementById('btnQuality'); if (qb) qb.textContent = '畫質：低'; } }
     }
     if (this.auto) dt = 1 / 30 * this.speed;
-    this.frameN++; if (NET.on) { dt = NET.frame(dt); if (G && G.batter || !NET.on) this.show(dt, dt); return; } // two phones: the other one has a say in how fast time goes by
+    this.frameN++; if (NET.on) { dt = NET.frame(dt); if (G && G.batter || !NET.on) this.show(dt, dt); else ROOM.frame(dt); /* nobody at bat yet: nothing to see, but the letter with the start may have been lost and has to be sent again */ return; } // two phones: the other one has a say in how fast time goes by
     R.time += dt;
     const realDt = dt;
     if (FX.hitstop > 0) { FX.hitstop -= dt; dt *= 0.08; }
@@ -227,12 +227,12 @@ const MAIN = {
     COS(() => { ST.cheer = lerp(ST.cheer, ST.cheerTarget, 1 - Math.exp(-dt * 3)); ST.cheerTarget = Math.max(0, ST.cheerTarget - dt * 0.25); this.tick(dt); FX.update(dt); });
   },
   show(dt, realDt) {
-    this.updateCam(dt);
+    guard(() => this.updateCam(dt));
     const t = performance.now(), _t0 = t;
-    this.render();
+    guard(() => this.render()); // (a slip in one of these must not take the others with it)
     const _t1 = performance.now();
-    UI.frame(dt); SHOW.layout(); if (ROOM.st !== 'off') ROOM.frame(realDt);
-    FX.drawLines(realDt);
+    guard(() => UI.frame(dt)); guard(() => SHOW.layout()); if (ROOM.st !== 'off') ROOM.frame(realDt);
+    guard(() => FX.drawLines(realDt));
     if (this.debug && this.frameN % 20 === 0) console.log('frame', this.frameN, 'render ms', (_t1 - _t0).toFixed(1), 'total', (performance.now() - t).toFixed(1));
   },
   // things around the ball game that run on their own clock: fans, big screen
@@ -310,7 +310,7 @@ const MAIN = {
   },
   halfBall(pos, H, a) { toonMesh(prop('half'), { pos, scale: SPD.size(pos) * 0.62, yaw: 0, rot: [R.time * 9, 0, a + R.time * 6] }, H); },
   drawBall() {
-    const b = FLD.ball, p = G.pitch, H = POST.main.h, K = b.holder; if (SIM.on && b.state === 'held' && K && !(K.hotT > 0) && !(K.noseT > 0)) { const at = b.pos; b.pos = heldAt(K); try { this.paintBall(b, p, H); } finally { b.pos = at; } } else this.paintBall(b, p, H);
+    const b = FLD.ball, p = G.pitch, H = POST.main.h, K = b.holder, C = SIM.on && CLASH.c && CLASH.c.mitt && CLASH.c.f.sprite.J ? CLASH.c.f : null; if (C || SIM.on && b.state === 'held' && K && !(K.hotT > 0) && !(K.noseT > 0)) { const at = b.pos; b.pos = C ? CLASH.tip(C) : heldAt(K); try { this.paintBall(b, p, H); } finally { b.pos = at; } } else this.paintBall(b, p, H);
   },
   paintBall(b, p, H) {
     if (b.state === 'held' && (this.visMode === 'bat' || this.visMode === 'chase' || (b.holder && b.holder.sprite && !b.holder.sprite.visible))) return; // in a mitt nobody can see

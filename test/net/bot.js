@@ -1,9 +1,9 @@
 // two pages of the game play each other, driven by robots; every step is compared
 window.NB = (() => {
-  const H = window.__hb, { NET, CMD, SIM, RNG, FLD, TRIX, MAIN, UI, AI } = H; let log = [], trace = null, tr = [], rows = [], bot = null, R = Math.random, cur = null;
+  const H = window.__hb, { NET, CMD, SIM, RNG, FLD, TRIX, MAIN, UI, AI } = H; let log = [], trace = null, tr = [], rows = [], ME = null, SEND = null, R = Math.random;
   const G = () => H.G;
   const B = { t: 0, act() { // what a player might do now; called between steps
-    const g = G(); if (!g || g.over || !NET.on) return; const me = NET.side, off = g.half === me, p = g.phase, x = k => CMD.send(...k);
+    const g = G(); if (!g || g.over || !NET.on) return; const me = ME === null ? NET.side : ME, off = g.half === me, p = g.phase, x = k => SEND ? SEND(k) : CMD.send(...k);
     if (g.cut || g.scene) { if (H.CLASH.c && H.CLASH.c.S === g.scene) { const C = H.CLASH.c, d = k => x(['duel', k]); if (C.st === 'pick' && !(this.dk === C)) { if (R() < 0.02) { this.dk = C; if (R() < 0.93) d({ k: 'pick', i: Math.floor(R() * 3) }); } } else if (C.st === 'push') { if (R() < 0.12) d({ k: 'push', s: 0 }); if (R() < 0.012) d({ k: 'trick' }); } else if (C.st === 'out' && R() < 0.02) x(['skip']); return; } if (R() < 0.03) x(['skip']); return; }
     if (g.introT > 0 && R() < 0.05) { x(['skip']); return; }
     if (p === 'pre' && R() < 0.0035) { const T = g.teams[me], fr = H.TAC.free(T), pick = l => l[Math.floor(R() * l.length)], on = Object.values(T.pos).filter(Boolean); x(['wait', { s: 30, k: 'board' }]); this.open = SIM.step + 30 + Math.floor(R() * 200); const q = R();
@@ -29,6 +29,21 @@ window.NB = (() => {
     state(idle) { const g = G(); return { diff: this.diff, step: SIM.step, phase: g && g.phase, inn: g && g.inning, half: g && g.half, score: g && g.teams.map(t => t.runs), over: g && g.over, on: NET.on, bad: NET.bad, late: NET.late || 0, idle, limit: NET.limit(), word: NET.word, promise: NET.promise }; },
     tell(r) { const k = JSON.stringify(r); this.mine.set(r[0], k); this.out.push([r[0], k]); if (this.out.length >= 30) { this.ch2.postMessage([NET.side, this.out]); this.out = []; } this.cmp(r[0]); if (this.mine.size > 3000) for (const q of this.mine.keys()) { if (q < r[0] - 2500) this.mine.delete(q); else break; } },
     cmp(st) { const a = this.mine.get(st), b = this.theirs.get(st); if (a && b) { this.theirs.delete(st); if (a !== b && !(this.diff && this.diff <= st)) { this.diff = st; this.stop = true; } } },
+    // both robots on one page, as fast as it goes. With the same seeds the same game comes out again, step by step, on any page: o.side only says who is watching
+    solo(o, seedBot, max, seedPaint, traceAt) {
+      const gen = s => { let q = s >>> 0; return () => { q += 0x6D2B79F5; let t = q; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }, fnv = t => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h | 0; };
+      rows = []; tr = []; trace = null; SIM.trace = null; const tell = this.tell, out = [], tail = [], Rs = [gen(seedBot), gen(seedBot + 7777)], P = gen(seedPaint), two = [Object.assign({}, B), Object.assign({}, B)]; let n = 0, cn = 0, br = seedBot ^ 0x3c3c3c, pn = 3, err = null, at = ''; this.tell = () => { }; MAIN.frozen = true; NET.probe = probe;
+      NET.start(Object.assign({}, o, { link: { send() { } }, lines: { E: H.LINEUPS.base('E'), W: H.LINEUPS.base('W') } }));
+      try {
+        while (NET.on && G() && !G().over && n++ < max) {
+          NET.word = 1e12; const keep = RNG.get(); RNG.set(br); SIM.in = 1; /* what the robots roll must come out the same as well */ for (const s of [0, 1]) { at = 'robot ' + s; ME = s; R = Rs[s]; SEND = k => { if (NET.may(s)) NET.put(s === NET.side ? NET.my.at : NET.his.at, [++cn, SIM.step + 7, k[0], JSON.parse(JSON.stringify(k[1] || {}, (_, v) => typeof v === 'number' ? Math.round(v * 1e5) / 1e5 : v))]); }; const g = G(), u = g.user; g.user = s; try { two[s].act(); } finally { g.user = u; } }
+          br = RNG.get(); RNG.set(keep); SIM.in = 0; ME = SEND = null; at = 'step'; if (traceAt && !trace && SIM.step >= traceAt - 3) { trace = []; SIM.trace = () => { if (SIM.on && SIM.in && !SIM.cos) trace.push(new Error().stack.split('\n').slice(2, 8).map(s => s.trim().replace(/\(?http.*\/index.html[^:]*/, '')).join(' < ')); }; }
+          NET.one(); const r = rows.pop(); if (r) { const g = G(); let m = ''; if (g) for (const T of g.teams) for (const id in T.players) { const q = T.players[id]; m += q.anim.k + q.anim.t + '|' + q.pos[0] + '|' + q.pos[2] + '|' + q.yaw + '|' + q.lift + '|' + q.hp + '|' + q.stun + ';'; } const j = JSON.stringify(r); out[r[0]] = fnv(j + m); tail.push(j); if (tail.length > 6) tail.shift(); } if (traceAt && SIM.step > traceAt) break;
+          if (o.paint && --pn < 0 && NET.on) { at = 'picture'; pn = Math.floor(P() * o.paint * 2); MAIN.show(1 / 30, 1 / 30); }
+        }
+      } catch (e) { err = [at, SIM.step, G() && [G().phase, G().inning, G().half], (e.stack || String(e)).slice(0, 1200)]; }
+      ME = SEND = null; SIM.trace = null; this.tell = tell; const e = NET.ended, g = G(), res = { step: SIM.step, on: NET.on, score: g && g.teams.map(t => t.runs), phase: g && g.phase, inn: g && [g.inning, g.half], err, out: Array.from(out, v => v || 0), tail, tr, wx: H.W8.kind, log: H.GAG.log, men: traceAt && g ? g.teams.flatMap(T => Object.values(T.players)).map(q => [q.id, q.fpos, q.anim.k, q.anim.t, q.animT, q.yaw, q.lift, q.sprite.scale, q.hp, q.stamina, q.pos.map(v => +v.toFixed(7)).join(), q.vel ? q.vel.map(v => +v.toFixed(7)).join() : ''].join(' ')) : null, ball: traceAt ? JSON.stringify(FLD.ball, (k, v) => typeof v === 'number' ? +v.toFixed(7) : v) : null, pitch: traceAt && g ? JSON.stringify(g.pitch) : null, hrs: g && g.hrCount }; trace = null; if (NET.on) NET.end(); return res;
+    },
     lists: new Map(), listAt(st) { return this.lists.get(st) || null; }, rows: () => rows, tr: () => tr, list: () => H.stateList().join('|'),
   };
 })();

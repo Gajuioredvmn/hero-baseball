@@ -8,8 +8,8 @@ let G = null;
 const lineDur = s => clamp(1.3 + s.length * 0.09, 2.3, 3.8); // how long a line of dialogue stays up
 const OUTS_TXT = ['無人出局', '一出局', '兩出局', '三出局'];
 
-function makeTeam(meta, side, own) {
-  const L = own ? LINEUPS.get(meta.id) : MAIN.auto ? LINEUPS.base(meta.id) : LINEUPS.cpu(meta.id);
+function makeTeam(meta, side, own, line) {
+  const L = line || own ? line || LINEUPS.get(meta.id) : MAIN.auto ? LINEUPS.base(meta.id) : LINEUPS.cpu(meta.id);
   const T = { meta, side, players: {}, order: [], idx: 0, bench: [], pos: {}, gauge: 0, line: [], runs: 0, hits: 0, kos: 0, errors: 0, armed: null, rp: null, rpUsed: false, bunt: false, shift: '', kits: 1 };
   for (const h of HEROES.filter(h => h.team === meta.id)) T.players[h.id] = new Player(h, side);
   T.order = L.order.map(id => T.players[id]);
@@ -26,7 +26,7 @@ function newGame(opts) {
   const userSide = opts.userTeam === 'E' ? (opts.userBatsFirst ? 0 : 1) : (opts.userBatsFirst ? 0 : 1);
   const away = opts.userBatsFirst ? opts.userTeam : (opts.userTeam === 'E' ? 'W' : 'E');
   const home = away === 'E' ? 'W' : 'E';
-  const teams = [makeTeam(away === 'E' ? TEAM_E : TEAM_W, 0, !opts.cpuOnly && away === opts.userTeam), makeTeam(home === 'E' ? TEAM_E : TEAM_W, 1, !opts.cpuOnly && home === opts.userTeam)];
+  const ln = opts.lines || {}, teams = [makeTeam(away === 'E' ? TEAM_E : TEAM_W, 0, !opts.cpuOnly && away === opts.userTeam, ln[away]), makeTeam(home === 'E' ? TEAM_E : TEAM_W, 1, !opts.cpuOnly && home === opts.userTeam, ln[home])];
   if (opts.innings >= 9) for (const T of teams) T.kits = 2;
   G = {
     teams, user: opts.cpuOnly ? -1 : (teams[0].meta.id === opts.userTeam ? 0 : 1), autoAll: !!opts.cpuOnly,
@@ -35,7 +35,7 @@ function newGame(opts) {
     phase: 'halfStart', phaseT: 0, timeScale: 1, slowmo: 1,
     batter: null, batterRun: null, pitch: null, swing: null, aiSwing: null, aiPitchT: 0, result: null,
     playRuns: [], playLog: [], over: false, winner: -1, camMode: 'intro', msgQueue: [], koLog: [], hrCount: 0,
-    strategyDelay: 0, gazeHold: null, rewindUsed: {}, rivalsDone: {}, clutchSeen: {}, cut: null, clutch: null,
+    strategyDelay: 0, gazeHold: null, rewindUsed: {}, rivalsDone: {}, clutchSeen: {}, cut: null, clutch: null, held: false, clock: 0, waitT: [0, 0], waitK: ['', ''], heldPitch: null, skips: [false, false], skipK: null,
     get bat() { return this.teams[this.half]; }, get fld() { return this.teams[1 - this.half]; },
   };
   Object.assign(G, GAME_API);
@@ -49,6 +49,8 @@ function newGame(opts) {
 const GAME_API = {
   isUserOffense() { return !this.autoAll && this.half === this.user; },
   isUserDefense() { return !this.autoAll && this.half !== this.user; },
+  // is there somebody holding a phone on that side? (isUser...: is it this phone? Only what is shown may ask that; what happens must ask these)
+  human(side) { return !this.autoAll && (NET.on ? true : side === this.user); }, humanOff() { return this.human(this.half); }, humanDef() { return this.human(1 - this.half); },
   ravensActive(side) { const T = this.teams[side]; return Object.values(T.pos).some(p => p && !p.ko && p.hero.passive.id === 'ravens'); },
   batterRunner() { return FLD.runners.find(r => r.isBatter); },
   setPhase(p) { this.phase = p; this.phaseT = 0; },
@@ -270,7 +272,7 @@ const GAME_API = {
     if (!why) return;
     this.clutch = { why }; if (this.clutchSeen[id]) return; this.clutchSeen[id] = true;
     if (this.autoAll) return;
-    const show = () => { if (!G || G !== this) return; UI.banner('關鍵時刻', `${why}　球速、打擊力都提升`, '#ff5a3a', 1.9); EMO.show(this.batter, 'fire', 2.4, 0.5); EMO.show(this.fld.pos.P, 'sweat', 2.4, 0.5); const P = this.fld.pos.P, B = this.batter; setFace(B, 'effort', 4); if (P) setFace(P, 'scared', 4); SHOW.after(2.0, () => { if (this.phase !== 'pre' && this.phase !== 'windup' || STAGE.panels.length) return; if (this.isUserDefense()) STAGE.panel(B, { face: 'effort', pose: 'angry', text: ['來啊！', '這球我要了！', '別想逃！'][Math.floor(rand() * 3)], side: 1, sec: 1.7, top: 0.3, back: ['flames', ['#8a1016', '#ff4a1c', '#ffb020']] }); else if (P) STAGE.panel(P, { face: 'scared', pose: 'scared', text: ['冷靜……冷靜……', '不能投歪……', '手在抖……'][Math.floor(rand() * 3)], side: B.hero.bats === 'L' ? -1 : 1, sec: 1.7, top: 0.3, back: ['stripes', ['#3b4a78', '#4d5e92', '#5f71a8']] }); }); SFX.taiko(); SFX.cheer(1.4); ST.cheerTarget = 1; MUSIC.clutch(true); };
+    const show = () => { if (!G || G !== this) return; UI.banner('關鍵時刻', `${why}　球速、打擊力都提升`, '#ff5a3a', 1.9); EMO.show(this.batter, 'fire', 2.4, 0.5); EMO.show(this.fld.pos.P, 'sweat', 2.4, 0.5); const P = this.fld.pos.P, B = this.batter; setFace(B, 'effort', 4); if (P) setFace(P, 'scared', 4); SHOW.after(2.0, () => COS(() => { if (this.phase !== 'pre' && this.phase !== 'windup' || STAGE.panels.length) return; if (this.isUserDefense()) STAGE.panel(B, { face: 'effort', pose: 'angry', text: ['來啊！', '這球我要了！', '別想逃！'][Math.floor(rand() * 3)], side: 1, sec: 1.7, top: 0.3, back: ['flames', ['#8a1016', '#ff4a1c', '#ffb020']] }); else if (P) STAGE.panel(P, { face: 'scared', pose: 'scared', text: ['冷靜……冷靜……', '不能投歪……', '手在抖……'][Math.floor(rand() * 3)], side: B.hero.bats === 'L' ? -1 : 1, sec: 1.7, top: 0.3, back: ['stripes', ['#3b4a78', '#4d5e92', '#5f71a8']] }); })); SFX.taiko(); SFX.cheer(1.4); ST.cheerTarget = 1; MUSIC.clutch(true); };
     if (when === 'count') setTimeout(show, 950); else show();
     UI.say(`關鍵時刻！${why}，${this.batter.hero.name}站上打擊區，全場沸騰！`, 2);
   },
@@ -291,20 +293,21 @@ const GAME_API = {
       if (MAIN.gaugeCheat) { for (const T of this.teams) T.gauge = 100; }
       UI.prePitch();
       if (this.balls + this.strikes === 0) EMO.prePitch();
-      FLD.buntD = false; if (!this.isUserOffense()) { this.bat.bunt = false; AI.preBatting(this); }
-      if (!this.isUserDefense()) AI.preRunning(this);
+      FLD.buntD = false; if (!this.humanOff()) { this.bat.bunt = false; AI.preBatting(this); AI.preRunning(this); }
     }
-    TAC.leads(dt); TAC.settle(dt); if (!this.isUserOffense()) TAC.planTick(dt);
+    this.waitTick(dt); if (this.phase !== 'pre') return;
+    TAC.leads(dt); TAC.settle(dt); if (!this.humanOff()) TAC.planTick(dt);
     if (this.phaseT <= dt + 1e-6 && !this.cut && TAC.wantIBB()) { this.intentionalWalk(); return; }
     if (this.phaseT <= dt + 1e-6 && this.balls + this.strikes === 0 && !this.batter.awake && !this.cut && !this.bat.armed && GAG.roll(0.03, ['poop'])) GAG.poop(this.batter);
     else if (this.phaseT <= dt + 1e-6 && !this.cut && !this.bat.armed && !this.fld.armed && !FLD.runners.some(r => r.stealing) && GAG.roll(0.028, ['fart', 'phone'])) { if ((GAG.force || (rand() < 0.5 ? 'fart' : 'phone')) === 'fart') GAG.fart(); else GAG.phoneCall(); }
-    if (!this.isUserDefense() && !this.padOpen && !this.cut && !(this.holdT > 0)) {
+    if (!this.humanDef() && !this.padOpen && !this.cut && !(this.holdT > 0)) {
       if (TAC.watch(dt)) return;
       this.aiPitchT -= dt;
       if (this.aiPitchT <= 0) { const prm = AI.choosePitch(this); this.beginPitch(prm); }
     }
   },
   beginPitch(prm) {
+    this.waitT[0] = this.waitT[1] = 0; this.held = false; this.heldPitch = null;
     if (this.phase !== 'pre') return;
     if (this.cut) { this.deferredPitch = prm; return; } // a cut-in is playing: pitch right after it
     if (this.holdT > 0) { const g = this, h = this.holdT; this.holdT = 0; this.aiPitchT = 9; setTimeout(() => { if (G === g && g.phase === 'pre') g.beginPitch(prm); }, h * 1000); return; } // let them finish what they are doing
@@ -320,7 +323,7 @@ const GAME_API = {
       this.pathPreview = Array.from({ length: 21 }, (_, i) => { const s = i / 20, o = shapeOffset(prm.shape, s); return [P0[0] + (P1[0] - P0[0]) * s + o[0], P0[1] + (P1[1] - P0[1]) * s + o[1], P0[2] + (P1[2] - P0[2]) * s]; });
     }
     this.setPhase('windup');
-    UI.hidePitchUI(); if (!this.isUserOffense()) TAC.showBunt();
+    UI.hidePitchUI(); if (!this.humanOff()) TAC.showBunt();
     // steals take off
     for (const r of FLD.runners.slice().sort((x, y) => y.base - x.base)) if (r.stealing && FLD.runners.some(o => o.base === r.base + 1 && !o.stealing)) { r.stealing = false; r.plan = null; } // the next bag is taken after all
     for (const r of FLD.runners) { if (r.plan && r.plan.go && rand() < 0.4) r.stealing = true; r.plan = null; r.bluff = false; if (r.stealing) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.stealStart = true; r.delay = rand() * 0.2 + (rand() < 0.18 ? 0.24 : 0); } } // a good jump, or not so good
@@ -363,7 +366,7 @@ const GAME_API = {
     SFX.whoosh(0.6 + kmh / 400);
     FX.onPitchRelease(p, P0); guard(() => MOVE.release(p, P));
     // only CPU batters get a swing plan (a leftover plan used to make the user's batter swing by itself)
-    this.aiSwing = this.isUserOffense() ? null : this.bat.bunt ? TAC.planBunt(p) : AI.planSwing(this, p); TAC.seen(B, p);
+    this.aiSwing = this.humanOff() ? null : this.bat.bunt ? TAC.planBunt(p) : AI.planSwing(this, p); TAC.seen(B, p);
     if (this.isUserOffense()) UI.hideHint(); // keep the zone clear while the ball is coming
   },
 
@@ -390,7 +393,7 @@ const GAME_API = {
   doSwing(sw) {
     if (this.swing || this.phase !== 'flight' && this.phase !== 'windup') return;
     const p = this.pitch;
-    const t0 = this.phase === 'flight' ? Math.max(0, p.t - (sw.early || 0)) : -0.05;
+    const t0 = this.phase === 'flight' ? Math.max(0, (sw.at !== undefined ? Math.min(sw.at, p.t) : p.t) - (sw.early || 0)) : -0.05;
     // the player's press IS the moment of contact (what you see is what you hit); CPU swings still take the bat's travel time
     this.swing = { commitT: t0, contactT: t0 + (sw.user || sw.bunt ? 0 : SWING_LAG * (sw.lagMul || 1)), angle: sw.angle, power: sw.power, user: !!sw.user, bunt: !!sw.bunt, side: sw.side || 1 };
     const B = this.batter; if (sw.bunt) return; // the bat is there already
@@ -419,7 +422,7 @@ const GAME_API = {
     if (!user && !ctx.auto && (Math.abs(plate[0]) > 0.72 || plate[1] < 0.05 || plate[1] > 1.45)) ctx.reach = false;
     if (ctx.auto) dtE = clamp(dtE, -W * 0.5, W * 0.5);
     const lim = W * 1.75;
-    if (this.swing.user) UI.timing(ctx.reach ? dtE : null, W);
+    if (this.swing.user && this.isUserOffense()) UI.timing(ctx.reach ? dtE : null, W);
     if (!ctx.reach || Math.abs(dtE) > lim) { this.swing.hit = false; ABIL.onWhiff(this, B, P, p); return false; }
     // contact!
     let q = 1 - Math.abs(dtE) / lim;
@@ -430,10 +433,10 @@ const GAME_API = {
     if (this.swing.bunt) { this.launchContact(C, { bunt: true, side: this.swing.side, power: 0 }); return true; }
     if (this.swing.user) {
       // still holding the screen: slow motion + power bar, slide to aim, let go to hit
-      if (INPUT.down && INPUT.mode === 'swing' && !this.swing.released) { this.beginAim(C); return true; }
+      if (this.held && !this.swing.released) { this.beginAim(C); return true; }
       // tapped and let go too early: a weak poke, timing decides the direction
       this.launchContact(C, { power: 0.38 });
-      if (!this.tapHint || this.tapHint < 3) { this.tapHint = (this.tapHint || 0) + 1; UI.hint('按住不放：打中後滑動瞄準，放開那一刻決定力氣', 2.4); }
+      if (this.isUserOffense() && (!this.tapHint || this.tapHint < 3)) { this.tapHint = (this.tapHint || 0) + 1; UI.hint('按住不放：打中後滑動瞄準，放開那一刻決定力氣', 2.4); }
       return true;
     }
     this.launchContact(C, null);
@@ -443,12 +446,12 @@ const GAME_API = {
   beginAim(C) {
     const B = this.batter;
     const SW = sweetOf(B.hero);
-    this.aim = { C, t: 0, dx: 0, dy: 0, power: 0, origin: INPUT.last(), speed: SW.spd, sw: SW };
+    this.aim = { C, t: 0, dx: 0, dy: 0, power: 0, origin: this.isUserOffense() ? INPUT.last() : null, speed: SW.spd, sw: SW }; const mine = this.isUserOffense(); // dx, dy: how far the finger has slid, -1 .. 1
     this.setPhase('aim');
     this.slowmo = 0.05; this.slowT = 0;
     const b = FLD.ball; b.pos = vcopy(C.plate); b.pos[2] = -0.25;
     if (B.anim.k === 'swing') { B.anim.t = (B.anim.dur || 0.36) * 0.5; B.poseKeyRaw = null; } // freeze on the bat meeting the ball
-    UI.showPower(true, SW);
+    if (mine) UI.showPower(true, SW); else UI.foeAims();
     FX.aimStart(vcopy(b.pos), C.q);
     SFX.contactTick(C.q);
   },
@@ -457,18 +460,18 @@ const GAME_API = {
     A.t += dtReal;
     const k = (A.t * A.speed) % 2;
     A.power = k < 1 ? k : 2 - k; // sweeps 0 -> 1 -> 0 ...
-    UI.setPower(A.power);
-    if (A.t > 2.4) this.releaseAim(); // finger held too long
+    if (this.isUserOffense()) UI.setPower(A.power);
+    if (A.t > (NET.on ? 2.8 : 2.4)) this.releaseAim(); // finger held too long (two phones: his own lets go a little earlier, see NET)
   },
-  releaseAim() {
+  releaseAim(dx, dy) {
     if (this.phase !== 'aim' || !this.aim) return;
-    const A = this.aim; this.aim = null;
-    UI.showPower(false);
+    const A = this.aim; this.aim = null; if (dx !== undefined) { A.dx = dx; A.dy = dy; }
+    UI.showPower(false); if (NET.on && !this.isUserOffense()) UI.hideHint();
     this.slowmo = 1;
     // the sweet spot is full power; the further off it, the weaker
     const SW = A.sw, d = Math.max(0, Math.abs(A.power - SW.c) - SW.w / 2), sweet = d === 0;
     const eff = sweet ? 1 : clamp(0.85 - d * 1.5, 0.2, 0.85);
-    UI.timingWord(sweet ? '甜蜜點！' : d < 0.08 ? '差一點' : '力道偏了', sweet ? 'good' : d < 0.08 ? 'ok' : 'bad');
+    if (this.isUserOffense()) UI.timingWord(sweet ? '甜蜜點！' : d < 0.08 ? '差一點' : '力道偏了', sweet ? 'good' : d < 0.08 ? 'ok' : 'bad');
     this.launchContact(A.C, { power: eff, raw: A.power, sweet, dx: A.dx, dy: A.dy });
   },
   launchContact(C, U) {
@@ -481,10 +484,10 @@ const GAME_API = {
       const late = clamp(dtE / lim, 0, 1), early = clamp(-dtE / lim, 0, 1);
       const pe = clamp(U.power - 0.55 * late - 0.15 * early, 0, 1);
       ev = evBase * (0.45 + 0.72 * pe) * (0.85 + 0.15 * q) + p.kmh * 0.03;
-      const sx = U.dx !== undefined ? clamp(U.dx / (innerWidth * 0.16), -1, 1) : null;
-      const sy = U.dy !== undefined ? clamp(-U.dy / (innerHeight * 0.1), -1, 1) : null;
+      const sx = U.dx !== undefined ? clamp(U.dx, -1, 1) : null;
+      const sy = U.dy !== undefined ? clamp(-U.dy, -1, 1) : null;
       // up/down slide: fly ball / grounder; left/right slide: field direction (timing nudges pull / push a little)
-      const off = ctx.ability ? 0 : offZone(plate); ev *= 1 - 0.4 * off; if (off > 0.25) UI.timingWord(U.sweet ? '可惜是壞球' : '追打壞球', 'bad');
+      const off = ctx.ability ? 0 : offZone(plate); ev *= 1 - 0.4 * off; if (off > 0.25 && this.isUserOffense()) UI.timingWord(U.sweet ? '可惜是壞球' : '追打壞球', 'bad');
       la = (sy === null ? 6 + (plate[1] - 0.62) * 22 : 10 + sy * 24 + (plate[1] - 0.62) * 8) + gauss() * (3 + (1 - q) * 9) + (plate[1] > ZONE.top ? 12 : plate[1] < ZONE.bot ? -7 : 0) * off;
       spray = (sx === null ? (dtE / lim) * 60 * hs : sx * 40 + (dtE / lim) * 16 * hs) + gauss() * (4 + (1 - q) * 9);
       B.anim.up = clamp(la / 40, -0.6, 1);
@@ -559,7 +562,7 @@ const GAME_API = {
     let call;
     let good = inZone;
     if (this.umpDizzy && !swung) { this.umpDizzy = false; if (rand() < 0.75) { good = !inZone; GAG.tell('主審亂判', good ? '主審頭還在暈，把壞球判成好球！' : '主審頭還在暈，把好球判成壞球！'); } }
-    if (swung || good) { call = 'strike'; this.strikes++; if (this.strikes === 2 && this.isUserOffense() && this.bat.bunt) { this.bat.bunt = false; UI.toast('兩好球，先取消短打'); } }
+    if (swung || good) { call = 'strike'; this.strikes++; if (this.strikes === 2 && this.humanOff() && this.bat.bunt) { this.bat.bunt = false; if (this.isUserOffense()) UI.toast('兩好球，先取消短打'); } }
     else { call = 'ball'; this.balls++; }
     this.lastCall = call; this.fld.pos.P && tally(this.fld.pos.P, call === 'ball' ? 'sBall' : 'sStr'); if (p.special || p.love) guard(() => MOVE.caught(p, C, B, swung));
     // ---- catch feel: mitt pop, dust, umpire call ----
@@ -637,19 +640,19 @@ const GAME_API = {
     for (const r of FLD.runners) { r.startBase = r.base; r.mustReturn = false; r.cmd = null; r.wait = null; r.forced = batterRuns && forcedChain(r.base, occ); if (!(r.stealing && r.dir > 0)) { r.dir = r.forced ? 1 : r.s > 0.01 ? -1 : 0; r.tgt = r.base + 1; r.state = 'run'; } }
     if (batterRuns) FLD.runners.push({ pl: B, base: 0, s: 0, dir: 1, tgt: 1, forced: true, isBatter: true, state: 'run', startBase: 0, delay: 0.3 });
     this.setPhase('play'); FLD.pred = predictBall(b, 10, 1 / 30, FLD.envMul); FLD.predT = 0; assignDefense(true);
-    for (const r of FLD.runners.slice().sort((x, y) => y.base - x.base)) if (!r.isBatter && !r.forced) TAC.tryAdvance(r, this.isUserOffense() ? 0.45 : 0.25);
+    for (const r of FLD.runners.slice().sort((x, y) => y.base - x.base)) if (!r.isBatter && !r.forced) TAC.tryAdvance(r, this.humanOff() ? 0.45 : 0.25);
   },
   // the pitcher throws over to first (or second, or third): whoever was leaning the wrong way is in trouble
   pickoff(r) {
-    const P = this.fld.pos.P; if (this.phase !== 'pre' || this.cut || this.scene || this.holdT > 0 || this.padOpen || !P || P.ko || P.busy > 0 || r.state !== 'base' || r.base < 1) return false;
+    const P = this.fld.pos.P; if (this.phase !== 'pre' || this.cut || this.scene || this.holdT > 0 || this.padOpen && !NET.on || !P || P.ko || P.busy > 0 || r.state !== 'base' || r.base < 1) return false;
     this.picks = (this.picks || 0) + 1; UI.hidePitchUI(); UI.hideHint(); $('#toast').classList.remove('on'); this.stealPlay = 'pick'; this.camMode = 'field';
     FLD.playT = 0; FLD.endT = 0; FLD.looseT = 0; FLD.outsThisPlay = 0; FLD.catchFly = false; FLD.throwSel = null; FLD.settle = false; FLD.foul = false;
     for (const q of FLD.runners) { q.startBase = q.base; q.forced = false; q.mustReturn = false; q.wait = null; q.cmd = null; q.tgt = q.base; if (q !== r && q.s > 0.01) { q.dir = -1; q.state = 'run'; } }
     for (const f of fielderList()) { f.task = null; f.decided = false; f.runTo = null; f.onBase = null; f.hasBall = false; f.catchCD = 0; f.dive = null; }
     const b = FLD.ball; b.reset(); b.state = 'held'; b.holder = P; b.fairDecided = b.fair = true; P.hasBall = true; P.decided = true; coverBases();
-    FLD.pick = { r, t: 0, back: clamp(0.17 + rand() * 0.16 - (r.pl.st.spd - 6) * 0.01 + (r.stealing || r.bluff ? rand() * (this.isUserOffense() ? 0.34 : 0.24) : 0), 0.05, 0.7) };
+    FLD.pick = { r, t: 0, back: clamp(0.17 + rand() * 0.16 - (r.pl.st.spd - 6) * 0.01 + (r.stealing || r.bluff ? rand() * (this.humanOff() ? 0.34 : 0.24) : 0), 0.05, 0.7) };
     r.stealing = r.bluff = false; r.plan = null; this.setPhase('play'); UI.flashCall('牽制！', '', 'ball'); SFX.whoosh(0.4);
-    if (this.isUserOffense()) { this.slowT = 0.75; this.slowK = 0.35; } // a moment to react: a tap sends him back at once
+    if (this.humanOff()) { this.slowT = 0.75; this.slowK = 0.35; } // a moment to react: a tap sends him back at once
     if (this.isUserOffense() && (this.pickHint = (this.pickHint || 0) + 1) < 4) UI.hint('牽制！點螢幕回壘！', 1.2, 'throw');
     return true;
   },
@@ -752,7 +755,7 @@ const GAME_API = {
         tally(this.fld.pos.P, 'sK'); tally(B, 'sAB'); tally(B, 'sSO'); this.strikes = 3; const o = { pl: B, base: 0, s: 0, dir: 0, isBatter: true, state: 'base' }; FLD.runners.push(o); recordOut(o, 'k'); FLD.runners = FLD.runners.filter(r => r !== o);
         UI.flashCall('三振！', '#ff5a48', 'k', '兩好球短打界外'); SFX.ump('strike3'); UI.say(`兩好球還短打，點出界外就是三振！${B.hero.name}出局。`, 1); B.setAnim('sad'); b.state = 'none'; this.camMode = this.isUserDefense() ? 'pitch' : 'bat'; placeDefense(); this.toResult(1.4); return;
       }
-      if (this.strikes < 2 && ++this.strikes === 2 && this.isUserOffense() && this.bat.bunt) { this.bat.bunt = false; UI.toast('兩好球，先取消短打'); }
+      if (this.strikes < 2 && ++this.strikes === 2 && this.humanOff() && this.bat.bunt) { this.bat.bunt = false; if (this.isUserOffense()) UI.toast('兩好球，先取消短打'); }
       if (!this.autoAll && this.isUserOffense()) MUSIC.play('c_' + B.id);
       UI.flashCall('界外球', '#c8d0e0', 'ball'); SFX.ump('foul');
       UI.say(`界外球，${this.strikes}好${this.balls}壞。`, 0);
@@ -923,9 +926,9 @@ const GAME_API = {
     }
     this.standIns();
     // tired pitcher: the computer changes him at once, you decide for yourself until he can hardly stand
-    const F = this.fld, mine = this.isUserDefense();
+    const F = this.fld, mine = this.humanDef();
     if (F.pitcher && F.pitcher.stamina < (mine ? 0.04 : 0.2) && F.rp && !F.rpUsed) this.replacePitcher(F, true);
-    else if (mine && F.pitcher && F.pitcher.stamina < 0.25 && !F.pitcher.toldTired) { F.pitcher.toldTired = 1; UI.say(`${F.pitcher.hero.name}快沒力了！按「戰術」可以換投手。`, 2); }
+    else if (mine && F.pitcher && F.pitcher.stamina < 0.25 && !F.pitcher.toldTired) { F.pitcher.toldTired = 1; if (this.isUserDefense()) UI.say(`${F.pitcher.hero.name}快沒力了！按「戰術」可以換投手。`, 2); }
   },
   // nobody lies knocked out on a base: whoever takes his place in the order runs for him, or else the last one to have batted who is free
   freeMan(first) { const T = this.bat, on = FLD.runners.map(q => q.pl); return [first].concat(T.order.map((_, k) => T.order[(T.idx + 8 - k + 9) % 9])).find(p => p && !p.ko && !p.gone && !on.includes(p) && p !== this.batter); },

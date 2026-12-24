@@ -39,6 +39,8 @@ PROP_DRAW.fishhat = () => { const c = [110, 170, 230], w = [240, 248, 255], k = 
 const onField = () => { const l = G && G.fld ? Object.values(G.fld.pos).filter(p => p && !p.ko) : []; if (G && G.batter && !G.batter.ko) l.push(G.batter); for (const r of FLD.runners || []) if (r.pl && !r.pl.ko) l.push(r.pl); return l; };
 function snowFx(fx, dt, C) {
   W8.flk = (W8.flk || 0) + dt * 95 * W8.mix; while (W8.flk >= 1) { W8.flk -= 1; fx.emit({ x: C[0] + rrange(-10, 10), y: R.camPos[1] + rrange(-1, 6), z: C[2] + rrange(-12, 9), vx: rrange(-0.7, 0.4), vy: -rrange(1.1, 2.3), vz: rrange(-0.3, 0.3), life: rrange(2, 3.4), size: rrange(0.05, 0.14), r: 1, g: 1, b: 1 }); }
+}
+function snowAct(dt) {
   if (!G || G.autoAll && !MAIN.auto || G.scene || G.cut) return; W8.capT -= dt; if (W8.capT > 0) return; W8.capT = rrange(0.5, 1.1);
   const l = onField(), p = l[Math.floor(rand() * l.length)]; if (!p || !p.sprite.visible) return; if (!p.wear || !p.wear.snowcap) wearOn(p, 'snowcap', 26); else if (rand() < 0.5) { setFace(p, 'cold', 1.8); if (rand() < 0.22 && G.phase === 'pre') SHOW.say(p, ['好、好冷……', '哈啾！！', '我的手凍僵了', '可以打雪仗嗎？', '誰有暖暖包？'][Math.floor(rand() * 5)], 1.6, 'low'); }
   if (!W8.man && rand() < 0.3) { W8.man = 1; const f = G.fld.pos[['LF', 'RF', 'CF'][Math.floor(rand() * 3)]], q = f ? vadd(f.pos, [1.7, 0, 0.5]) : spot(18, -62); SHOW.add({ m: 'snowman', pos: q, yaw: Math.atan2(-q[0], -q[2]), scale: 1.2, life: 400, upd: a => { a.sq = a.t < 0.4 ? [1, 0.2 + a.t * 2] : [1, 1]; if (!W8.snow) a.dead = true; const b = FLD.ball; if (!a.hit && (b.state === 'fly' || b.state === 'loose') && vdist(b.pos, vadd(a.pos, [0, 0.7, 0])) < 0.95) { a.hit = a.dead = true; puff(vadd(a.pos, [0, 0.7, 0]), 20, [1, 1, 1], 0.8, 1.6); SFX.splat(); word(vadd(a.pos, [0, 1.2, 0]), '啪嚓！', 't2'); b.vel = vscale(b.vel, 0.45); FLD.predT = 0; } } }); }
@@ -48,9 +50,8 @@ function snowRoll(b, dt) { // a grounder gathers snow as it goes
   b.snow = Math.min(5, (b.snow || 1) + dt * 2.8); b.size = b.snow; const k = 1 - dt * 0.28 * (b.snow - 1); b.vel[0] *= k; b.vel[2] *= k; b.killer = null; if (b.snow > 1.5 && b.mask !== 'snowball') { b.mask = 'snowball'; b.glow = null; if (!GAG.used.snowball || rand() < 0.4) { GAG.mark('snowball'); UI.gag('越滾越大'); UI.say('滾地球沾滿了雪，越滾越大顆！', 1); SFX.boing(); } } if (rand() < dt * 22) puff([b.pos[0], 0.15, b.pos[2]], 1, [0.95, 0.98, 1], 0.35, 0.5);
 }
 function snowSplat(f, b) { b.mask = null; b.size = 1; b.snow = 0; puff(vadd(f.pos, [0, 1, 0]), 24, [1, 1, 1], 0.8, 1.7); spray(vadd(f.pos, [0, 1.1, 0]), 22, [[1, 1, 1], [0.84, 0.92, 1]], 0.16, 5); wearOn(f, 'snowcap', 20); setFace(f, 'c c s z blush', 1.8); SFX.splat(); word(vadd(f.pos, [0, 1, 0]), '啪唰！', 't2'); f.thinkT = Math.max(f.thinkT || 0, 0.2); }
-function fishFx(fx, dt) {
-  if (!G || (G.autoAll && !MAIN.auto) || G.scene || G.cut) return; W8.fishT -= dt; if (W8.fishT <= 0) { W8.fishT = rrange(0.22, 0.6); W8.fishN = (W8.fishN || 0) + 1; const near = MAIN.visMode === 'bat' || MAIN.visMode === 'pitch', fl = Math.hypot(R.camFwd[0], R.camFwd[2]) || 1, fw = [R.camFwd[0] / fl, 0, R.camFwd[2] / fl], d = near ? rrange(4.5, 14) : rrange(14, 42), c = vadd(vmad(vmad([R.camPos[0], 0, R.camPos[2]], fw, d), R.camRight, gauss() * d * 0.24), [0, 0, 0]); c[1] = 0; let hat = null; if (W8.fishN % 14 === 5) { const l = onField().filter(p => p.sprite.visible && !(p.lift > 0) && p !== G.fld.pos.P); hat = l[Math.floor(rand() * l.length)]; }
-    dropFish(hat ? hat.pos : c, hat); }
+function fishAct(dt) {
+  if (!G || (G.autoAll && !MAIN.auto) || G.scene || G.cut) return; W8.fishT -= dt; if (W8.fishT <= 0) { W8.fishT = rrange(0.22, 0.6); W8.fishN = (W8.fishN || 0) + 1; let hat = null; if (W8.fishN % 14 === 5) { const l = onField().filter(p => p.sprite.visible && !(p.lift > 0) && p !== G.fld.pos.P); hat = l[Math.floor(rand() * l.length)]; } if (hat) dropFish(hat.pos, hat); else COS(() => { const near = MAIN.visMode === 'bat' || MAIN.visMode === 'pitch', fl = Math.hypot(R.camFwd[0], R.camFwd[2]) || 1, fw = [R.camFwd[0] / fl, 0, R.camFwd[2] / fl], d = near ? rrange(4.5, 14) : rrange(14, 42), c = vadd(vmad(vmad([R.camPos[0], 0, R.camPos[2]], fw, d), R.camRight, gauss() * d * 0.24), [0, 0, 0]); c[1] = 0; dropFish(c, null); }); }
   if (G.phase !== 'play') return; const f = lead(); if (f && R.time > (W8.slipNext || 0) && !FLD.gag && FLD.playT > 0.6 && vlen(f.vel || [0, 0, 0]) > 4.5 * MTR && vdistXZ(f.pos, FLD.ball.pos) > 3 * MTR && rand() < dt * 0.3) { W8.slipNext = R.time + rrange(22, 40); GAG.mark('fishslip'); f.stun = 1.15; f.slipT = 1.15; f.lift = 0.05; f.liftV = 4.5; f.task = null; GAG.slip(vcopy(f.pos), f, 'fish:0'); GAG.tell('踩到魚', `${f.hero.name}踩到地上的魚，滑了出去！`); FLD.predT = 0; assignDefense(false); }
 }
 function dropFish(to, hat) {
@@ -166,7 +167,8 @@ const GX = {
 // ---------- away from the ball ----------
 Object.assign(GAG, {
   // the other side finds it very funny (or he is ashamed of himself)
-  witness(f, own1, side) {
+  witness(f, own1, side) { COS(() => this.laugh(f, own1, side)); },
+  laugh(f, own1, side) {
     if (!G || (G.autoAll && !MAIN.auto) || rand() > 0.6 || STAGE.panels.length) return; const B = G.batter, P = G.fld.pos.P, own = f && f.side === G.fld.side, who = own ? (!own1 && rand() < 0.62 ? B : P) : P; if (!who || who === f || who.ko) return; const laugh = !own || who === B;
     SHOW.after(0.3, () => { if (G && G.phase === 'play' && !who.ko && !STAGE.panels.length && !FLD.throwSel) STAGE.panel(who, laugh ? { face: 'h h u o', pose: 'laugh', text: ['哈哈哈哈！', '笑死！', '噗哈哈！'][Math.floor(rand() * 3)], back: ['burst', ['#ffd21c', '#ffe88a', '#ffffff']], sec: 1.6, side: side || 1, top: 0.6 } : { face: 'W W a t vein', pose: 'angry', text: ['在幹嘛啊！', '專心啦！！', '你被扣薪了'][Math.floor(rand() * 3)], back: ['flames', ['#8a1016', '#ff4a1c', '#ffb020']], sec: 1.6, side: side || 1, top: 0.6 }); });
   },

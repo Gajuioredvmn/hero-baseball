@@ -117,7 +117,7 @@ const GAG = {
     const T = this.cloud(c, 0.95), win = runWins ? a : f, lose = runWins ? f : a, side = [d[2], 0, -d[0]];
     a.setAnim('fist'); f.setAnim('fist'); let bv = null;
     G.startScene({ name: 'duel', dur: 2.5, upd(t, dt) { // the ball stays in his hand until he drops it
-      const b = FLD.ball; if (b.holder !== f) return; if (t < 1.75 || !runWins) { b.pos = f.sprite.J ? handAt(f, f.gloveHand) : vadd(f.pos, [0, 0.8, 0]); return; }
+      const b = FLD.ball; if (b.holder !== f) return; if (t < 1.75 || !runWins) { b.pos = f.sprite.J && !SIM.on ? handAt(f, f.gloveHand) : vadd(f.pos, [0, 0.8, 0]); return; }
       if (!bv) { bv = [d[0] * 1.5 + side[0] * 0.8, 3.2, d[2] * 1.5 + side[2] * 0.8]; b.pos = vadd(f.pos, [0, 0.9, 0]); } bv[1] -= 11 * dt; b.pos = vmad(b.pos, bv, dt); if (b.pos[1] < 0.07) { b.pos[1] = 0.07; bv = [bv[0] * 0.75, Math.abs(bv[1]) * 0.5, bv[2] * 0.75]; }
     }, marks: [
       [0.05, () => { SHOW.say(a, '閃開！', 0.8); SHOW.say(f, '休想過去！', 0.8); }],
@@ -138,7 +138,7 @@ const GAG = {
     this.mark('brawl'); const D = G.fld, T = G.bat, P = D.pos.P, c = [0, 0, -MZ * 0.54], A = fielderList().slice(0, 8), O = [B].concat(G.mates(T, B, 6)), S0 = 1.9, cl = this.cloud(c, 1.9), keep = new Map();
     FLD.ball.state = 'none'; for (const p of A) { p.lift = 0; p.stun = 0; keep.set(p, vcopy(p.pos)); }
     const talk = [['你故意的吧？！', '手滑啦～'], ['痛死了！道歉！', '是你自己太大隻'], ['有種過來！', '來啊怕你喔'], ['我忍你很久了！', '啊你是能怎樣？']][Math.floor(rand() * 4)], run = (p, i, n, s) => { const a = (s < 0 ? PI : 0) + (i / n - 0.5) * 2.4; p.to = [c[0] + Math.cos(a) * 1.1, 0, c[2] + Math.sin(a) * 1.1]; p.setAnim('run'); };
-    const hurt = () => { if (hurt.done) return; hurt.done = true; const hit = (l, n) => { l = l.filter(p => !p.ko).sort(() => rand() - 0.5).slice(0, n); for (const p of l) damage(p, Math.round(rrange(9, 24)), 'hit', p.pos); }; hit(A, 4); hit(O, 4); };
+    const hurt = () => { if (hurt.done) return; hurt.done = true; const hit = (l, n) => { l = shuffle(l.filter(p => !p.ko)).slice(0, n); for (const p of l) damage(p, Math.round(rrange(9, 24)), 'hit', p.pos); }; hit(A, 4); hit(O, 4); };
     let shot = 0; const S = { name: 'brawl', dur: 6.4, hint: '點一下跳過', marks: [
       [0, () => { B.setAnim('fist'); setFace(B, 'a a a t vein', 2.6); STAGE.panel(B, { face: 'a a a t vein', pose: 'angry', text: talk[0], side: -1, sec: 2.4, top: 0.14, back: ['flames', ['#8a1016', '#ff4a1c', '#ffb020']] }); if (P) P.setAnim('pstand'); MUSIC.play('gag'); }],
       [1.3, () => { shot = 1; if (P && !P.ko) { STAGE.panel(P, { face: 'smug', pose: 'smug', text: talk[1], side: 1, sec: 1.2, top: 0.62, back: ['burst', ['#3a56d8', '#8ab0ff', '#ffffff']] }); P.setAnim('cheer'); setFace(P, 'smug', 1.4); } }],

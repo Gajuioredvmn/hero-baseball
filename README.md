@@ -8,6 +8,8 @@
 
 **線上玩：** https://gajuioredvmn.github.io/hero-baseball/
 
+**兩個人一起玩：** 封面點「線上對戰」。一個人「下戰帖」拿到四位數的號碼（可以直接把連結傳給朋友），另一個人輸入號碼「接戰帖」，兩邊都按「來打！」就開始。兩支手機各管一隊，投球、打擊、跑壘、守備、換人和牆頂對決都由真人自己來。
+
 ## 操作
 
 - **打擊**：球進本壘板那一刻按下螢幕。打中時畫面變慢、出現力氣條；手指按住往左右滑決定打向左外野或右外野，往上滑打高飛球、往下滑打滾地球，放開手指那一刻決定力氣。壞球打得到但打不遠，沉住氣可以等保送。
@@ -21,7 +23,8 @@
 - **戰術板**：投球前點「戰術」，可以代打、代跑、換投手、對調守位、全隊往前或往後站、故意保送、用急救箱；開打前按「排先發名單」決定打序、守位和先發投手。
 - 球打出去後，右上角的小球場會即時顯示球、跑者和野手的位置。
 - **換球場**：填比賽申請書時點「球場」。球被大泡泡帶走時點一下螢幕就能戳破；你的人被鬼手抓住時，連點螢幕把手甩掉。
-- 暫停選單可以切換畫質、音效和音樂。
+- **線上對戰**：牆頂對決改成兩邊同時掀牌，再比誰點得快。投手拿著球最多想二十秒；對方在看戰術板或畫符時，球會等他。右邊的「嗆聲」可以讓場上的神替你講一句話。畫面不小心關掉，重新打開會自動回到比賽；對方不見了，可以讓電腦接手打完。打完可以馬上再來一場，攻守互換。
+- 暫停選單可以切換畫質、音效和音樂（線上對戰時比賽不會停下來）。
 
 ## 開發
 
@@ -29,15 +32,18 @@
 python3 build.py src/main.js dist/index.html   # 把 src/ 串成單一檔案
 cp dist/index.html index.html                   # 根目錄的 index.html 就是 GitHub Pages 上線的版本
                                                 # snd/ 要跟它放在同一層（應援曲、各球場的配樂與環境聲）；少了 snd/ 也能玩，會改放頁面內的音樂
+                                                # vendor/ 是線上對戰用的 PeerJS，按下「線上對戰」才會載入
 ```
 
 - `src/*.js` 依 `build.py` 裡的 `ORDER` 串接成一個 IIFE；`src/head.html`、`src/body.html`、`src/style.css` 是頁面骨架與樣式。
-- 自製 WebGL2 繪圖（卡通描邊的 3D 角色與球場；角色與武器模型以 Meshy 製作），不依賴外部函式庫；音效是 Web Audio 即時合成。
+- 自製 WebGL2 繪圖（卡通描邊的 3D 角色與球場；角色與武器模型以 Meshy 製作），單人遊玩不依賴外部函式庫；音效是 Web Audio 即時合成。
 - 球場比例：角色在每個畫面都是同一個大小（1.4 單位），球場用 `src/stadium.js` 的 `MTR`（真實 1 公尺 = 0.38 單位）縮成小球場，壘間大約是 7 個半人高；壘包、投手丘、牆和座位照角色的大小做。球速、跑速、傳球速度用真實數值寫，使用時乘上 `MTR`。
 - `src/fieldcam.js` 是球打出去之後的轉播鏡頭：跟著球和相關的人，不放大角色，改成鏡頭靠近。
 - `src/crowd.js`、`src/stands.js` 是觀眾、看台與場外景色；`src/show.js` 是繞場等演出；`src/clash.js` 是牆頂對決（規則、畫面、練習），`src/clashgods.js` 是每位神在牆頂的背景、氣勢、幫手與台詞，`src/clashtricks.js` 是 24 招神技，`src/spirits.js` 是幫手與神技道具的模型；`src/gags.js`、`src/gags2.js` 是球場怪事與大雪、魚雨；`src/props.js`、`src/props2.js` 是道具與頭上戴的東西。
 - `src/parks.js` 是可以更換的球場架構（`parkDef` 定義一座球場的顏色、圍牆、看台、天空、天氣、物理），`src/park_sea.js`、`park_hades.js`、`park_fire.js`、`park_sky.js`、`park_night.js` 各是一座球場的場景；`src/tricks.js`、`src/tricks2.js` 是各球場的機關，`src/tour.js` 是選球場的旅行社與登機證，`src/parkpics.js` 是型錄照片。
 - `src/tactics.js` 是比賽的細部規則：看慣球種、暴投與不死三振、離壘、牽制、盜壘、短打、撲接時機、守備站位、換人，以及電腦教練的決定；`src/board.js` 是戰術板與先發名單；`src/records.js` 是個人成績與生涯紀錄（存在玩家自己的瀏覽器）。
+- 線上對戰：兩支手機各自用同一顆亂數種子、同一串操作把整場比賽算一遍，每 1/60 秒一步，網路上只傳「誰在第幾步做了什麼」。`src/sim.js` 是步數時鐘、每個瀏覽器算出來都一樣的 `Math`，以及「只給眼睛看的東西不准動到亂數」的規則；`src/net.js` 是操作（`CMD`）、同步（`NET`：每個封包都帶著還沒被確認的操作和「到第幾步之前我不會再動」的承諾，所以掉包也沒關係）和狀態指紋，萬一兩邊算出來不一樣，就由下戰帖的那一邊唸出上一球之前的狀況（`SNAP`），兩邊從那裡重來；`src/link.js` 是連線（GitHub Pages 上用 PeerJS 點對點，在 Claude 裡用頁面自己的房間）；`src/lobby.js` 是戰帖和送信的荷米斯。改到比賽規則時要注意：會影響比賽的事不能看「這支手機是誰」（用 `human()`、`humanOff()`、`humanDef()`，不要用 `isUser...()`），只給眼睛看的亂數要包在 `COS()` 裡。
+- 在自己的電腦測連線：`npx peer --port 9000`，再用兩個視窗開 `index.html?peer=127.0.0.1:9000`。
 - `src/specials.js` 是 24 個必殺技的小劇場，`src/specialfx.js` 是必殺技在場上的效果；`src/stage.js` 是漫畫背景、地面記號和臉部特寫小格。
 - `src/moves.js` 是每位英雄的跑步、待機、勝利、沮喪、上場與傳球動作；`src/mood.js` 是每位英雄的表情與台詞；`src/face.js` 把表情即時畫到臉上（`src/facedata.js` 是五官位置，由 `tools_model/face_fit.py` 量出來）。
 - `src/speed.js` 是球本身和速度感（拉長的球、彗星尾、集中線、追球鏡頭）；`src/emotes.js` 是頭上的漫畫符號、眼淚和三種終場小劇場；`src/mesh.js` 裡的 `clearWeapon` 讓武器不穿過身體。
@@ -45,4 +51,4 @@ cp dist/index.html index.html                   # 根目錄的 index.html 就是
 - `tools_audio/` 是配樂、應援曲與觀眾聲的作曲和合成程式（Python：numpy、scipy、pyworld、pypinyin、espeakng-loader，外加 ffmpeg）：依序執行 `music.py`、`cheers.py 0 1`、`crowd.py`、`parks.py`、`pack.py`，產生 `src/sounds.js`（包在頁面裡的主要曲目與觀眾聲）和 `snd/*.mp3`（應援曲、各球場的配樂與環境聲，需要時才下載）。
 - `test/` 是開發用的測試腳本：Playwright 截圖、模擬玩家操作的機器人、無頭的電腦對打模擬（`main_sim.js` 檢查平衡，`main_bases.js` 單獨測盜壘、牽制、短打、高飛犧牲打、三壘有人的滾地球和守備站位）。
 
-純原創美術與音效；字型採 SIL Open Font License。
+純原創美術與音效；字型採 SIL Open Font License。線上對戰使用 [PeerJS](https://peerjs.com/)（MIT 授權，見 `vendor/PEERJS-LICENSE`）。

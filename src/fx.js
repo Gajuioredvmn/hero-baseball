@@ -386,10 +386,33 @@ const FX = {
   },
   sandField() { this.sand = 14; },
   // weather: fade the lighting in/out, rain drops, wind streaks, fog wisps, lightning
+  // (first what it does to people, which must come out the same on two phones)
+  weatherAct(dt) {
+    W8.mix += ((W8.kind ? 1 : 0) - W8.mix) * Math.min(1, dt * 1.1); if (!G) return; TRIX.tick(dt); if (W8.snow && W8.mix > 0.1) snowAct(dt); if (W8.fish && W8.mix > 0.4) fishAct(dt);
+    // thunderstorm: lightning in the distance, now and then a strike on the field
+    if (W8.storm && W8.mix > 0.5) {
+      W8.boltT -= dt;
+      if (W8.boltT <= 0) {
+        W8.boltT = rrange(5, 11);
+        const live = G.phase === 'play' && FLD.playT > 0.5 && W8.strikes < 1 && rand() < 0.4;
+        const tgt = live ? fielderList().filter(f => ableFielder(f) && !f.hasBall && f.fpos !== 'P' && f.fpos !== 'C')[0 | rand() * 7] : null;
+        if (tgt) { // a fielder gets hit
+          W8.strikes++;
+          this.lightningStrike(tgt.pos); damage(tgt, 8, 'zap', tgt.pos); tgt.stun = Math.max(tgt.stun, 1.5);
+          this.text3d(vadd(tgt.pos, [0, 2.4, 0]), '落雷！', '#d8c8ff', true); this.kick(tgt.pos[0], tgt.pos[2], 10, { ring: 2.5 });
+          UI.say(`落雷！${tgt.hero.name}被雷打中，麻痺了！`, 2);
+        } else COS(() => {
+          const a = rrange(-1.2, 1.2), r = rrange(80, 120), top = [Math.sin(a) * r, 46, -Math.cos(a) * r];
+          this.bolt(top, [top[0] + gauss() * 5, 12, top[2] + gauss() * 5], [0.85, 0.85, 1], 0.35, 1.1);
+          POST.flash = Math.max(POST.flash, 0.28); POST.flashCol = [0.82, 0.85, 1];
+          setTimeout(() => SFX.thunder(), 300 + rand() * 900);
+        });
+      }
+    }
+  },
   weatherFx(dt) {
     if (!R.envBase) { R.envBase = JSON.parse(JSON.stringify(R.env)); POST.baseGain = POST.gain.slice(); POST.baseSat = POST.sat; }
     if (W8.kind) W8.lookKind = W8.kind;
-    W8.mix += ((W8.kind ? 1 : 0) - W8.mix) * Math.min(1, dt * 1.1);
     const L = W8.lookKind && (W8own(W8.lookKind).look || WEATHER[W8.lookKind].look), m = L ? W8.mix : 0, E = R.envBase;
     R.env.fog = L ? [lerp(E.fog[0], L.fog[0] * MTR, m), lerp(E.fog[1], L.fog[1] * MTR, m)] : E.fog;
     R.env.fogCol = L ? E.fogCol.map((v, i) => lerp(v, L.fogCol[i], m)) : E.fogCol;
@@ -409,7 +432,7 @@ const FX = {
       if (Math.abs(d.x - C[0]) > 12) d.x = C[0] + rrange(-11, 11);
       if (Math.abs(d.z - C[2]) > 12) d.z = C[2] + rrange(-11, 11);
     }
-    if (PARK.def.fx && !STAGE.back && !G.scene) PARK.def.fx(dt, C); TRIX.tick(dt); if (W8.snow && W8.mix > 0.1) snowFx(this, dt, C); if (W8.fish && W8.mix > 0.4) fishFx(this, dt);
+    if (PARK.def.fx && !STAGE.back && !G.scene) PARK.def.fx(dt, C); TRIX.dim(); if (W8.snow && W8.mix > 0.1) snowFx(this, dt, C);
     // wind streaks
     const wantWind = W8.kind === 'wind';
     if (wantWind && !W8.streaks) W8.streaks = Array.from({ length: 36 }, () => ({ x: C[0] + rrange(-14, 14), y: rrange(0.4, 7), z: C[2] + rrange(-14, 14), t: rand() * 2, len: rrange(2.5, 5) }));
@@ -418,26 +441,6 @@ const FX = {
       if (rand() < dt * 14) { const a = rand() * TAU; this.emit({ x: C[0] + rrange(-12, 12), y: rrange(0.3, 4), z: C[2] + rrange(-12, 12), vx: W8.wind[0] / wl * rrange(7, 11), vy: rrange(-0.3, 0.6), vz: W8.wind[1] / wl * rrange(7, 11), life: rrange(1.2, 2), size: rrange(0.07, 0.12), r: 0.55 + rand() * 0.3, g: 0.6, b: 0.3, a: 0.9 }); } } // leaves
     // fog wisps drifting over the grass
     if (W8.fog && W8.mix > 0.3 && rand() < dt * 3) this.emit({ x: C[0] + rrange(-16, 16), y: rrange(0.5, 3), z: C[2] + rrange(-20, 6), vx: rrange(0.3, 0.9), vy: 0, vz: rrange(-0.2, 0.2), life: rrange(4, 7), size: rrange(4.5, 8), r: (W8own().col || [0.9])[0], g: (W8own().col || [0, 0.88])[1], b: (W8own().col || [0, 0, 0.94])[2], a: 0.1, soft: true, dust: true, fa: true });
-    // thunderstorm: lightning in the distance, now and then a strike on the field
-    if (W8.storm && W8.mix > 0.5) {
-      W8.boltT -= dt;
-      if (W8.boltT <= 0) {
-        W8.boltT = rrange(5, 11);
-        const live = G.phase === 'play' && FLD.playT > 0.5 && W8.strikes < 1 && rand() < 0.4;
-        const tgt = live ? fielderList().filter(f => ableFielder(f) && !f.hasBall && f.fpos !== 'P' && f.fpos !== 'C')[0 | rand() * 7] : null;
-        if (tgt) { // a fielder gets hit
-          W8.strikes++;
-          this.lightningStrike(tgt.pos); damage(tgt, 8, 'zap', tgt.pos); tgt.stun = Math.max(tgt.stun, 1.5);
-          this.text3d(vadd(tgt.pos, [0, 2.4, 0]), '落雷！', '#d8c8ff', true); this.kick(tgt.pos[0], tgt.pos[2], 10, { ring: 2.5 });
-          UI.say(`落雷！${tgt.hero.name}被雷打中，麻痺了！`, 2);
-        } else {
-          const a = rrange(-1.2, 1.2), r = rrange(80, 120), top = [Math.sin(a) * r, 46, -Math.cos(a) * r];
-          this.bolt(top, [top[0] + gauss() * 5, 12, top[2] + gauss() * 5], [0.85, 0.85, 1], 0.35, 1.1);
-          POST.flash = Math.max(POST.flash, 0.28); POST.flashCol = [0.82, 0.85, 1];
-          setTimeout(() => SFX.thunder(), 300 + rand() * 900);
-        }
-      }
-    }
   },
   weatherDraw(pushTri, line3) {
     if (W8.drops) {
@@ -467,7 +470,7 @@ const FX = {
     step(this.parts); step(this.soft); step(this.dust);
     if (!STAGE.back) this.batterAura(dt); if (G) guard(() => MOVE.armed(dt));
     this.dustUpdate(dt);
-    this.weatherFx(dt);
+    if (!SIM.on) this.weatherAct(dt); this.weatherFx(dt);
     for (let i = this.bolts.length - 1; i >= 0; i--) { this.bolts[i].life -= dt; if (this.bolts[i].life <= 0) this.bolts.splice(i, 1); }
     if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 1.6);
     if (this.punch > 0) this.punch = Math.max(0, this.punch - dt * 3.2);

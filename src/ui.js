@@ -35,7 +35,7 @@ const UI = {
     document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => { SFX.click(); this.renderRoster(b.dataset.t); });
     $('#cdClose').onclick = () => this.closeCard(); $('#cardView').onclick = e => { if (e.target === e.currentTarget) this.closeCard(); };
     $('#cdPrev').onclick = () => this.stepCard(-1); $('#cdNext').onclick = () => this.stepCard(1); $('#cdSong').onclick = () => this.cardSong(); $('.cdArt').onclick = () => { if (this.card) { SFX.init(); this.cardAct(this.card.i + 1); } };
-    $('#btnStart').onclick = () => { SFX.init(); SFX.click(); TOUR.go(() => MAIN.startGame(this.opts)); }; TOUR.init();
+    $('#btnStart').onclick = () => { SFX.init(); SFX.click(); TOUR.go(() => MAIN.startGame(this.opts)); }; TOUR.init(); ROOM.init();
     $('#pauseBtn').onclick = () => { SFX.click(); MAIN.pause(true); };
     $('#btnResume').onclick = () => { SFX.click(); MAIN.pause(false); };
     $('#btnQuality').onclick = () => { R.quality = R.quality === 'high' ? 'low' : 'high'; $('#btnQuality').textContent = '畫質：' + (R.quality === 'high' ? '高' : '低'); MAIN.resize(); try { localStorage.setItem('hb_q', R.quality); } catch (e) { } };
@@ -44,7 +44,7 @@ const UI = {
     try { if (localStorage.getItem('hb_music') === '0') { MUSIC.enabled = false; $('#btnMusic').textContent = '音樂：關'; } } catch (e) { }
     $('#btnHow2').onclick = () => { this.howFrom = 'scrPause'; this.show('scrHow'); $('#btnGift2').hidden = true; }; // not in the middle of a game
     $('#btnQuit').onclick = () => { MAIN.toTitle(); };
-    $('#btnAgain').onclick = () => { SFX.click(); TOUR.go(() => MAIN.startGame(this.opts)); };
+    $('#btnAgain').onclick = () => { if (ROOM.st === 'after') { ROOM.ready(); return; } SFX.click(); TOUR.go(() => MAIN.startGame(this.opts)); };
     $('#btnHome').onclick = () => { MAIN.toTitle(); };
     $('#skillBtn').onclick = () => this.openPad();
     $('#btnBunt').onclick = () => this.toggleBunt(); BOARD.init();
@@ -59,13 +59,14 @@ const UI = {
     });
     for (const [ev, f] of [['pointermove', 'onMove'], ['pointerup', 'onUp'], ['pointercancel', 'onUp']]) $('#pitchMenu').addEventListener(ev, e => INPUT[f](e)); // where the pointer cannot be handed over
     $('#padCancel').onclick = () => this.closePad();
-    $('#cutSkip').onclick = () => { if (G && G.cut) { SFX.click(); G.advanceCut(true); } };
+    $('#cutSkip').onclick = () => { if (G && G.cut) { SFX.click(); CMD.send('skip', { all: 1 }); } };
     document.querySelectorAll('#mini .mb').forEach(b => b.onclick = () => this.miniTap(+b.dataset.b));
     // stroke canvas
     const sc = $('#stroke'); this.strokeCtx = sc.getContext('2d');
     this.initPad();
     try { const q = localStorage.getItem('hb_q'); if (q) { R.quality = q; $('#btnQuality').textContent = '畫質：' + (q === 'high' ? '高' : '低'); } } catch (e) { }
   },
+  form: 'scrSetup', // the sheet you are filling in: against the computer, or for a friend
   show(id, overlay) {
     if (id === 'scrTitle') this.logoIn(); if (id === 'scrPause') this.pauseFace();
     for (const s of document.querySelectorAll('.screen')) { if (s.id === id) s.hidden = false; else if (!overlay || s.id !== 'scrPause') s.hidden = true; }
@@ -73,11 +74,11 @@ const UI = {
   hideScreens() { for (const s of document.querySelectorAll('.screen')) s.hidden = true; this.closeCard(); },
   // every visit to the cover is a new issue, and a new one comes out every few seconds
   freshCover(id) {
-    const el = k => document.querySelector('.blurb.' + k), c = COVERS[id]; el('v').textContent = c[0] + '！'; el('s').textContent = c[1]; el('q').textContent = REC.team() && Math.random() < 0.4 ? `讀者戰績 ${REC.team()}` : BLURBS[Math.floor(Math.random() * BLURBS.length)];
+    const el = k => document.querySelector('.blurb.' + k), c = COVERS[id]; el('v').textContent = c[0] + '！'; el('s').textContent = c[1]; document.querySelector('.cvFoot .q').textContent = REC.team() && Math.random() < 0.4 ? `讀者戰績 ${REC.team()}` : BLURBS[Math.floor(Math.random() * BLURBS.length)];
     const w = $('.blurbs'); w.classList.remove('in'); void w.offsetWidth; w.classList.add('in');
   },
   logoIn() { const l = $('.logo'); l.classList.remove('in'); void l.offsetWidth; l.classList.add('in'); },
-  pauseFace() { const i = $('.pzTop img'); if (!i.src) { const sp = makeHeroSprite(UMP_HERO); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.umpFoul(1); i.src = this.sticker(toonPicture(sp, 150, 150, { yaw: 0.2, tall: 1.75, cy: 0.8 }), 6).toDataURL(); } },
+  pauseFace() { $('.pzSay span').textContent = NET.on ? '不能停！' : '暫停！'; $('.pzSay small').textContent = NET.on ? `${ROOM.who()}還在場上等你` : '要上廁所的快去！'; $('#btnQuit').textContent = NET.on ? '認輸，回封面' : '不打了，回封面'; const i = $('.pzTop img'); if (!i.src) { const sp = makeHeroSprite(UMP_HERO); sp.look._t = 0.6; sp.yaw = 0; sp.scale = 1; sp.pose = POSE.umpFoul(1); i.src = this.sticker(toonPicture(sp, 150, 150, { yaw: 0.2, tall: 1.75, cy: 0.8 }), 6).toDataURL(); } },
 
   // ---------- portraits ----------
   portrait(h, ppm = 36, front = true, mood = 'proud') {
@@ -163,7 +164,7 @@ const UI = {
 
   // ---------- HUD ----------
   startHud() {
-    $('#hud').hidden = false;
+    $('#hud').hidden = false; $('#btnSay').hidden = !NET.on; $('#sayBox').hidden = $('#netTop').hidden = true;
     this.sayClear(); this.cutEnd(); this.weatherChip(null);
     const [a, h] = G.teams;
     const t0 = document.querySelector('#scorebar .t0 .tn'), t1 = document.querySelector('#scorebar .t1 .tn');
@@ -355,8 +356,8 @@ const UI = {
   },
   toggleBunt() {
     if (!G || !G.isUserOffense() || (G.phase !== 'pre' && G.phase !== 'windup')) return; const T = G.bat; SFX.click();
-    if (T.armed) { this.toast('必殺技準備好了，這一球用打的！'); return; } T.bunt = !T.bunt;
-    if (T.bunt && G.strikes >= 2) this.toast('兩好球短打界外會被三振'); else if (T.bunt && (this.buntHint = (this.buntHint || 0) + 1) < 4) this.hint('球到的時候點左半邊或右半邊，往那邊點', 2.6);
+    if (T.armed) { this.toast('必殺技準備好了，這一球用打的！'); return; } const on = !T.bunt; CMD.send('bunt', { on });
+    if (on && G.strikes >= 2) this.toast('兩好球短打界外會被三振'); else if (on && (this.buntHint = (this.buntHint || 0) + 1) < 4) this.hint('球到的時候點左半邊或右半邊，往那邊點', 2.6);
   },
   hidePitchUI() { $('#aim').hidden = true; this.showPitchMenu(false); },
   showPitchMenu(on) {
@@ -410,7 +411,7 @@ const UI = {
   showThrowSelect(f, opts) {
     this.mode = 'throw'; this.throwOpts = opts;
     const best = bestThrow(opts), rec = best ? best.base : -1; // the bag that hops is the one your own coach would choose
-    this.buildBaseBtns([0, 1, 2, 3].map(b => ({ base: b, label: `<small>傳</small>${['本壘', '一壘', '二壘', '三壘'][b]}`, rec: b === rec })), b => { SFX.click(); doThrow(f, b); });
+    this.buildBaseBtns([0, 1, 2, 3].map(b => ({ base: b, label: `<small>傳</small>${['本壘', '一壘', '二壘', '三壘'][b]}`, rec: b === rec })), b => { SFX.click(); CMD.send('throw', { b }); });
     this.hint('點壘包決定傳球', 1.4, 'throw');
   },
   hideThrowSelect() { if (this.mode === 'throw') { this.mode = null; this.clearBaseBtns(); } },
@@ -453,23 +454,22 @@ const UI = {
     this.buildBaseBtns(list, base => {
       const it = list.find(l => l.base === base); if (!it) return;
       const r = it.runner; if (r.state === 'out' || r.state === 'scored') return; /* he is home already */ SFX.click();
-      if (it.act === 'go') { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.wait = null; r.userHold = false; if (r.s === 0 && FLD.catchFly) r.tagged = true; }
-      else { r.dir = -1; r.tgt = r.base; r.userHold = true; }
+      CMD.send('run', { id: r.pl.id, go: it.act === 'go' ? 1 : 0 });
       this.runSig = '';
     });
   },
   miniTap(b) {
     if (G && G.phase === 'play') { // as good as the signs in the bags
-      if (FLD.throwSel) { SFX.click(); doThrow(FLD.throwSel.holder, b % 4); return; }
+      if (FLD.throwSel) { if (G.isUserDefense()) { SFX.click(); CMD.send('throw', { b: b % 4 }); } return; }
       const q = this.mode === 'run' && this.baseBtns.find(x => x.base === b % 4); if (q) q.tap(); return;
     }
-    if (G && G.isUserDefense() && G.phase === 'pre') { const q = FLD.runners.find(x => x.base === b && x.state === 'base'); if (q) { SFX.click(); G.pickoff(q); } return; }
+    if (G && G.isUserDefense() && G.phase === 'pre') { const q = FLD.runners.find(x => x.base === b && x.state === 'base'); if (q) { SFX.click(); CMD.send('pick', { b }); } return; }
     if (!G || !G.isUserOffense() || (G.phase !== 'pre' && G.phase !== 'batterUp')) return;
     const r = FLD.runners.find(x => x.base === b - 1 && x.state === 'base');
     if (!r) return;
     if (!r.stealing && FLD.runners.some(o => o.base === b && !o.stealing)) { this.toast('前面的壘包有人'); return; }
-    r.stealing = !r.stealing; SFX.click();
-    this.toast(r.stealing ? `${r.pl.hero.name} 準備盜${['', '一', '二', '三', '本'][b]}壘！` : '取消盜壘');
+    const on = !r.stealing; SFX.click(); CMD.send('steal', { b, on });
+    this.toast(on ? `${r.pl.hero.name} 準備盜${['', '一', '二', '三', '本'][b]}壘！` : '取消盜壘');
   },
   ring(A) {
     const el = $('#ring'); if (!A) { if (!el.hidden) el.hidden = true; return; }
@@ -535,12 +535,13 @@ const UI = {
     SFX.click();
     const hero = ABIL.activeHero(G, G.user);
     this.padHero = hero;
-    $('#pad').hidden = false; G.padOpen = true;
+    $('#pad').hidden = false; G.padOpen = true; if (NET.on) CMD.send('wait', { s: 8, k: 'pad' });
     document.querySelector('#pad .padtitle').textContent = hero.hero.active.name; $('#pad .padhead img').src = this.face(hero.hero);
     document.querySelector('#pad .padmsg').textContent = '';
     this.drawPad([]);
   },
-  closePad() { $('#pad').hidden = true; if (G) G.padOpen = false; },
+  closePad() { if (NET.on && G && G.padOpen) CMD.send('wait', { s: 0 }); $('#pad').hidden = true; if (G) G.padOpen = false; },
+  foeAims() { this.hint(`${G.batter.hero.name}打中了！正在瞄準……`, 2.6, 'pitch'); },
   drawPad(pts) {
     const g = this.padCtx, cv = g.canvas, W = cv.width;
     g.clearRect(0, 0, W, W);
@@ -559,7 +560,7 @@ const UI = {
     const msg = document.querySelector('#pad .padmsg');
     if (score >= 0.72) {
       msg.style.color = '#ffd21c'; msg.textContent = '發動！';
-      setTimeout(() => { this.closePad(); if (ABIL.canUse(G, G.user)) ABIL.activate(G, G.user, score); }, 180);
+      setTimeout(() => { if (!G) return; if (NET.on) G.padOpen = false; this.closePad(); CMD.send('spec', { q: score }); }, 180);
     } else {
       msg.style.color = '#ffb0a0'; msg.textContent = '畫歪了，再畫一次';
       setTimeout(() => this.drawPad([]), 400);
@@ -621,9 +622,9 @@ const UI = {
       else { const k = r.t / 0.35; g.strokeStyle = `rgba(255,240,200,${(1 - k) * 0.9})`; g.lineWidth = 4; g.beginPath(); g.arc(r.x, r.y, 14 + k * 46, 0, TAU); g.stroke(); }
     }
     // batting aim: arrow from the ball shows where it will go
-    if (G.phase === 'aim' && G.aim) {
+    if (G.phase === 'aim' && G.aim && G.isUserOffense()) {
       const A = G.aim, s = worldToScreen(FLD.ball.pos);
-      const sx = clamp(A.dx / (innerWidth * 0.16), -1, 1), sy = clamp(-A.dy / (innerHeight * 0.1), -1, 1);
+      const sx = clamp(A.dx, -1, 1), sy = clamp(-A.dy, -1, 1);
       const ang = (-90 + sx * 40) * DEG, len = 70 + A.power * 110;
       const ex = s[0] + Math.cos(ang) * len, ey = s[1] + Math.sin(ang) * len;
       const col = sy > 0.35 ? '#ffd21c' : sy < -0.35 ? '#ff7b17' : '#ffffff', hx = Math.cos(ang), hy = Math.sin(ang), w0 = 5, w1 = 13; // a fat hand-drawn arrow
@@ -646,7 +647,7 @@ const UI = {
     $('#hud').hidden = true; this.clearBaseBtns(); this.closePad();
     const [a, h] = G.teams, W = G.winner < 0 ? null : G.teams[G.winner], L = W ? G.teams[1 - G.winner] : null, won = G.winner === G.user, d = Math.abs(a.runs - h.runs), pick = l => l[Math.floor(Math.random() * l.length)], ti = $('#scrOver .ov-title');
     ti.textContent = !W ? '打到天亮！' : G.koWin ? '全部躺平！' : d >= 6 ? '痛宰！' : d === 1 ? '驚險過關！' : '拿下！'; ti.classList.toggle('lost', !!W && !won);
-    $('.nwSub').textContent = !W ? `${a.meta.name} ${a.runs}：${h.runs} ${h.meta.name}　主審：我要回家` : G.koWin ? `${W.meta.name}把${L.meta.name}打到湊不出六個人` : G.mercy ? `差 ${d} 分，主審看不下去，比賽提前結束` : `${W.meta.name} ${Math.max(a.runs, h.runs)}：${Math.min(a.runs, h.runs)} ${L.meta.name}${won ? '' : '　你沒有看錯，是你輸了'}`;
+    $('.nwSub').textContent = !W ? `${a.meta.name} ${a.runs}：${h.runs} ${h.meta.name}　主審：我要回家` : G.koWin ? `${W.meta.name}把${L.meta.name}打到湊不出六個人` : G.mercy ? `差 ${d} 分，主審看不下去，比賽提前結束` : `${W.meta.name} ${Math.max(a.runs, h.runs)}：${Math.min(a.runs, h.runs)} ${L.meta.name}${won ? '' : '　你沒有看錯，是你輸了'}`; if (G.net) $('.nwSub').textContent += W ? won ? `　${G.net}說他要再練練` : `　${G.net}笑得很大聲` : '';
     const now = new Date(); $('.nwDate').innerHTML = `天曆 ${now.getMonth() + 1} 月 ${now.getDate()} 日<br>${pick(['晴時多雲偶有落雷', '局部地區掉烏龜', '降雨機率要問龍王', '紫外線：后羿等級'])}`;
     // man of the match
     const T0 = W || a; const M = bestOf(T0), what = [M.sHR && `${M.sHR} 發全壘打`, M.sH && `${M.sH} 支安打`, M.sRBI && `${M.sRBI} 分打點`, M.sK && `${M.sK} 次三振`, M.sKO && `打趴 ${M.sKO} 人`].filter(Boolean).slice(0, 3).join('、');
@@ -656,9 +657,9 @@ const UI = {
     $('.nwText').innerHTML = `<b>${M.hero.name}</b>昨天${what ? `繳出 ${what}的成績` : '從頭到尾都站得很帥'}，賽後表示：「${pick(['我只是想早點下班', '剛好球自己撞過來', '這都要感謝我的早餐', '下一題', '其實我看不懂規則', '我媽有來看'])}。」` + (n ? `比賽因為${lg.slice(0, 2).map(([k]) => GN[k]).join('和')}等狀況中斷 ${n} 次，主審說他「已經習慣了」。` : '整場比賽居然沒有動物闖入，球迷紛紛要求退票。') + (L ? `${L.meta.name}總教練拒絕受訪，並把記者的椅子拿走了。` : '');
     const N = Math.max(G.innings, G.inning); let t = '<table><tr><th></th>' + Array.from({ length: N }, (_, i) => `<th>${i + 1}</th>`).join('') + '<th>分</th><th>安</th><th>失</th></tr>';
     for (const T of G.teams) t += `<tr><th style="color:${T.meta.color}">${T.meta.short}</th>` + Array.from({ length: N }, (_, i) => `<td>${T.line[i] === undefined ? (i < G.inning ? 'x' : '') : T.line[i]}</td>`).join('') + `<td><b>${T.runs}</b></td><td>${T.hits}</td><td>${T.errors}</td></tr>`;
-    $('#scrOver .ov-line').innerHTML = t + '</table>'; REC.add(G); $('.bxT').innerHTML = REC.box(G); $('.nwBox2').open = false; { const s = REC.team(), k = REC.streak(), el = $('.nwRec'); el.textContent = s ? `你的戰績　${s}${k ? `（${k}）` : ''}` : ''; el.hidden = !s; }
+    $('#scrOver .ov-line').innerHTML = t + '</table>'; REC.add(G); $('.bxT').innerHTML = REC.box(G); $('.nwBox2').open = false; { const s = REC.team(), k = REC.streak(), el = $('.nwRec'); el.textContent = s ? `你的戰績　${s}${k ? `（${k}）` : ''}${G.net ? `\n${REC.net()}` : ''}` : ''; el.hidden = !s; }
     $('.nwHurt').innerHTML = '<b>送醫名單</b>' + (G.koLog.length ? G.koLog.join('、') + `，共 ${G.koLog.length} 位。均無大礙，只是臉腫了。` : '今天沒有人被打飛，醫護室免費供應茶水。');
     $('.nwAd').innerHTML = pick(['<b>蟠桃大特價</b>三千年一熟，今天剛好熟。買一送長生不老。', '<b>避雷針</b>宙斯牌。被雷打到雙倍奉還。', '<b>徵捕手</b>不怕痛、會相撲者佳。供膳宿、附熊。', '<b>龍宮旅行社</b>三天兩夜。回來時請自備假牙。', '<b>尋鎚啟事</b>拾獲者請勿嘗試拿起。索爾 敬上', '<b>豆腐吃到飽</b>牛魔王推薦。本店不賣牛肉。', '<b>縫衣針出租</b>可當劍、可當球棒。一寸法師針線行']);
-    setTimeout(() => this.show('scrOver'), 1200);
+    ROOM.result(); setTimeout(() => this.show('scrOver'), 1200);
   },
 };

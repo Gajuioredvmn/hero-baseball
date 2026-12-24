@@ -131,7 +131,7 @@ function startBallInPlay(contact) {
     else if (r.forced || twoOut) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
     else {
       // on the ground, and nobody pushes him: off the bat he judges whether he can beat the throw. A misjudgement now and then
-      const his = (SEG - r.s) / r.pl.runSpeed + 0.1, nerve = (r.base === 3 ? 0.05 : 0.2) + (G.outs ? 0 : 0.12) + (G.isUserOffense() ? 0.08 : gauss() * 0.13), can = his + nerve < clear((r.base + 1) % 4);
+      const his = (SEG - r.s) / r.pl.runSpeed + 0.1, nerve = (r.base === 3 ? 0.05 : 0.2) + (G.outs ? 0 : 0.12) + (G.humanOff() ? 0.08 : gauss() * 0.13), can = his + nerve < clear((r.base + 1) % 4);
       if ((can || r.stealing) && !FLD.runners.some(o => o.base === r.base + 1 && o.dir <= 0 && !o.isBatter)) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; }
       else { r.dir = r.s > 0.01 ? -1 : 0; r.tgt = r.base; if (r.dir) r.state = 'run'; }
     }
@@ -274,7 +274,7 @@ function fieldUpdate(dt) {
     const H = b.holder;
     if (H.hotT > 0) { H.hotT -= dt; const k = H.sprite.scale || 1, u = H.hotT * 11, s = Math.sin(u); b.pos = vadd(H.pos, [Math.cos(H.yaw) * 0.16 * s * k + Math.sin(H.yaw) * 0.36 * k, (0.74 + Math.abs(Math.cos(u)) * 0.34) * k + H.lift, -Math.sin(H.yaw) * 0.16 * s * k + Math.cos(H.yaw) * 0.36 * k]); } // from one hand to the other
     else if (H.noseT > 0) { H.noseT -= dt; const k = H.sprite.scale || 1; b.pos = vadd(H.pos, [Math.sin(H.yaw) * 0.3 * k, 1.02 * k + H.lift, Math.cos(H.yaw) * 0.3 * k]); }
-    else b.pos = H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : H.dove === 'rob' && H.lift > 0 && H.sprite.J ? CLASH.tip(H) : H.sprite.J ? handAt(H, H.gloveHand) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
+    else b.pos = SIM.on && !H.dive ? vadd(H.pos, [0, 0.8 + H.lift, 0]) : heldAt(H); // where his hand is depends on when he was last drawn: with two phones that is for the picture only (see drawBall)
   }
   // fair/foul decision
   if (b.standsOut && !b.gr) { b.standsOut = false; if (b.fairDecided && b.fair) { b.gr = true; b.dead = false; } else { b.fairDecided = false; decideFoul(b); } }
@@ -493,7 +493,7 @@ function secureCatch(f, b, how) {
 }
 // out of the glove, a step, and throw. (Your own men lose that time while you pick the base)
 const HANDS = { LF: 0.3, CF: 0.3, RF: 0.3, P: 0.48, C: 0.45 }, handsT = f => ((HANDS[f.fpos] || 0.54) + (10 - TAC.glove(f)) * 0.014) * (G.contact && G.contact.bunt && !G.stealPlay ? 0.42 : 1); // (a bunt is scooped up on the run)
-const release = f => handsT(f) + rand() * 0.14 - (G.isUserDefense() && !G.autoAll ? 0.2 : 0);
+const release = f => handsT(f) + rand() * 0.14 - (G.humanDef() ? 0.2 : 0);
 // full-stretch dive when the ball is about to get past (fly ball dropping in front, hard grounder going by)
 function tryDive(f, b, reach, near) {
   if (f.dive || f.lift > 0 || f.hasBall || f.catchCD > 0 || b.phantom) return false;
@@ -528,7 +528,7 @@ function tryRobHR(b) {
   if (!A) for (const f of fielderList()) { if (!ableFielder(f) || f.hasBall) continue; const d = vdistXZ(f.pos, b.pos); if (d < bd) { bd = d; best = f; } }
   if (!best) return false;
   if (MAIN.debugPlays) console.log('LOG robtry ' + best.hero.name + ' ' + b.pos[1].toFixed(1));
-  const p = A && A.got === undefined && A.high ? 0 : TAC.askP(FLD.rob, (0.22 + TAC.glove(best) * 0.03) * (G.isUserOffense() ? 0.5 : 1) + (best.hero.passive.id === 'skyLeap' ? 0.3 : 0));
+  const p = A && A.got === undefined && A.high ? 0 : TAC.askP(FLD.rob, (0.22 + TAC.glove(best) * 0.03) * (G.humanOff() && !G.humanDef() ? 0.5 : 1) + (best.hero.passive.id === 'skyLeap' ? 0.3 : 0));
   if (A) { best.lift = Math.max(best.lift, b.pos[1] - 1.2); best.liftV = 0; best.setAnim('jump'); } else { best.liftV = Math.sqrt(2 * 18 * Math.max(0.4, b.pos[1] - 1.25)); best.lift = 0.01; best.setAnim('jump'); }
   if (!A) { const dx = b.pos[0] - best.pos[0], dz = b.pos[2] - best.pos[2], L = Math.hypot(dx, dz) || 1, go = Math.max(0, L - 0.45); best.flyVel = [dx / L * go * 3, 0, dz / L * go * 3]; best.yaw = Math.atan2(dx, dz); } // lunge at the wall
   if (FLD.ask && FLD.ask.got === undefined) TAC.askEnd();
@@ -543,11 +543,11 @@ function tryRobHR(b) {
 function decideThrow(f) {
   if (G.stealPlay === 'pick' && !FLD.runners.some(r => r.dir > 0 && r.state === 'run')) { f.hasBall = true; FLD.settle = true; return; }
   const running = FLD.runners.some(r => r.state !== 'out' && r.state !== 'scored' && (r.dir !== 0 || r.mustReturn || r.s > 0.3));
-  if (G.isUserDefense() && !G.autoAll && running && G.outs < 3) {
+  if (G.humanDef() && running && G.outs < 3) {
     const opts = throwOptions(f);
     FLD.throwSel = { holder: f, time: 1.6, opts };
     G.timeScale = 0.22;
-    UI.showThrowSelect(f, opts);
+    if (G.isUserDefense()) UI.showThrowSelect(f, opts);
     return;
   }
   aiThrow(f, false);
@@ -631,6 +631,7 @@ function doThrow(f, base) {
   recv.task = { k: 'recv', base };
   throwTo(f, recv, base);
 }
+const heldAt = H => H.dive ? vadd(H.pos, [H.dive.ux * 0.55, 0.3, H.dive.uz * 0.55]) : H.dove === 'rob' && H.lift > 0 && H.sprite.J ? CLASH.tip(H) : H.sprite.J ? handAt(H, H.gloveHand) : vadd(H.pos, [0, 0.8 + H.lift, 0]);
 function throwTo(f, recv, base) {
   const b = FLD.ball;
   f.hasBall = false;
@@ -765,9 +766,9 @@ function aiRunnerContinue(r) {
   if (FLD.ball.hr) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; r.boost = 0.62; return; } // home run trot
   if (TAC.ahead(r)) { r.cmd = null; r.goExtra = false; return; } // the next bag is taken
   if (r.cmd === 'go') { r.cmd = null; r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; return; }
-  if (r.goExtra && !(G.isUserOffense() && r.userHold)) { r.goExtra = false; r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; return; }
+  if (r.goExtra && !(G.humanOff() && r.userHold)) { r.goExtra = false; r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; return; }
   if (r.cmd === 'hold') { r.cmd = null; return; }
-  if (G.isUserOffense() && r.userHold) return;
+  if (G.humanOff() && r.userHold) return;
   const b = FLD.ball;
   if (FLD.catchFly && !r.tagged) return;
   if (b.state === 'held' && b.holder && FLD.settle) return;
@@ -780,7 +781,7 @@ function aiRunnerContinue(r) {
 }
 function aiRunnerTagUp(r) {
   if (!FLD.catchFly || TAC.ahead(r)) return;
-  const mine = G.isUserOffense() && !G.autoAll; if (mine && r.userHold) return; // yours goes by himself only when it is plain sailing; a closer call is up to you
+  const mine = G.humanOff(); if (mine && r.userHold) return; // yours goes by himself only when it is plain sailing; a closer call is up to you
   const next = r.base + 1;
   const myT = SEG / r.pl.runSpeed;
   const defT = defenseTimeTo(next % 4);
@@ -856,7 +857,7 @@ function checkPlayEnd(dt) {
   for (const r of FLD.runners) {
     if (r.tagUp && b.landed && !FLD.catchFly && r.state === 'base' && r.dir === 0) { r.tagUp = false; if (r.forced) { r.dir = 1; r.tgt = r.base + 1; r.state = 'run'; } else TAC.tryAdvance(r, 0.15); } // it dropped in
     // he stayed on his bag, but now it has got through, or they are throwing it somewhere else
-    if (look && r.state === 'base' && r.dir === 0 && r.base < 4 && !r.tagUp && !r.mustReturn && !FLD.catchFly && !FLD.settle && !(G.isUserOffense() && r.userHold) && (b.state === 'loose' || b.state === 'throw' && b.thr.base !== (r.base + 1) % 4)) TAC.tryAdvance(r, G.isUserOffense() ? 0.4 : 0.3);
+    if (look && r.state === 'base' && r.dir === 0 && r.base < 4 && !r.tagUp && !r.mustReturn && !FLD.catchFly && !FLD.settle && !(G.humanOff() && r.userHold) && (b.state === 'loose' || b.state === 'throw' && b.thr.base !== (r.base + 1) % 4)) TAC.tryAdvance(r, G.humanOff() ? 0.4 : 0.3);
     if (r.state !== 'run' || r.mustReturn) continue;
     if (r.wait != null && r.s >= r.wait - 0.01) {
       if (FLD.catchFly) { r.mustReturn = true; }

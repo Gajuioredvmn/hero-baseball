@@ -11,6 +11,7 @@ const REC = {
   add(G) {
     if (G.autoAll || G.user < 0 || G.recorded) return; G.recorded = true; const d = this.load(), T = G.teams[G.user], won = G.winner === G.user;
     if (G.winner < 0) { d.t++; d.run = 0; } else if (won) { d.w++; d.run = d.run > 0 ? d.run + 1 : 1; } else { d.l++; d.run = d.run < 0 ? d.run - 1 : -1; }
+    if (G.net) { const n = d.n || (d.n = [0, 0, 0]); n[G.winner < 0 ? 2 : won ? 0 : 1]++; } // against somebody with a phone of his own
     const pk = d.pk || (d.pk = {}), q = pk[PARK.id] || (pk[PARK.id] = [0, 0]); if (won) q[0]++; else if (G.winner >= 0) q[1]++; // which parks you have won in
     const K = { ab: 'sAB', h: 'sH', d: 's2B', t: 's3B', hr: 'sHR', r: 'sR', bi: 'sRBI', bb: 'sBB', so: 'sSO', sb: 'sSB', ko: 'sKO', o: 'sOuts', pr: 'sPR', ph: 'sPH', pk: 'sK', pb: 'sPBB' };
     for (const id in T.players) { const p = T.players[id]; if (!this.played(T, p)) continue; const q = d.p[id] || (d.p[id] = { g: 0 }); q.g++; for (const k in K) if (p[K[k]]) q[k] = (q[k] || 0) + p[K[k]]; }
@@ -19,6 +20,7 @@ const REC = {
   avg: (h, ab) => ab ? (h / ab >= 1 ? '1.000' : (h / ab).toFixed(3).slice(1)) : '.000',
   ip: o => `${Math.floor((o || 0) / 3)}${(o || 0) % 3 ? '.' + o % 3 : ''}`, // 2.1 = two innings and one out
   team() { const d = this.load(); return d.w + d.l + d.t ? `${d.w} 勝 ${d.l} 敗${d.t ? ` ${d.t} 和` : ''}` : ''; },
+  net() { const n = this.load().n; return n ? `對真人 ${n[0]} 勝 ${n[1]} 敗${n[2] ? ` ${n[2]} 和` : ''}` : ''; },
   streak() { const r = this.load().run; return r > 1 ? `${r} 連勝中` : r < -1 ? `${-r} 連敗中` : ''; },
   // one line for the back of the card
   career(h) {

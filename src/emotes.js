@@ -54,6 +54,7 @@ function bestOf(T) { const l = Object.values(T.players), s = p => (p.sHR || 0) *
 Object.assign(GAME_API, {
   // the last scene. Winning: the hero is tossed in the air, a little too high. Losing: the team kneels in the dirt and takes some home
   startFinale(done) {
+    if (NET.on) NET.finish(); // from here on each phone shows its own ending
     const self = this, won = this.winner === this.user || this.user < 0, tie = this.winner < 0, W = tie ? this.teams[0] : this.teams[this.winner], L = this.teams[1 - W.side]; EMO.clear(); this.chase = null; this.gagCam = null; FLD.runners = []; FLD.ball.reset(); this.slowmo = 1; this.slowT = 0; this.launchCam = 0; this.camHold = 0; this.timeScale = 1;
     for (const T of this.teams) for (const id in T.players) { const p = T.players[id]; p.sprite.visible = false; p.task = null; p.hasBall = false; p.dive = null; p.stun = 0; p.dizzy = 0; p.lift = 0; p.liftV = 0; p.flyVel = null; p.nap = 0; p.cry = 0; p.to = null; }
     const put = (p, pos, yaw, k, x) => { p.pos = vcopy(pos); p.yaw = yaw; p.sprite.visible = true; p.setAnim(k, Object.assign({}, x)); }, squad = (T, not, n) => Object.values(T.players).filter(p => !p.ko && p !== not).slice(0, n), walk = (l, dt, v) => { for (const p of l) if (p.to) { const d = vsub(p.to, p.pos), q = Math.hypot(d[0], d[2]); if (q > 0.08) { const k = Math.min(1, dt * v / q); p.pos = [p.pos[0] + d[0] * k, 0, p.pos[2] + d[2] * k]; p.yaw = Math.atan2(d[0], d[2]); if (p.anim.k !== 'run') p.setAnim('run', { runner: 1 }); } else { p.to = null; if (p.then) p.then(p); } } }, U = this.ump;

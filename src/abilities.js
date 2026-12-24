@@ -28,7 +28,7 @@ const ABIL = {
       case 'thiefGod': { const st = O.gauge; O.gauge = 0; T.gaugeAfter = Math.min(100, st); T.armed = { id: 'thiefGod', kind: 'bat', by: hero }; after = () => { UI.stealGauge(T === G.teams[G.user]); G.gauge(T, T.gaugeAfter || 0); UI.updateGauges(); UI.toast(`偷走了 ${Math.round(st)}% 必殺槽！`); }; break; }
       case 'petrify': {
         const fl = fielderList().filter(f => f.fpos !== 'P' && f.fpos !== 'C' && !(f.petrify > 0));
-        fl.sort(() => rand() - 0.5);
+        shuffle(fl);
         const already = fielderList().filter(f => f.petrify > 0).length, V = fl.slice(0, Math.max(0, 3 - already));
         for (const f of V) f.petrify = 999;
         T.armed = null; after = () => { for (const f of V) turnToStone(f); UI.toast('三名野手被石化了！'); }; break;
@@ -61,7 +61,7 @@ const ABIL = {
       p.T = vdist(p.P0, p.P1) / kmh2sim(p.kmh) * (p.fn ? 1.12 : 1);
       if (id === 'shadowTrick') {
         // the ball splits into a pack of look-alikes arriving at slightly different moments; only the real one has a shadow
-        const slots = [[-0.34, 0.2], [0.32, 0.24], [-0.26, -0.22], [0.28, -0.2], [0.02, 0.36]].sort(() => rand() - 0.5).slice(0, 4);
+        const slots = shuffle([[-0.34, 0.2], [0.32, 0.24], [-0.26, -0.22], [0.28, -0.2], [0.02, 0.36]]).slice(0, 4);
         p.clones = slots.map(o => ({ off: [o[0] + gauss() * 0.04, o[1] + gauss() * 0.04], T: p.T * (1 + rrange(-0.1, 0.1)), split: rrange(0.12, 0.22) }));
       }
     }

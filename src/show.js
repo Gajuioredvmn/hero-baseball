@@ -3,17 +3,17 @@
 const guard = (fn, fail) => { try { return fn(); } catch (e) { console.error('show: ' + (e && e.stack || e)); if (fail) fail(); } };
 const SHOW = {
   actors: [], bubbles: [], timers: [], confetti: 0, _acc: 0,
-  after(sec, fn) { this.timers.push({ t: sec, fn, g: G }); }, // on the clock of the game: waits in slow motion and while paused
+  after(sec, fn) { this.timers.push({ t: sec, fn: SIM.on && SIM.cos ? cosy(fn) : fn, g: G }); }, // on the clock of the game: waits in slow motion and while paused
   // actor: { m: prop name | fn(a), pos, yaw, scale, rot, sq, life, upd(a, dt), shadow }
-  add(a) { a = Object.assign({ pos: [0, 0, 0], yaw: 0, scale: 1, t: 0, life: 3, tag: this.tag }, a); this.actors.push(a); return a; },
+  add(a) { a = Object.assign({ pos: [0, 0, 0], yaw: 0, scale: 1, t: 0, life: 3, tag: this.tag }, a); if (SIM.on && SIM.cos) for (const k of ['upd', 'end']) if (a[k]) a[k] = cosy(a[k]); this.actors.push(a); return a; },
   clear() { this.actors = []; this.timers = []; ST.awol = 0; for (const b of this.bubbles) b.el.remove(); this.bubbles = []; this.confetti = 0; EMO.clear(); },
   update(dt) {
     EMO.update(dt); if (this.timers.length) { const due = []; this.timers = this.timers.filter(q => (q.t -= dt) > 0 || !due.push(q)); for (const q of due) if (q.g === G) guard(q.fn); }
     for (let i = this.actors.length - 1; i >= 0; i--) { const a = this.actors[i]; a.t += dt; if (a.upd) guard(() => a.upd(a, dt), () => { a.dead = true; a.end = null; }); if (a.t >= a.life || a.dead) { if (a.end) guard(() => a.end(a)); const k = this.actors.indexOf(a); if (k >= 0) this.actors.splice(k, 1); } }
-    if (this.confetti > 0 && R.camPos) { // paper streamers drifting down in front of the lens
+    if (this.confetti > 0 && R.camPos) COS(() => { // paper streamers drifting down in front of the lens
       this.confetti -= dt; this._acc += dt * 46; const C = [[1, 0.24, 0.2], [1, 0.84, 0.2], [0.2, 0.55, 1], [0.3, 0.85, 0.45], [1, 0.5, 0.75], [1, 1, 1]];
       while (this._acc >= 1) { this._acc -= 1; const d = rrange(3.5, 13), p = vadd(vmad(vmad(R.camPos, R.camFwd, d), R.camRight, gauss() * d * 0.34), [0, d * rrange(0.25, 0.62), 0]), c = C[Math.floor(rand() * 6)]; FX.emit({ x: p[0], y: p[1], z: p[2], vx: gauss() * 0.7, vy: -rrange(0.5, 1.6), vz: gauss() * 0.7, life: rrange(1.6, 2.8), size: rrange(0.05, 0.1) * (0.7 + d * 0.05), r: c[0], g: c[1], b: c[2], grav: 0.5, drag: 0.4 }); }
-    }
+    });
     if (G) for (const T of G.teams) for (const id in T.players) { // knocked clean out of the park: off he goes, a twinkle in the sky
       const p = T.players[id], k = p.koFly; if (!k) continue; k.t += dt; p.lift += k.v[1] * dt; k.v[1] -= 7 * dt; p.pos = [p.pos[0] + k.v[0] * dt, 0, p.pos[2] + k.v[2] * dt]; p.yaw += dt * 14;
       if (rand() < 0.7) FX.emit({ x: p.pos[0], y: p.lift + 0.6, z: p.pos[2], life: 0.7, size: 0.7, grow: 0.8, r: 1, g: 0.97, b: 0.9, a: 0.6, soft: true, dust: true, fa: true });

@@ -1,0 +1,2 @@
+const { WebSocketServer } = require('ws'); const S = new WebSocketServer({ port: +process.argv[2], host: '127.0.0.1' });
+S.on('connection', (c, q) => { c.room = q.url; c.on('message', m => { for (const o of S.clients) if (o !== c && o.room === c.room && o.readyState === 1) o.send(m.toString()); }); c.on('close', () => { for (const o of S.clients) if (o.room === c.room && o.readyState === 1) o.send(JSON.stringify({ gone: c.peer })); }); c.on('message', m => { try { c.peer = JSON.parse(m).peer || c.peer; } catch (e) { } }); });

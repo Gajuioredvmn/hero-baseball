@@ -201,13 +201,13 @@ Object.assign(TAC, {
 // ---------------- the great catch: the fielder leaves his feet by himself, whether he holds on to it is up to your timing ----------------
 Object.assign(TAC, {
   ask(k, f, T) {
-    if (!G.isUserDefense() || T < 0.08 || FLD.ask) return null;
+    if (!G.humanDef() || T < 0.08 || FLD.ask) return null;
     const slow = clamp(T / 0.95, 0.12, 0.38); G.slowT = 2.2; G.slowK = slow; SFX.whistleUp && k === 'rob' && SFX.whistleUp();
-    if ((this.askN = (this.askN || 0) + 1) < 4) UI.hint('圈圈重疊時點螢幕！', 1.6, 'throw');
+    if (G.isUserDefense() && (this.askN = (this.askN || 0) + 1) < 4) UI.hint('圈圈重疊時點螢幕！', 1.6, 'throw');
     return (FLD.ask = { k, f, T, t: 0, slow, got: undefined, word: '' });
   },
-  askTap() {
-    const A = FLD.ask, d = (A.t - A.T) / A.slow, e = Math.abs(d); A.got = e < 0.12 ? 2 : e < 0.26 ? 1 : 0; A.word = A.got === 2 ? '完美！' : A.got ? '不錯！' : d < 0 ? '太早！' : '太晚！';
+  askTap(at) { // at: when the finger came down
+    const A = FLD.ask, d = ((at === undefined ? A.t : Math.min(at, A.t)) - A.T) / A.slow, e = Math.abs(d); A.got = e < 0.12 ? 2 : e < 0.26 ? 1 : 0; A.word = A.got === 2 ? '完美！' : A.got ? '不錯！' : d < 0 ? '太早！' : '太晚！';
     if (A.got === 2) { SFX.kSting && SFX.kSting(true); FX.punch = Math.max(FX.punch || 0, 0.6); } else SFX.click(); A.left = 0.4;
   },
   askTick(dt) {
@@ -228,7 +228,7 @@ Object.assign(TAC, {
   // a home run that will just clear the wall, with somebody under it
   // the moment it is hit: which of them can be under it in time? Gods run faster when it matters. Only the really big ones are out of everybody's reach
   hrPlan() {
-    const e = FLD.hrAt, mine = G.isUserDefense(), up = e.p[1] - FIELD.fenceH, r = Math.hypot(e.p[0], e.p[2]), k = (r - 1.3) / r, p = [e.p[0] * k, 0, e.p[2] * k], a = TUNE.acc * MTR * 1.7; let best = null, bq = 2.1, bv = 0;
+    const e = FLD.hrAt, mine = G.humanDef(), up = e.p[1] - FIELD.fenceH, r = Math.hypot(e.p[0], e.p[2]), k = (r - 1.3) / r, p = [e.p[0] * k, 0, e.p[2] * k], a = TUNE.acc * MTR * 1.7; let best = null, bq = 2.1, bv = 0;
     for (const f of [FLD.fielders.LF, FLD.fielders.CF, FLD.fielders.RF]) {
       if (!ableFielder(f)) continue; const wing = f.hero.passive.id === 'skyLeap'; if (up > (wing ? 7.5 : 5.5)) continue; // the Tengu flies: he gets to higher ones than anybody
       const T = e.t - 0.6 - reactTime(f), D = T * T - 2 * vdistXZ(f.pos, p) / a; if (T <= 0 || D < 0) continue; const v = a * (T - Math.sqrt(D)), q = v / f.runSpeed / (wing ? 1.3 : 1); if (q < bq) { bq = q; best = f; bv = v; }
@@ -236,7 +236,7 @@ Object.assign(TAC, {
     if (best && (mine || CLASH.always || rand() < (best.hero.passive.id === 'skyLeap' ? 1 : { easy: 0.6, normal: 0.8, hard: 1 }[G.diffName] || 0.8))) FLD.hrMan = { f: best, p, a, v: Math.max(bv * 1.05, best.runSpeed) }; // his men do not try it every time
   },
   robWatch() {
-    const e = FLD.hrAt, left = e.t - FLD.playT, mine = G.isUserDefense(); if (left > 0.5) return; const M = FLD.hrMan, best = M && M.f; FLD.hrAt = FLD.hrMan = null; if (left < 0.1 || !best || !ableFielder(best) || best.hasBall || vdistXZ(best.pos, e.p) > 2.6) return; const up = e.p[1] - FIELD.fenceH;
+    const e = FLD.hrAt, left = e.t - FLD.playT, mine = G.humanDef(); if (left > 0.5) return; const M = FLD.hrMan, best = M && M.f; FLD.hrAt = FLD.hrMan = null; if (left < 0.1 || !best || !ableFielder(best) || best.hasBall || vdistXZ(best.pos, e.p) > 2.6) return; const up = e.p[1] - FIELD.fenceH;
     const A = FLD.rob = mine ? this.ask('rob', best, left - 0.05) : { k: 'rob', f: best, t: 0 }; if (!A) return; // the ring closes a moment before the ball is there
     if (!mine) { G.slowT = Math.max(G.slowT || 0, 0.9); G.slowK = 0.4; } // your own home run: hold your breath
     const r = Math.hypot(e.p[0], e.p[2]), k = (r - 0.62) / r; A.spot = [e.p[0] * k, 0, e.p[2] * k]; A.high = mine && up > 1; A.H = Math.max(0.5, e.p[1] - 1.2); A.from = vcopy(best.pos); A.end = left;
@@ -248,7 +248,7 @@ const FIELD_OF = { C: 'C', '1B': 'I', '2B': 'I', '3B': 'I', SS: 'I', LF: 'O', CF
 Object.defineProperty(FLD, 'shift', { get: () => (G && G.fld && G.fld.shift) || '' });
 Object.assign(TAC, {
   // a little longer between pitches while you have signs to give
-  pause: () => G.isUserOffense() && FLD.runners.some(r => r.base < 3) ? 0.7 : 0,
+  pause: () => G.humanOff() && FLD.runners.some(r => r.base < 3) ? 0.7 : 0,
   // who can still be sent in. Once a man has been taken out he stays out
   free(T) { const l = T.bench.filter(p => !p.ko && !p.inGame && !p.gone); if (T.rp && !T.rpUsed && !T.rp.ko && !T.rp.inGame && !T.rp.gone) l.push(T.rp); return l; },
   // how badly a position suits him: 0 his own, 1 next door, 2 something else altogether, 3 a pitcher he is not
@@ -262,7 +262,7 @@ Object.assign(TAC, {
   refund(T, kind) { if (T.armed && T.armed.kind === kind) { T.armed = null; T.gauge = 100; UI.updateGauges(); } }, // the man who was to use it is gone
   // called from the board while the pitcher waits: the new man gets his entrance, the count stays
   enter(sub) {
-    const g = G; this.pinchHit(sub); g.standIn(sub); g.setPhase('batterUp'); g.phaseT = 0.4; g.introT = 1.7; UI.intro(sub, g.bat); MUSIC.play('c_' + sub.id); g.camMode = 'bat';
+    const g = G; this.pinchHit(sub); g.standIn(sub); g.setPhase('batterUp'); g.phaseT = 0.4; g.introT = 1.7; UI.intro(sub, g.bat); if (!g.isUserDefense()) MUSIC.play('c_' + sub.id); g.camMode = g.isUserDefense() ? 'pitch' : 'bat';
   },
   pinchRun(r, sub) {
     const g = G, old = r.pl; g.subIn(g.bat, old, sub, 'run'); sub.pos = vcopy(old.pos); sub.yaw = old.yaw; sub.sprite.visible = true; sub.setAnim('stand'); r.pl = sub; r.stealing = false; g.hideIdleBatters();
@@ -300,13 +300,13 @@ Object.assign(TAC, {
   // returns the pinch hitter if there is one
   manage() {
     const g = G, late = g.inning >= g.innings, d = g.bat.runs - g.fld.runs, on = k => FLD.runners.some(r => r.base === k), rate = p => p.st.pow + p.st.con * 1.1; let ph = null;
-    if (!g.isUserOffense()) {
+    if (!g.humanOff()) {
       const T = g.bat, b = g.batter, sub = this.free(T).filter(p => !p.hero.delivery).sort((x, y) => rate(y) - rate(x))[0];
       if (sub && !b.awakeNext && (late && d <= 0 && rate(sub) > rate(b) + 1.5 && rand() < 0.6 || b.hp < b.maxHp * 0.2 && g.inning > 1 && rand() < 0.1)) { this.pinchHit(sub); ph = sub; }
       if (late && d <= 0 && d >= -1 && g.outs < 2) { const r = FLD.runners.find(q => (q.base === 2 || q.base === 1 && !on(2)) && q.pl.st.spd <= 4), f = r && this.free(T).filter(p => !p.hero.delivery && p.st.spd >= r.pl.st.spd + 2)[0]; if (f && rand() < 0.35) this.pinchRun(r, f); }
       if (T.kits > 0) { const w = T.order.filter(p => p && !p.ko && p.hp < p.maxHp * 0.22).sort((x, y) => x.hp - y.hp)[0]; if (w && rand() < 0.12) this.aid(T, w); }
     }
-    if (!g.isUserDefense()) {
+    if (!g.humanDef()) {
       const T = g.fld, P = T.pos.P, b = g.batter; T.shift = on(3) && g.outs < 2 && late && Math.abs(d) <= 1 ? 'in' : b.st.pow >= 9 && (g.outs === 2 || !on(1)) ? 'deep' : ''; placeDefense();
       if (P && !P.ko && T.rp && !T.rpUsed && !T.rp.ko && T.rp !== P && (P.stamina < 0.28 || (P.sPR || 0) >= 4 && g.inning > 1 || P.hp < P.maxHp * 0.25) && rand() < 0.6) g.replacePitcher(T, P.stamina < 0.28);
       if (T.kits > 0) { const w = Object.values(T.pos).filter(p => p && !p.ko && p.hp < p.maxHp * 0.22).sort((x, y) => x.hp - y.hp)[0]; if (w && rand() < 0.12) this.aid(T, w); }
@@ -315,7 +315,7 @@ Object.assign(TAC, {
   },
   // put the big hitter on and go for the next man?
   wantIBB() {
-    const g = G, b = g.batter, on = k => FLD.runners.some(r => r.base === k), d = g.fld.runs - g.bat.runs, n = g.bat.order[g.bat.idx % 9]; if (g.isUserDefense() || g.balls + g.strikes || on(1) || !(on(2) || on(3)) || g.outs === 0) return false;
+    const g = G, b = g.batter, on = k => FLD.runners.some(r => r.base === k), d = g.fld.runs - g.bat.runs, n = g.bat.order[g.bat.idx % 9]; if (g.humanDef() || g.balls + g.strikes || on(1) || !(on(2) || on(3)) || g.outs === 0) return false;
     const hot = p => p.st.pow + p.st.con + (p.sH || 0) * 1.5 + (p.sHR || 0) * 2 + (p.awake ? 4 : 0); return g.inning >= g.innings && d >= 0 && d <= 2 && n && hot(b) >= 16 && hot(b) > hot(n) + 2.5 && rand() < 0.6;
   },
 });

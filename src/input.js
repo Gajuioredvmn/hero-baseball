@@ -139,15 +139,15 @@ const INPUT = {
   last() { const p = this.pts[this.pts.length - 1]; return p ? [p[0], p[1]] : null; },
   onDown(e) {
     SFX.init(); MUSIC.unlock();
-    if (G && G.cut) { e.preventDefault(); G.advanceCut(); return; }
-    if (G && G.scene) { e.preventDefault(); if (G.scene.tap) G.scene.tap(e); else G.skipScene(); return; }
-    if (G && G.introT > 0) { e.preventDefault(); G.skipIntro(); return; }
+    if (G && G.cut) { e.preventDefault(); if (NET.on && !UI.cutTypeDone()) { UI.cutFinishType(); return; } CMD.send('skip'); return; }
+    if (G && G.scene) { e.preventDefault(); if (G.scene.tap) G.scene.tap(e); else CMD.send('skip'); return; }
+    if (G && G.introT > 0) { e.preventDefault(); CMD.send('skip'); return; }
     this.mode = this.role();
     if (!this.mode) return;
     e.preventDefault();
-    if (this.mode === 'glove') { TAC.askTap(); this.mode = null; return; }
-    if (this.mode === 'park') { TRIX.tap(e); this.mode = null; return; } // a bubble to burst, a hand to shake off
-    if (this.mode === 'back') { FLD.pick.back = Math.min(FLD.pick.back, FLD.pick.t + 0.03); UI.swingFx([e.clientX, e.clientY]); this.mode = null; return; } // he saw it coming
+    if (this.mode === 'glove') { CMD.send('glove', { t: FLD.ask.t }); this.mode = null; return; }
+    if (this.mode === 'park') { UI.swingFx([e.clientX, e.clientY]); CMD.send('park'); this.mode = null; return; } // a bubble to burst, a hand to shake off
+    if (this.mode === 'back') { CMD.send('back'); UI.swingFx([e.clientX, e.clientY]); this.mode = null; return; }
     if (this.mode === 'pitch' && !UI.pitchType) { UI.hint('先選擇球種', 1.4); UI.flashMenu(); this.mode = null; return; }
     try { this.el.setPointerCapture(e.pointerId); } catch (_) { }
     this.down = true; this.committed = false;
@@ -159,7 +159,7 @@ const INPUT = {
       this.committed = true;
       // touch + display latency compensation: judge the swing slightly earlier than the handler runs
       const evLag = clamp((performance.now() - e.timeStamp) / 1000, 0, 0.05);
-      G.doSwing({ angle: 10, power: 1, user: true, early: 0.02 + (isFinite(evLag) ? evLag : 0), bunt: !!G.bat.bunt, side: e.clientX < innerWidth / 2 ? -1 : 1 });
+      CMD.send('swing', { e: 0.02 + (isFinite(evLag) ? evLag : 0), t: G.pitch ? G.pitch.t : 0, s: e.clientX < innerWidth / 2 ? -1 : 1 });
       UI.swingFx([e.clientX, e.clientY]);
     }
   },
@@ -170,7 +170,7 @@ const INPUT = {
     if (this.pts.length > 400) this.pts.splice(1, 1);
     if (this.mode === 'swing' && G.phase === 'aim' && G.aim) {
       if (!G.aim.origin) G.aim.origin = [p[0], p[1]];
-      G.aim.dx = p[0] - G.aim.origin[0]; G.aim.dy = p[1] - G.aim.origin[1];
+      G.aim.dx = clamp((p[0] - G.aim.origin[0]) / (innerWidth * 0.16), -1, 1); G.aim.dy = clamp((p[1] - G.aim.origin[1]) / (innerHeight * 0.1), -1, 1); // as much of the screen, whatever its size
     }
     if (this.mode === 'pitch') UI.drawStroke(this.pts, false);
   },
@@ -178,12 +178,10 @@ const INPUT = {
     if (CLASH.c) CLASH.lift(); if (!this.down) return;
     this.down = false;
     if (this.mode === 'pitch') { UI.drawStroke(null); this.evalPitch(); }
-    if (this.mode === 'swing' && G) {
-      if (G.phase === 'aim') G.releaseAim();
-      else if (G.swing && G.swing.user && !G.swing.done) G.swing.released = true;
-    }
+    if (this.mode === 'swing' && G && this.committed) this.letGo();
     this.mode = null;
   },
+  letGo() { this.committed = false; const A = G.phase === 'aim' && G.aim; CMD.send('rel', A ? { x: A.dx, y: A.dy } : {}); },
   evalPitch() {
     const P = this.pts; if (P.length < 4 || pathLen(P) < 16) return; // only a tap
     const s = P[0], e = P[P.length - 1];
@@ -200,6 +198,6 @@ const INPUT = {
     prm.shape = strokeShape(P.map(q => [q[0], q[1]]), type, Pt);
     prm.effort = prm.shape.effort;
     UI.pitchFeedback(prm);
-    G.beginPitch(prm);
+    CMD.send('pitch', prm);
   },
 };

@@ -15,12 +15,12 @@ const MAIN = {
     this.resize();
     addEventListener('resize', () => this.resize());
     // leaving the tab: the game pauses itself and the music goes quiet
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G && !G.over && !this.paused && !this.auto) this.pause(true); else MUSIC.pause(true); } else if (!this.paused) MUSIC.pause(false); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { if (G && !G.over && !this.paused && !this.auto && !NET.on) this.pause(true); else MUSIC.pause(true); } else { if (!this.paused) MUSIC.pause(false); if (ROOM.st === 'play') ROOM.awake(true); } });
     meshLoadAll().then(() => this.boot2());
   },
   boot2() {
     FX.init(); SPD.init(); INPUT.init(); UI.init();
-    ballEvent = (b, ev) => this.onBallEvent(b, ev);
+    ballEvent = (b, ev) => this.onBallEvent(b, ev); FX.weatherAct.cos = 1; SIM.show(FX, SFX, UI, STAGE, EMO, SPD, MUSIC); SHOW.say = cosy(SHOW.say); react = cosy(react); moodOf = cosy(moodOf); crowdReact = cosy(crowdReact); crowdWave = cosy(crowdWave); ledTexture = cosy(ledTexture); scoreShow = cosy(scoreShow); drawScoreboard = cosy(drawScoreboard); // these are for the eye and the ear
     this.setupDemo();
     document.getElementById('loading').hidden = true;
     const q = new URLSearchParams(location.search);
@@ -30,7 +30,8 @@ const MAIN = {
     if (q.get('auto')) { this.auto = true; this.speed = +q.get('speed') || 1; UI.hideScreens(); this.startGame({ team: q.get('team') || 'E', innings: +q.get('inn') || 3, diff: 'normal', first: q.get('first') === '0' ? 0 : 1, cpuOnly: q.get('auto') === 'cpu' }); }
     if (!q.get('auto')) MUSIC.want = 'title';
     requestAnimationFrame(t => this.loop(t));
-    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS, CLASH, PARK, PARKS, TRIX, TRIX_KIT, TOUR, FIELD, fenceR, mk: makeHeroSprite };
+    window.__hb = { get G() { return G; }, FLD, MAIN, UI, ABIL, R, POST, ST, FX, PROG, INPUT, newGame, GAG, SHOW, STAGE, CAST: SPX, wearOn, setFace, CROWD, crowdReact, crowdWave, scoreShow, SYMBOLS, recognize, AI, W8, W8set, MUSIC, SFX, SPD, EMO, tryRobHR, fielderList, animatePlayer, placeDefense, HERO, SPX, MOVE, GX, basePos, damage, setFace, wearOff, FCAM, TAC, BOARD, REC, LINEUPS, CLASH, PARK, PARKS, TRIX, TRIX_KIT, TOUR, ROOM, LINK, NET, CMD, SIM, RNG, stateList, stateHash, CLASH, pitchParams, LINEUPS, FIELD, fenceR, FIELD, fenceR, mk: makeHeroSprite };
+    if (!q.get('auto')) ROOM.arrive();
   },
   resize() {
     const dprCap = R.quality === 'high' ? 2 : 1.25;
@@ -71,19 +72,20 @@ const MAIN = {
     UI.hideScreens(); document.getElementById('hud').classList.remove('dojo');
     for (const p of this.demo) p.sprite.visible = false;
     CLASH.drop(); GAG.reset(); drawScoreboard(null);
-    newGame({ userTeam: opts.team, innings: opts.innings, diff: opts.diff, userBatsFirst: !!opts.first, cpuOnly: opts.cpuOnly });
+    newGame({ userTeam: opts.team, innings: opts.innings, diff: opts.diff, userBatsFirst: !!opts.first, cpuOnly: opts.cpuOnly, lines: opts.lines });
     UI.startHud();
     if (!opts.cpuOnly) { for (const k of [opts.team, PARK.tune(), 'hr', 'gag', 'clutch']) MUSIC.load(k); MUSIC.warm(G.teams.flatMap(T => T.order.map(p => 'c_' + p.id))); MUSIC.air(PARK.id); }
     ST.cheerTarget = 0.4;
   },
   pause(on) {
-    if (!G || G.over) return;
+    if (!G || G.over) return; if (NET.on) { UI.show(on ? 'scrPause' : null); if (!on) UI.hideScreens(); return; } // with somebody waiting at the other end there is no such thing as a pause
     this.paused = on; if (CLASH.c && /pick|show|push/.test(CLASH.c.st)) SFX.hum(!on);
     MUSIC.pause(on);
     UI.show(on ? 'scrPause' : null);
     if (!on) UI.hideScreens();
   },
   toTitle() {
+    if (ROOM.st !== 'off' && ROOM.st !== 'door') ROOM.leave();
     CLASH.drop(); G = null; this.paused = false; MUSIC.stop(); MUSIC.air(null); W8set(null); GAG.reset(); UI.sceneEnd(); MUSIC.play('title');
     document.getElementById('hud').hidden = true;
     UI.clearBaseBtns(); UI.closePad();
@@ -94,7 +96,7 @@ const MAIN = {
   onBallEvent(b, ev) {
     if (b !== FLD.ball) return;
     if (CLASH.c) { b.hr = false; return; } // it is being held on top of the wall
-    if (ev === 'hr') { if (CLASH.start(b) || (G.autoAll || !PROG.clash) && tryRobHR(b)) return; FX.homeRun(b); }
+    if (ev === 'hr') { if (CLASH.start(b) || (G.autoAll || !CLASH.ok()) && tryRobHR(b)) return; FX.homeRun(b); }
     if (ev === 'wall') { SFX.thud(); FX.burst(b.pos, [0.9, 0.85, 0.7], 10, 3); }
     if (ev === 'land' && b.pos[2] < -5) FX.burst(b.pos, [0.75, 0.6, 0.45], 6, 2, 0.06);
   },
@@ -197,7 +199,7 @@ const MAIN = {
   loop(t) {
     if (this.frozen) { this.frozenLoop = true; return; }
     requestAnimationFrame(tt => this.loop(tt));
-    let dt = Math.min(0.05, (t - (this.last || t)) / 1000);
+    let dt = Math.min(NET.on ? 0.1 : 0.05, (t - (this.last || t)) / 1000); // (a slow phone must not hold up the other one more than it has to)
     this.last = t;
     // automatic quality fallback on slow devices
     if (G && !this.auto && !this.paused) {
@@ -205,7 +207,7 @@ const MAIN = {
       if (!this.perfChecked && this.perfT > 5) { this.perfChecked = true; if (this.perfAvg > 0.034 && R.quality === 'high') { R.quality = 'low'; this.resize(); UI.toast('畫面有點卡，已自動切換成低畫質（可在暫停選單調整）'); const qb = document.getElementById('btnQuality'); if (qb) qb.textContent = '畫質：低'; } }
     }
     if (this.auto) dt = 1 / 30 * this.speed;
-    this.frameN++;
+    this.frameN++; if (NET.on) { dt = NET.frame(dt); if (G && G.batter || !NET.on) this.show(dt, dt); return; } // two phones: the other one has a say in how fast time goes by
     R.time += dt;
     const realDt = dt;
     if (FX.hitstop > 0) { FX.hitstop -= dt; dt *= 0.08; }
@@ -216,11 +218,20 @@ const MAIN = {
     ST.cheer = lerp(ST.cheer, ST.cheerTarget, 1 - Math.exp(-dt * 3)); ST.cheerTarget = Math.max(0, ST.cheerTarget - dt * 0.25);
     this.tick(dt);
     FX.update(dt);
+    this.show(dt, realDt);
+  },
+  // one step of 1/60 s, exactly the same on both phones
+  tock() {
+    let dt = STEP; R.time += dt; if (FX.hitstop > 0) { FX.hitstop -= dt; dt *= 0.08; }
+    SIM.tick(); if (G) { G.update(dt); if (G && G.phase === 'play') ABIL.update(dt * G.timeScale * G.slowmo); } if (!NET.on) return; FX.weatherAct(dt);
+    COS(() => { ST.cheer = lerp(ST.cheer, ST.cheerTarget, 1 - Math.exp(-dt * 3)); ST.cheerTarget = Math.max(0, ST.cheerTarget - dt * 0.25); this.tick(dt); FX.update(dt); });
+  },
+  show(dt, realDt) {
     this.updateCam(dt);
-    const _t0 = performance.now();
+    const t = performance.now(), _t0 = t;
     this.render();
     const _t1 = performance.now();
-    UI.frame(dt); SHOW.layout();
+    UI.frame(dt); SHOW.layout(); if (ROOM.st !== 'off') ROOM.frame(realDt);
     FX.drawLines(realDt);
     if (this.debug && this.frameN % 20 === 0) console.log('frame', this.frameN, 'render ms', (_t1 - _t0).toFixed(1), 'total', (performance.now() - t).toFixed(1));
   },
@@ -299,7 +310,9 @@ const MAIN = {
   },
   halfBall(pos, H, a) { toonMesh(prop('half'), { pos, scale: SPD.size(pos) * 0.62, yaw: 0, rot: [R.time * 9, 0, a + R.time * 6] }, H); },
   drawBall() {
-    const b = FLD.ball, p = G.pitch, H = POST.main.h;
+    const b = FLD.ball, p = G.pitch, H = POST.main.h, K = b.holder; if (SIM.on && b.state === 'held' && K && !(K.hotT > 0) && !(K.noseT > 0)) { const at = b.pos; b.pos = heldAt(K); try { this.paintBall(b, p, H); } finally { b.pos = at; } } else this.paintBall(b, p, H);
+  },
+  paintBall(b, p, H) {
     if (b.state === 'held' && (this.visMode === 'bat' || this.visMode === 'chase' || (b.holder && b.holder.sprite && !b.holder.sprite.visible))) return; // in a mitt nobody can see
     if (G.phase === 'flight' && p && p.clones) { // clone pitch: the pack looks identical (true sight dims the fakes)
       for (const c of p.clones) if (p.t / c.T <= 1.02) SPD.drawBall(clonePos(p, c, p.t), H, p.trueSight ? [0.42, 0.42, 0.5] : null);

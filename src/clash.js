@@ -189,14 +189,18 @@ const CLASH = {
   // who got the better of it: 1 the fielder, -1 the batter, 0 neither
   judge: (a, d) => d === a ? 1 : d === (a + 1) % 3 ? -1 : 0,
   // ---------- begin and end ----------
+  ok: () => PROG.clash && !(NET.on && NET.plain), // plain: the other phone cannot draw it
   start(b) {
-    const A = FLD.rob, f = A && A.f; if (!PROG.clash || !f || f.ko || f.hasBall || !G || G.autoAll || G.phase !== 'play' || G.scene || A.over) return false; const D = G.isUserDefense(); if (!D && !G.isUserOffense()) return false;
-    const B = G.batter, me = D ? f : B, op = D ? B : f, C = this.c = { b, f, B, D, me, op, v: vcopy(b.vel), p: vcopy(b.pos), st: 'hit', t: 0, T: 0, x: 0, vis: D ? 0.5 : -0.5, imp: 0, tap: 0, n: 0, pow: [0, 0], mine: -1, trickAt: 0, his: this.like(op, !D), fl: 0, surge: 0, lull: 0, nextS: rrange(0.6, 1.1), held: false, sh: 0, win: null, used: [false, false], look: [null, null], fx: [{}, {}], big: [1, 1], bigT: [0, 0], kk: 0, hs: [1, 1], af: [1, 1], hist: [], gap: 0, sweep: 0, tk: null,
-      fm: this.force(me, !D), fo: this.force(op, D), lv: { easy: 0.38, normal: 0.5, hard: 0.62 }[G.diffName] || 0.5, lim: ({ easy: 3.4, normal: 2.7, hard: 2.1 }[G.diffName] || 2.7) + (this.seen() < 1 ? 3.2 : this.seen() < 3 ? 1.2 : 0), sp: [makeHeroSprite(me.hero), makeHeroSprite(op.hero)] };
-    C.jump = D ? (A.got === 2 ? 0.14 : A.got === 1 ? 0.07 : A.got === 0 ? -0.08 : -0.04) : 0.12 * clamp((((G.contact && G.contact.q) || 0) - 0.55) / 0.45, 0, 1); /* met it squarely: a head start */ C.trick = rand() < ((HABIT[op.hero.id] || [])[2] || 0) * ({ easy: 0.4, normal: 1, hard: 1.35 }[G.diffName] || 1) ? rrange(0.75, 1.25) : 0; C.aiAt = { achilles: 2.0, hermes: 1.2 }[op.hero.id] || rrange(0.6, 2.1); C.aiOn = rand() < ({ easy: 0.6, normal: 0.92, hard: 1 }[G.diffName] || 0.92); for (const p of [me, op]) { const S = WALL[p.hero.id].sp; for (const n of S.long ? ['+' + S.long] : [S.m(0, 0), S.m(1, 0.2)]) prop(n); } /* modelled now, while the ball is still flying */
+    const A = FLD.rob, f = A && A.f; if (!this.ok() || !f || f.ko || f.hasBall || !G || G.autoAll || G.phase !== 'play' || G.scene || A.over) return false; const D = G.isUserDefense(); if (!D && !G.isUserOffense()) return false; COS(() => this.begin(b, A, f, D)); return true;
+  },
+  // two: somebody is holding the other phone. Then nothing here is left to chance (the dice are for the eye only), so that the same thing comes out on both, seen from the other side
+  begin(b, A, f, D) {
+    const two = NET.on, B = G.batter, me = D ? f : B, op = D ? B : f, C = this.c = { b, f, B, D, me, op, v: vcopy(b.vel), p: vcopy(b.pos), st: 'hit', t: 0, T: 0, x: 0, vis: D ? 0.5 : -0.5, imp: 0, tap: 0, n: 0, pow: [0, 0], mine: -1, trickAt: 0, his: this.like(op, !D), fl: 0, surge: 0, lull: 0, nextS: rrange(0.6, 1.1), held: false, sh: 0, win: null, used: [false, false], look: [null, null], fx: [{}, {}], big: [1, 1], bigT: [0, 0], kk: 0, two, sel: [undefined, undefined], selT: [0, 0], im: [0, 0], lastP: [undefined, undefined], tapO: 0, nO: 0, hs: [1, 1], af: [1, 1], hist: [], gap: 0, sweep: 0, tk: null,
+      fm: this.force(me, !D), fo: this.force(op, D), lv: { easy: 0.38, normal: 0.5, hard: 0.62 }[G.diffName] || 0.5, lim: two ? 4.4 : ({ easy: 3.4, normal: 2.7, hard: 2.1 }[G.diffName] || 2.7) + (this.seen() < 1 ? 3.2 : this.seen() < 3 ? 1.2 : 0), sp: [makeHeroSprite(me.hero), makeHeroSprite(op.hero)] };
+    const jf = A.got === 2 ? 0.14 : A.got === 1 ? 0.07 : A.got === 0 ? -0.08 : -0.04, jb = 0.12 * clamp((((G.contact && G.contact.q) || 0) - 0.55) / 0.45, 0, 1); C.jump = two ? (D ? jf - jb : jb - jf) : D ? jf : jb; /* met it squarely: a head start */ C.trick = rand() < ((HABIT[op.hero.id] || [])[2] || 0) * ({ easy: 0.4, normal: 1, hard: 1.35 }[G.diffName] || 1) ? rrange(0.75, 1.25) : 0; C.aiAt = { achilles: 2.0, hermes: 1.2 }[op.hero.id] || rrange(0.6, 2.1); C.aiOn = rand() < ({ easy: 0.6, normal: 0.92, hard: 1 }[G.diffName] || 0.92); if (two) { C.his = -1; C.trick = 0; C.lv = 0; } for (const p of [me, op]) { const S = WALL[p.hero.id].sp; for (const n of S.long ? ['+' + S.long] : [S.m(0, 0), S.m(1, 0.2)]) prop(n); } /* modelled now, while the ball is still flying */
     b.state = 'duel'; FX.soft.length = 0; FX.parts.length = 0; /* no comet tail, no sparkle: it is not going anywhere */ A.over = true; b.hr = false; b.locked = true; b.visible = true; if (FLD.ask) FLD.ask = null; UI.ring(null); G.slowT = 0; G.slowmo = 1; G.timeScale = 1; G.launchCam = 0; G.camHold = 0; UI.clearBaseBtns && UI.clearBaseBtns();
-    const S = C.S = { name: 'clash', dur: 1e9, shot: 0, marks: [], paint: true, key: () => S.shot, upd: (t, dt) => this.update(dt), cam: vf => this.cam(vf), tap: e => this.touch(e), end: () => this.finish(), skip: () => this.skip() };
-    this.set('hit'); G.startScene(S); this.onWall(0); return true;
+    const S = C.S = { name: 'clash', dur: 1e9, shot: 0, marks: [], paint: true, key: () => S.shot, upd: (t, dt) => COS(() => this.update(dt)), cam: vf => this.cam(vf), tap: e => this.touch(e), end: () => this.finish(), skip: () => this.skip() };
+    this.set('hit'); G.startScene(S); this.onWall(0);
   },
   set(st) { const C = this.c; C.st = st; C.t = 0; },
   // the first few times there is longer to read the cards
@@ -206,51 +210,67 @@ const CLASH = {
   // the game was called off in the middle of it
   // ---------- what happens ----------
   update(dt) {
-    const C = this.c; if (!C) return; C.t += dt; C.T += dt; C.tap = Math.max(0, C.tap - dt * 4.5); C.fl = Math.max(0, C.fl - dt * 4.5); C.sh = Math.max(0, C.sh - dt * 2.2); const S = C.S, b = C.b, D = C.D;
+    const C = this.c; if (!C) return; C.t += dt; C.T += dt; C.tap = Math.max(0, C.tap - dt * 4.5); C.tapO = Math.max(0, C.tapO - dt * 4.5); C.fl = Math.max(0, C.fl - dt * 4.5); C.sh = Math.max(0, C.sh - dt * 2.2); const S = C.S, b = C.b, D = C.D;
     if (MAIN.auto) this.bot(dt); if (C.st === 'hit') { this.onWall(dt); if (C.t > 0.72) this.toPick(); return; }
     if (C.st === 'pick') { // the ball comes nearer all the time: that is the clock
-      const u = clamp(C.t / C.lim, 0, 1); C.vis = D ? lerp(0.95, -0.45, u) : lerp(-0.7, 0.75, u); C.pow = D ? [0, 0.55 + 0.45 * u] : [0.55 + 0.45 * u, 0]; C.orb = 0.92 + 0.1 * Math.sin(C.T * 16); this.dom.time(1 - u);
+      const u = clamp(C.t / C.lim, 0, 1); C.vis = D ? lerp(0.95, -0.45, u) : lerp(-0.7, 0.75, u); C.pow = D ? [0, 0.55 + 0.45 * u] : [0.55 + 0.45 * u, 0]; C.orb = 0.92 + 0.1 * Math.sin(C.T * 16); this.dom.time(C.two ? clamp(1 - C.t / (C.lim - NET.delay / 60 - 0.1), 0, 1) : 1 - u);
       if (C.trick && C.t > C.trick) { C.trick = 0; C.his = (C.his + 2) % 3; this.hand(); this.word('變招！', 'fake'); C.sh = 0.8; C.fl = 0.5; SFX.warp(); }
-      if (u >= 1) this.pick(-1); return;
+      if (u >= 1) { if (C.two) this.reveal(); else this.pick(-1); } return;
     }
     if (C.st === 'show') { C.vis = lerp(C.vis, C.t < 0.3 ? 0 : clamp(C.x, -0.9, 0.9), 1 - Math.exp(-dt * 16)); C.pow = C.pow.map(v => Math.min(1, v + dt * 5)); C.orb = 1 + 0.35 * Math.max(0, 1 - C.t * 4); if (C.t >= 0.3 && !C.told) this.tell(); if (C.t > 1.15) { this.set('push'); this.dom.go(true); } return; }
     for (let i = 0; i < 2; i++) { C.hs[i] += (this.helps(i) - C.hs[i]) * (1 - Math.exp(-dt * 15)); const m = this.mul(i), T = C.tk && C.tk.i === i ? C.tk : null; C.af[i] = T && T.o.gone && T.o.gone(T.t) ? 1e-3 : lerp(C.af[i], m < 0.99 ? 0.72 : m > 1.01 || T ? 1.22 : 1, 1 - Math.exp(-dt * 9)); /* his force shrinks or flares up */ const L = C.look[i]; if (L) { L.t += dt; if (C.tk && L.q !== C.tk) L.T += dt; else if (L.t >= L.T) { C.look[i] = null; if (L.end) L.end(); } } }
     if (C.st === 'push' && C.tk) return this.uTrick(dt);
     if (C.st === 'push') {
       const fx = C.fx; for (const f of fx) for (const k in f) if (k !== 'w' && k !== 'b') f[k] = Math.max(0, f[k] - dt); for (let i = 0; i < 2; i++) if (C.bigT[i] > 0) C.bigT[i] -= dt; for (let i = 0; i < 2; i++) C.big[i] = lerp(C.big[i], C.bigT[i] > 0 ? C.bigV[i] : 1, 1 - Math.exp(-dt * 12));
-      C.surge -= dt; C.lull -= dt; C.gap -= dt; if ((C.nextS -= dt) < 0) { C.nextS = rrange(1.0, 1.6); if (!(fx[1].wt > 0)) { C.surge = 0.42; C.lull = 0.85; C.sh = 0.9; this.shout(C.op, this.yell(C.op)); this.cry(C.op); SFX.surge(); } }
-      if (!C.used[1] && C.gap <= 0 && C.t > 0.3) { const x = -C.x, wait = { loki: 1, chronos: 1, heracles: 1 }[C.op.hero.id]; if ((wait ? x < -0.26 : C.t > C.aiAt) || x < -0.7 || C.t > 2.7) { if (C.aiOn && this.trick(1)) return; C.used[1] = true; } }
-      if (C.held && (C.hT = (C.hT || 0) + dt) > 0.19) { C.hT = 0; this.shove(true); }
+      C.surge -= dt; C.lull -= dt; C.gap -= dt; if (!C.two && (C.nextS -= dt) < 0) { C.nextS = rrange(1.0, 1.6); if (!(fx[1].wt > 0)) { C.surge = 0.42; C.lull = 0.85; C.sh = 0.9; this.shout(C.op, this.yell(C.op)); this.cry(C.op); SFX.surge(); } }
+      if (!C.two && !C.used[1] && C.gap <= 0 && C.t > 0.3) { const x = -C.x, wait = { loki: 1, chronos: 1, heracles: 1 }[C.op.hero.id]; if ((wait ? x < -0.26 : C.t > C.aiAt) || x < -0.7 || C.t > 2.7) { if (C.aiOn && this.trick(1)) return; C.used[1] = true; } }
+      if (C.two) C.surge = C.lull = 0; if (C.held && (C.hT = (C.hT || 0) + dt) > 0.19) { C.hT = 0; this.shove(true); }
       let dx = this.flow(dt) - C.lv * C.fo * (C.surge > 0 ? 1.7 : C.lull > 0 ? 0.62 : 1) * this.mul(1) * (fx[0].rt > 0 ? -0.3 : 1) * dt; if (fx[0].ht > 0) dx = Math.max(0, dx); if (fx[1].ht > 0) dx = Math.min(0, dx); C.x += dx; if ((C.hi = (C.hi || 0) - dt) < 0) { C.hi = 0.06; C.hist.push(C.x); }
       C.vis = lerp(C.vis, clamp(C.x, -1.05, 1.05), 1 - Math.exp(-dt * 11)) + gauss() * 0.004; C.orb = 1 + 0.12 * Math.sin(C.T * 40) * (0.4 + Math.abs(C.x)) + 0.12 * C.tap; C.sh = Math.max(C.sh, 0.12 + 0.25 * Math.min(1, C.t / 3)); C.zoom = -2.5 * Math.min(1, C.t / 3.8); SFX.humSet(C.vis, C.t / 3.8); this.dom.nums(); if (C.wasTk && !STAGE.panels.length) { C.wasTk = false; $('#clash').classList.remove('tkp'); }
       this.sparks(dt); if (Math.floor(C.t * 2.2) !== C.sfx) { C.sfx = Math.floor(C.t * 2.2); const a = rand() * TAU, q = rrange(125, 170); if (C.scr && C.sfx % 2) FX.sfxWord(C.scr[0] + Math.cos(a) * q * 1.1, C.scr[1] + Math.sin(a) * q * 0.85, /* round the ball, not on top of it */ ['嘎嘎嘎', '轟轟轟', '滋滋滋', '咚咚咚'][Math.floor(rand() * 4)], 't0'); }
-      const lim = 3.8 + (C.ot ? 0.9 : 0); if (C.x >= 1) this.settle(true); else if (C.x <= -1) this.settle(false); else if (C.t > lim) { if (Math.abs(C.x) < 0.08 && !C.ot) { C.ot = 1; this.word('頂住！！', 'mid'); } else this.settle(C.x > 0); }
+      const lim = 3.8 + (C.ot ? 0.9 : 0); if (C.x >= 1) this.settle(true); else if (C.x <= -1) this.settle(false); else if (C.t > lim) { if (Math.abs(C.x) < 0.08 && !C.ot) { C.ot = 1; this.word('頂住！！', 'mid'); } else this.settle(C.x > 0 || C.x === 0 && C.D); }
       return;
     }
     if (C.st === 'end') { C.vis = lerp(C.vis, C.win ? 1.35 : -1.35, 1 - Math.exp(-dt * 9)); C.orb = 1 + C.t * 2.4; C.sh = 1; if (C.t > 0.28) C.fl = Math.min(1, (C.t - 0.28) * 5); if (C.t > 0.6) this.toOut(); return; }
     if (C.st === 'out') { this.after(dt); if (C.t > 2.5) { if (!G.dojo) S.t = S.dur = 0; else if (!C.asked) { C.asked = true; this.dom.ask(); } } }
   },
   colours() { const C = this.c, mv = (l, i, p) => C.told || i < 0 ? WALL[p.hero.id].c : hexs(l[i].c); // the kind of ball or catch until both have shown their hand; after that everybody burns in his own colours
-    C.col = [mv(C.D ? DEF : ATT, C.D ? C.mine : C.mine < 0 ? 0 : C.mine, C.me), mv(C.D ? ATT : DEF, C.his, C.op)]; C.kd = C.D ? C.his : C.mine < 0 ? 9 : C.mine + 3; },
+    C.col = [mv(C.D ? DEF : ATT, C.D ? C.mine : C.mine < 0 ? 0 : C.mine, C.me), mv(C.D ? ATT : DEF, C.his, C.op)]; C.kd = C.D ? (C.his < 0 ? 9 : C.his) : C.mine < 0 ? 9 : C.mine + 3; },
   toPick() { const C = this.c; this.hush(); C.S.shot = 1; this.set('pick'); C.fl = 1; this.colours(); UI.board && 0; this.dom.open(); this.hand(); SFX.clack(); MUSIC.duck(0.4); SFX.hum(true); STAGE.clearBack(0); },
   // the other side shows what it is up to
   hand() { this.colours(); this.dom.his(); SFX.whoosh(0.6); },
   pick(i) {
-    const C = this.c; if (!C || C.st !== 'pick') return; if (C.trick) { C.trick = 0; C.his = (C.his + 2) % 3; C.fooled = true; } // he only pretended
+    const C = this.c; if (!C || C.st !== 'pick') return; if (C.two) { if (C.sent !== undefined || i < 0) return; C.sent = i; SFX.taiko(); this.dom.chose(i); if (C.sel[1] === undefined) this.dom.wait('等對手出招……'); CMD.send('duel', { k: 'pick', i }); return; } if (C.trick) { C.trick = 0; C.his = (C.his + 2) % 3; C.fooled = true; } // he only pretended
     C.mine = i; const v = i < 0 ? -1 : C.D ? this.judge(C.his, i) : -this.judge(i, C.his); C.ver = v; C.x = clamp(v * 0.4 + C.jump + (v > 0 ? 0.12 * Math.max(0, 1 - C.t / 2.8) : 0) + (C.fm - C.fo) * 0.4, -0.72, 0.72); this.colours(); if (C.fooled) this.dom.his(); this.dom.chose(i); SFX.taiko(); this.set('show');
   },
+  // ---- two players: what each of them does comes in here, at the same step on both phones. i: 0 me, 1 the other one
+  obey(side, d) { const C = this.c, i = side === G.user ? 0 : 1; if (C && C.two) COS(() => { if (d.k === 'pick') this.chosen(i, d.i); else if (d.k === 'push') this.pushed(i, d.s); else if (d.k === 'trick') this.trick(i); }); },
+  chosen(i, m) { const C = this.c; if (C.st !== 'pick' || C.sel[i] !== undefined || ![0, 1, 2].includes(m)) return; C.sel[i] = m; C.selT[i] = C.t; if (i) { this.dom.ready(); SFX.clack(); if (C.sent === undefined) this.dom.wait('對手選好了！'); } if (C.sel[0] !== undefined && C.sel[1] !== undefined) this.reveal(); },
+  reveal() { // both have chosen, or the time is up. Whoever made up his mind sooner gets a little more out of it
+    const C = this.c, [a, b] = C.sel, m = C.mine = a === undefined ? -1 : a, h = C.his = b === undefined ? -1 : b, v = C.ver = m < 0 ? (h < 0 ? 0 : -1) : h < 0 ? 1 : C.D ? this.judge(h, m) : -this.judge(m, h);
+    C.x = clamp(v * 0.4 + C.jump + (m < 0 || h < 0 ? 0 : clamp((C.selT[1] - C.selT[0]) * 0.05, -0.08, 0.08)) + (C.fm - C.fo) * 0.4, -0.72, 0.72); this.set('show'); this.colours(); this.dom.chose(m); this.dom.his(); SFX.taiko();
+  },
+  pushed(i, soft) {
+    const C = this.c; if (C.st !== 'push' || C.tk) return; const gap = C.T - (C.lastP[i] === undefined ? -9 : C.lastP[i]); C.lastP[i] = C.T; C.im[i] += 0.095 * (i ? C.fo : C.fm) * (soft ? 0.9 : Math.min(1, gap / 0.135)) * this.mul(i) * (C.fx[1 - i].rt > 0 ? -0.3 : 1);
+    if (C.fx[i].wt > 0 && C.fx[i].w === 0) { C.fx[i].wt -= 0.05; const L = C.look[i]; if (L) L.T -= 0.05; } if (i) { C.tapO = 1; if (++C.nO % 9 === 4) this.shout(C.op, this.yell(C.op)); C.sh = Math.max(C.sh, 0.3); }
+  },
+  hisHit() { const C = this.c; return C.two ? C.tapO : C.surge > 0 ? 1 : 0; },
+  // the other phone has gone: the computer finishes it for him
+  alone() { const C = this.c; if (!C || !C.two) return; C.two = false; C.lv = 0.5; C.aiOn = true; C.imp = C.im[0]; if (C.st === 'pick') { C.his = C.sel[1] === undefined ? this.like(C.op, !C.D) : C.sel[1]; this.hand(); if (C.sent !== undefined) this.pick(C.sent); } },
   tell() { // so who saw through whom?
     const C = this.c, D = C.D, a = D ? C.his : C.mine, d = D ? C.mine : C.his, good = C.ver > 0; C.told = true; this.colours(); C.fl = 0.9; C.sh = 1.2; SFX.bomb(); buzz([30, 30, 60]);
-    this.seen(true); if (C.mine < 0) this.word('發呆了！', 'foe', '沒出招，只能硬吃'); else if (!C.ver) this.word('勢均力敵！', 'mid', '看誰力氣大'); else this.word(good ? '看穿了！' : C.fooled ? '被騙了！' : '被剋住了！', good ? 'own' : 'foe', D === good ? DEF[d].why : ATT[a].why);
+    this.seen(true); if (C.mine < 0 && C.his < 0) this.word('都在發呆！', 'mid', '兩個人都忘了出招'); else if (C.his < 0) this.word('他在發呆！', 'own', '對手忘了出招'); else if (C.mine < 0) this.word('發呆了！', 'foe', '沒出招，只能硬吃'); else if (!C.ver) this.word('勢均力敵！', 'mid', '看誰力氣大'); else this.word(good ? '看穿了！' : C.fooled ? '被騙了！' : '被剋住了！', good ? 'own' : 'foe', D === good ? DEF[d].why : ATT[a].why);
   },
-  shove(soft) { const C = this.c; if (!C || C.st !== 'push' || C.tk) return; const gap = C.T - (C.last === undefined ? -9 : C.last), g = 0.095 * C.fm * (soft ? 0.9 : Math.min(1, gap / 0.135)); /* faster than that and his arms cannot follow: brains count too */ C.last = C.T; C.imp += g * this.mul(0) * (C.fx[1].rt > 0 ? -0.3 : 1);
-    if (C.fx[0].wt > 0 && C.fx[0].w === 0) { C.fx[0].wt -= 0.05; const L = C.look[0]; if (L) L.T -= 0.05; } /* struggling helps */ C.tap = 1; C.n++; if (C.n % 9 === 4) this.shout(C.me, this.yell(C.me)); C.sh = Math.max(C.sh, 0.35); SFX.shove(C.n); if (C.n % 3 === 0) buzz(12); this.dom.hit(); },
+  shove(soft) { const C = this.c; if (!C || C.st !== 'push' || C.tk) return; if (C.two) CMD.send('duel', { k: 'push', s: soft ? 1 : 0 }); else this.press(soft); C.tap = 1; C.n++; if (C.n % 9 === 4) this.shout(C.me, this.yell(C.me)); C.sh = Math.max(C.sh, 0.35); SFX.shove(C.n); if (C.n % 3 === 0) buzz(12); this.dom.hit(); },
+  press(soft) { const C = this.c, gap = C.T - (C.last === undefined ? -9 : C.last), g = 0.095 * C.fm * (soft ? 0.9 : Math.min(1, gap / 0.135)); /* faster than that and his arms cannot follow: brains count too */ C.last = C.T; C.imp += g * this.mul(0) * (C.fx[1].rt > 0 ? -0.3 : 1);
+    if (C.fx[0].wt > 0 && C.fx[0].w === 0) { C.fx[0].wt -= 0.05; const L = C.look[0]; if (L) L.T -= 0.05; } /* struggling helps */ },
   mul(i) { const f = this.c.fx[i]; return (f.wt > 0 ? f.w : 1) * (f.bt > 0 ? f.b : 1); },
   // what has been put into the ball reaches it over the next few frames
-  flow(dt) { const C = this.c, g = Math.sign(C.imp) * Math.min(Math.abs(C.imp), Math.abs(C.imp) * dt * 10 + 0.0015), k = Math.sign(C.kk) * Math.min(Math.abs(C.kk), Math.abs(C.kk) * dt * 13 + 0.002); C.imp -= g; C.kk -= k; return g + k; },
+  flow(dt) { const C = this.c; if (C.two) { const out = C.im.map(v => Math.sign(v) * Math.min(Math.abs(v), Math.abs(v) * dt * 10 + 0.0015)), k = Math.sign(C.kk) * Math.min(Math.abs(C.kk), Math.abs(C.kk) * dt * 13 + 0.002); C.im = C.im.map((v, i) => v - out[i]); C.kk -= k; return out[0] - out[1] + k; } const g = Math.sign(C.imp) * Math.min(Math.abs(C.imp), Math.abs(C.imp) * dt * 10 + 0.0015), k = Math.sign(C.kk) * Math.min(Math.abs(C.kk), Math.abs(C.kk) * dt * 13 + 0.002); C.imp -= g; C.kk -= k; return g + k; },
+  places() { const C = this.c, V = this.view(), m = vadd(this.base, V.me), o = vadd(this.base, V.op), W = R.cssW, H = R.cssH; C.sp.forEach((s, i) => { s.pos = i ? o : m; s.scale = i ? V.os : 1; }); C.u = [this.unit(0, C.sp[0], 0, m), this.unit(1, C.sp[1], PI, o)]; C.ow = C.ow || vlerp(m, o, 0.5); C.scr = C.scr || [W / 2, H / 2]; C.sc = C.sc || [[W * 0.3, H * 0.7], [W * 0.7, H * 0.3]]; }, // nothing has been drawn yet
   // ---------- the trick: once each. i: 0 mine, 1 his ----------
   trick(i) {
-    const C = this.c; if (!C || C.st !== 'push' || C.tk || C.used[i] || C.win !== null || !C.u) return false; const p = i ? C.op : C.me, d = i ? C.me : C.op, id = p.hero.id, T = TRICK[id], tw = TWIST[id + '>' + d.hero.id], team = G.teams[p.side], foe = G.teams[d.side], pw = team.gauge >= 100, sg = i ? -1 : 1, self = this;
+    const C = this.c; if (!C || C.st !== 'push' || C.tk || C.used[i] || C.win !== null) return false; if (!C.u) this.places(); const p = i ? C.op : C.me, d = i ? C.me : C.op, id = p.hero.id, T = TRICK[id], tw = TWIST[id + '>' + d.hero.id], team = G.teams[p.side], foe = G.teams[d.side], pw = team.gauge >= 100, sg = i ? -1 : 1, self = this;
     C.used[i] = true; if (pw) { team.gauge = 0; UI.updateGauges(); }
     const q = { i, p, d, id, T, pw, tw, k: tw ? tw[0] : 1, t: 0, n: 0, c: C, rb: 0.13, z: 1, A: C.u[i], V: C.u[1 - i], b: C.ow, lead: () => sg * C.x }, K = Math.abs(q.k), hurt = q.k < 0 ? i : 1 - i, at = w => w === 'b' ? C.scr : C.sc[w === 'a' ? i : 1 - i], pt = w => w === 'b' ? q.b : (w === 'a' ? q.A : q.V).at(0, 0.7, 0.15), long = pw ? 1.25 : 1;
     // the other one has something to say about it
@@ -261,13 +281,13 @@ const CLASH = {
       boost(b, sec) { const f = C.fx[i]; f.b = b; f.bt = sec * long; ouch(); }, hold(sec) { C.fx[i].ht = sec * long; ouch(); }, turn(sec) { C.fx[i].rt = sec * long; ouch(); },
       look(k, sec, who, end) { if (!K && who === undefined) { ouch(); q.kick(0.1); return; } const s = who === undefined ? hurt : i; C.look[s] = { k, t: 0, T: sec * (who === undefined ? Math.min(K, 1.6) * long : 1), T0: C.T, q, end }; if (LOOK[k].still && who === undefined) q.pose = 'still'; ouch(); },
       self(k, sec, end) { C.look[i] = { k, t: 0, T: sec * long, T0: C.T, q, end }; }, big(s, sec) { C.bigV = C.bigV || [1, 1]; C.bigV[i] = s; C.bigT[i] = sec * long; },
-      swap() { const l = q.lead(); if (l < 0) { C.x = sg * (0.05 - l * 0.32); C.vis = C.x; C.imp = 0; } else { q.weak(0.4, 0.8); q.kick(0.08); } },
+      swap() { const l = q.lead(); if (l < 0) { C.x = sg * (0.05 - l * 0.32); C.vis = C.x; C.imp = 0; C.im = [0, 0]; } else { q.weak(0.4, 0.8); q.kick(0.08); } },
       rob() { if (C.used[1 - i]) return false; C.used[1 - i] = true; if (i) self.dom.stolen(); return true; }, steal(n) { const g = Math.min(n, foe.gauge); foe.gauge -= g; G.gauge(team, g); UI.updateGauges(); },
       best() { const l = q.lead(), m = Math.max(...C.hist.map(v => sg * v), l); return sg * clamp(Math.max(m, l + 0.16), l + 0.16, l + 0.48); },
       word(w, t, cls, dx = 0, dy = 0) { const s = at(w); if (!s) return; const l = self.clear(s[0] + dx + (w === 'a' ? (i ? 0 : 60) : 0), s[1] + dy + (w === 'b' ? -50 : -30), t, cls, w === 'b' ? 2 : (w === 'a') === !!i ? 1 : 0); FX.sfxWord(l[0], l[1], t, cls); }, flash(a) { C.fl = Math.max(C.fl, a); },
       spark(col, n, w = 'b') { FX.burst(pt(w), col, Math.round(n * 0.7), 6.5, 0.05); }, burst(w, col, n, soft) { const o = pt(w); FX.burst(o, col, n, 5, 0.06); if (soft) puff(o, 16, col, 0.8, 1.8, 0.7); }, dust(w, n, col = [0.95, 0.88, 0.76]) { puff((w === 'a' ? q.A : q.V).at(0, 0.05, 0.1), n, col, 0.8, 2, 0.6); }, trail(o, col) { for (let k = 0; k < 2; k++) FX.emit({ x: o[0] + gauss() * 0.04, y: o[1] + gauss() * 0.04, z: o[2] + gauss() * 0.04, life: 0.35, size: 0.22, r: col[0], g: col[1], b: col[2], a: 0.9, soft: true }); },
     });
-    if (C.used[1 - i] && C.look[i] && !['arms', 'giant', 'nose', 'shield'].includes(C.look[i].k)) C.look[i] = null; /* he shakes it off */ q.o = T.go(q); q.marks = q.o.marks.slice().sort((x, y) => x[0] - y[0]); C.tk = q; C.imp = Math.min(C.imp, 0.02); C.surge = 0; C.fl = 0.8; C.sh = 0.8; this.hush(); this.dom.trick(q);
+    if (C.used[1 - i] && C.look[i] && !['arms', 'giant', 'nose', 'shield'].includes(C.look[i].k)) C.look[i] = null; /* he shakes it off */ q.o = T.go(q); q.marks = q.o.marks.slice().sort((x, y) => x[0] - y[0]); C.tk = q; C.imp = Math.min(C.imp, 0.02); C.im = C.im.map(v => Math.min(v, 0.02)); C.surge = 0; C.fl = 0.8; C.sh = 0.8; this.hush(); this.dom.trick(q);
     STAGE.panel(p, { face: 'cast', pose: 'angry', text: T.say, back: WALL[id].bg, sec: q.o.dur * 0.86, ...this.pan(i) }); SFX.special(p.side); buzz([40, 30, 80]); FX.hitstop = 0.05; return true;
   },
   // a word goes where it belongs, unless the title of the trick or a close-up is there. who: 0 me, 1 him, 2 the ball
@@ -335,9 +355,9 @@ const CLASH = {
     const C = this.c; if (C.st === 'pick' && C.t > (C.botT = C.botT || rrange(0.7, 1.6))) { const v = rand() < 0.7 ? 1 : 0; this.pick([0, 1, 2].find(q => (C.D ? this.judge(C.his, q) : -this.judge(q, C.his)) === v)); }
     else if (C.st === 'push' && (C.botN = (C.botN || 0) - dt) < 0) { C.botN = rrange(0.12, 0.2); this.touch(); this.lift(); if (C.t > (C.botK = C.botK || rrange(0.5, 1.8))) this.trick(0); }
   },
-  touch() { const C = this.c; if (!C) return; if (C.st === 'push') { C.held = true; C.hT = -0.22; this.shove(); } else if (C.st === 'out' && C.t > 0.7) { if (G.dojo) { if (!C.asked) { C.asked = true; this.dom.ask(); } } else G.endScene(); } },
+  touch() { const C = this.c; if (!C) return; if (C.st === 'push') { C.held = true; C.hT = -0.22; this.shove(); } else if (C.st === 'out' && C.t > 0.7) { if (G.dojo) { if (!C.asked) { C.asked = true; this.dom.ask(); } } else CMD.send('skip', {}); } },
   lift() { if (this.c) this.c.held = false; },
-  skip() { const C = this.c; if (!C) return; if (C.win === null) C.win = rand() < clamp(0.45 + C.x * 0.6, 0.1, 0.9); if (!C.nrm) this.stand(); C.f.koFly = null; if (C.win !== C.D) C.f.sprite.visible = false; G.endScene(); },
+  skip() { const C = this.c; if (!C || C.two && (C.st !== 'out' || C.t < 0.7)) return; if (C.win === null) C.win = rand() < clamp(0.45 + C.x * 0.6, 0.1, 0.9); if (!C.nrm) this.stand(); C.f.koFly = null; if (C.win !== C.D) C.f.sprite.visible = false; G.endScene(); },
   finish() {
     const C = this.c; if (!C) return; this.c = null; this.dom.close(true); SFX.hum(false); this.sweepUp(); const b = C.b, f = C.f, n = C.nrm, r = Math.hypot(C.p[0], C.p[2]); if (MUSIC.want !== undefined || MUSIC.cur) MUSIC.play(G.song()); b.locked = false; b.visible = true; FLD.rob = null; FLD.ask = null; G.setPhase('play');
     if (C.win === C.D) { // down he comes on the right side of the wall
@@ -381,7 +401,7 @@ const CLASH = {
     const pic = (W, cut) => STAGE.paint({ k: W.back.k, c: C.look.some((L, i) => L && L.k === 'dance' && (i ? WM : WO) === W) ? [0, 1, 2].map(k => DISCO[((t * 7 | 0) + k * 2) % 6]) : W.back.c, t: t + 3, o: [0, 0.02], inn: 0, cut, ct: t, cs: sh2 }, asp, 1);
     const pass = (m) => {
       gl.useProgram(PR.p); gl.uniform1i(U.uM, m); gl.uniform1f(U.uT, t); gl.uniform1f(U.uAsp, asp); gl.uniform1f(U.uTap, C.tap); gl.uniform1f(U.uFl, C.fl); gl.uniform1f(U.uSh, sh2); gl.uniform1f(U.uFk, C.tk || C.pow[0] + C.pow[1] < 1.2 ? 0 : 1); gl.uniform2fv(U.uO, o); gl.uniform2fv(U.uP, near); gl.uniform2fv(U.uQ, far); gl.uniform2i(U.uAu, WM.a, WO.a); gl.uniform2i(U.uBm, WM.b, WO.b);
-      const s1 = this.at(vadd(me.pos, [0, 0.72 * me.scale, 0])), s2 = this.at(vadd(opp.pos, [0, 0.72 * opp.scale, 0])), hh = (sp, p) => Math.abs(this.at(vadd(p, [0, 1.36 * sp.scale, 0]))[1] - this.at(p)[1]); gl.uniform2fv(U.uS1, s1); gl.uniform2fv(U.uS2, s2); gl.uniform2f(U.uH, hh(me, me.pos) * (1 + 0.05 * C.tap + 0.12 * C.pow[0]) * C.af[0], hh(opp, opp.pos) * (1 + 0.14 * (C.surge > 0 ? 1 : 0) + 0.1 * C.pow[1]) * C.af[1]);
+      const s1 = this.at(vadd(me.pos, [0, 0.72 * me.scale, 0])), s2 = this.at(vadd(opp.pos, [0, 0.72 * opp.scale, 0])), hh = (sp, p) => Math.abs(this.at(vadd(p, [0, 1.36 * sp.scale, 0]))[1] - this.at(p)[1]); gl.uniform2fv(U.uS1, s1); gl.uniform2fv(U.uS2, s2); gl.uniform2f(U.uH, hh(me, me.pos) * (1 + 0.05 * C.tap + 0.12 * C.pow[0]) * C.af[0], hh(opp, opp.pos) * (1 + 0.14 * this.hisHit() + 0.1 * C.pow[1]) * C.af[1]);
       gl.uniform2f(U.uB, C.pow[0], C.pow[1]); const size = tall ? 1 : 1.25; gl.uniform3f(U.uW, 0.06 * size, (0.058 + 0.018 * (1 - u)) * size * (C.orb || 1), 0.034 * size); gl.uniform1i(U.uKd, C.kd === undefined ? 9 : C.kd);
       for (const [n, c] of [['uE', C.col[0]], ['uF', C.col[1]]]) gl.uniformMatrix3fv(U[n], false, c.flat());
       gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -412,7 +432,7 @@ const CLASH = {
   helps(i) { const C = this.c, L = C.look[i]; return (C.tk && C.tk.i === i && (C.tk.o.alone || i)) || (L && (LOOK[L.k].nohelp || L.k === 'nose')) ? 0 : 1; },
   // what pushes at his side: its front against the ball at b, his hands at a, d the way it leans
   helper(i, a, b, d, s0, H) {
-    const C = this.c, S = WALL[(i ? C.op : C.me).hero.id].sp, t = C.T, up = C.pow[i], fin = C.st === 'end' ? smooth(clamp(C.t / 0.45, 0, 1)) : 0, won = C.win === !i, k = i ? -C.vis : C.vis, hit = i ? (C.surge > 0 ? 1 : 0) : C.tap, step = i ? (t * 5 | 0) % 2 : C.n % 2, sq = [1 + 0.1 * hit + 0.16 * clamp(-k, 0, 1), 1 - 0.07 * hit - 0.12 * clamp(-k, 0, 1)], pop = up < 1 ? up * (1.5 - 0.5 * up) : 1, s = s0 * S.s * pop * (1 + 0.1 * hit) * ((C.big || [1, 1])[i]) * (won ? 1 + 0.55 * fin : 1 - 0.5 * fin), rb = 0.13 * (C.orb || 1), jit = Math.sin(t * 47 + i) * 0.012;
+    const C = this.c, S = WALL[(i ? C.op : C.me).hero.id].sp, t = C.T, up = C.pow[i], fin = C.st === 'end' ? smooth(clamp(C.t / 0.45, 0, 1)) : 0, won = C.win === !i, k = i ? -C.vis : C.vis, hit = i ? this.hisHit() : C.tap, step = i ? (C.two ? C.nO : t * 5 | 0) % 2 : C.n % 2, sq = [1 + 0.1 * hit + 0.16 * clamp(-k, 0, 1), 1 - 0.07 * hit - 0.12 * clamp(-k, 0, 1)], pop = up < 1 ? up * (1.5 - 0.5 * up) : 1, s = s0 * S.s * pop * (1 + 0.1 * hit) * ((C.big || [1, 1])[i]) * (won ? 1 + 0.55 * fin : 1 - 0.5 * fin), rb = 0.13 * (C.orb || 1), jit = Math.sin(t * 47 + i) * 0.012;
     if (fin && !won) { b = vadd(b, vadd(vscale(R.camRight, (i ? 0.9 : -0.9) * fin), vscale(R.camUp, (i ? 1.0 : 0.7) * fin))); const a2 = fin * 7, c2 = Math.cos(a2), s2 = Math.sin(a2); d = vnorm([d[0] * c2 - d[1] * s2, d[0] * s2 + d[1] * c2, d[2]]); }
     if (S.long) { // heads on long necks, winding their way out of his hands
       const D = vsub(b, a), L = vlen(D), side = vnorm(vcross(d, [0, 1, 0])), upv = vcross(side, d), n = S.n, hd = prop('+' + S.long), ropes = [], heads = [];
@@ -437,15 +457,17 @@ CLASH.dom = {
   el: q => $('#clash ' + q),
   open() {
     const C = CLASH.c, D = C.D, L = D ? DEF : ATT, F = D ? ATT : DEF, box = $('#clash'); box.hidden = false; $('#hud').classList.add('clash'); this.el('.clMe').hidden = true; this.el('.clGo').hidden = true; this.el('.clSp').hidden = true; this.el('.clBig').hidden = true;
-    this.el('.clAsk').textContent = D ? '看球的氣勢，選一招接住它！' : '看他怎麼守，選一招轟開他！'; this.el('.clRow').innerHTML = L.map((m, i) => { const f = F[D ? i : (i + 1) % 3]; return `<button class="clC" data-i="${i}" style="--a:${m.c[0]};--b:${m.c[1]};--c:${m.c[2]};--r:${[-4, 1, 4][i]}deg"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#cl-${m.id}"/></svg><b>${m.n}</b><em>剋<svg viewBox="0 0 64 64" aria-label="${f.n}"><use href="#cl-${f.id}"/></svg></em></button>`; }).join('');
+    this.el('.clAsk').textContent = C.two ? D ? '猜他怎麼打，選一招接住它！' : '猜他怎麼守，選一招轟開他！' : D ? '看球的氣勢，選一招接住它！' : '看他怎麼守，選一招轟開他！'; this.el('.clRow').innerHTML = L.map((m, i) => { const f = F[D ? i : (i + 1) % 3]; return `<button class="clC" data-i="${i}" style="--a:${m.c[0]};--b:${m.c[1]};--c:${m.c[2]};--r:${[-4, 1, 4][i]}deg"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#cl-${m.id}"/></svg><b>${m.n}</b><em>剋<svg viewBox="0 0 64 64" aria-label="${f.n}"><use href="#cl-${f.id}"/></svg></em></button>`; }).join('');
     this.say(false, TONGUE[C.op.hero.id].hi[D ? 1 : 0]); this.el('.clPick').hidden = false; for (const b of box.querySelectorAll('.clC')) b.onpointerdown = e => { e.preventDefault(); e.stopPropagation(); SFX.init(); CLASH.pick(+b.dataset.i); };
-    this.el('.clSp').onpointerdown = e => { e.preventDefault(); e.stopPropagation(); CLASH.trick(0); };
+    this.el('.clSp').onpointerdown = e => { e.preventDefault(); e.stopPropagation(); if (CLASH.c && CLASH.c.two) { if (CLASH.c.st === 'push' && !CLASH.c.tk && !CLASH.c.used[0]) { this.el('.clSp').hidden = true; CMD.send('duel', { k: 'trick' }); } } else CLASH.trick(0); };
   },
+  // two players: he keeps his cards to himself until both have chosen
+  wait(t) { this.el('.clAsk').textContent = t; }, ready() { const e = this.el('.clHe div'), on = CLASH.c.sel[1] !== undefined; this.el('.clHe').style.setProperty('--b', on ? '#19a34a' : '#e5301f'); if (e) e.innerHTML = ptx(on ? '選好了' : '？？？'); },
   plate(el, p, m) { el.hidden = false; el.style.setProperty('--b', m ? m.c[1] : '#fff'); el.style.setProperty('--a', m ? m.c[0] : '#1d1020'); el.style.setProperty('--c', m ? m.c[2] : '#fff'); el.innerHTML = `<i>${p.hero.name}</i>${m ? `<svg viewBox="0 0 64 64" aria-hidden="true"><use href="#cl-${m.id}"/></svg><div>${ptx(m.n)}</div>` : ''}<span>氣力 <b>0</b></span>`; el.style.animation = 'none'; void el.offsetWidth; el.style.animation = ''; },
-  his() { const C = CLASH.c; this.plate(this.el('.clHe'), C.op, (C.D ? ATT : DEF)[C.his]); this.nums(); },
+  his() { const C = CLASH.c, l = C.D ? ATT : DEF; this.plate(this.el('.clHe'), C.op, C.his < 0 ? null : l[C.his]); if (C.two && C.st === 'pick') { this.el('.clHe i').insertAdjacentHTML('afterend', '<div></div>'); this.ready(); } this.nums(); },
   time(u) { this.el('.clT i').style.transform = `scaleX(${u.toFixed(3)})`; },
   say(own, t) { const e = this.el('.clSay'); e.className = 'clSay' + (own ? ' own' : ''); e.textContent = t; e.hidden = false; e.style.animation = 'none'; void e.offsetWidth; e.style.animation = ''; },
-  chose(i) { const C = CLASH.c; this.el('.clPick').hidden = true; this.say(true, TONGUE[C.me.hero.id].hi[C.D ? 0 : 1]); this.plate(this.el('.clMe'), C.me, i < 0 ? null : (C.D ? DEF : ATT)[i]); this.nums(); },
+  chose(i) { const C = CLASH.c, mum = C.two && C.st === 'pick'; if (mum) for (const b of $('#clash').querySelectorAll('.clC')) b.classList.add(+b.dataset.i === i ? 'got' : 'off'); else this.el('.clPick').hidden = true; if (mum) return; /* my card is up already; the rest when both are */ if (!C.two || i >= 0) this.say(true, TONGUE[C.me.hero.id].hi[C.D ? 0 : 1]); this.plate(this.el('.clMe'), C.me, i < 0 ? null : (C.D ? DEF : ATT)[i]); this.nums(); },
   go(on) { this.el('.clSay').hidden = true; this.el('.clGo').hidden = !on; if (on) this.sp(); else { this.el('.clSp').hidden = true; this.el('.clTk').hidden = true; $('#clash').classList.remove('tk', 'tkp'); } },
   // the trick, waiting to be used; burning when the bar is full
   sp() { const C = CLASH.c, b = this.el('.clSp'), T = TRICK[C.me.hero.id], W = WALL[C.me.hero.id].c.map(q => `rgb(${q.map(v => Math.round(v * 255))})`), n = T.n.replace(/！(?=.)/g, ''), k = [...n].length; if (C.used[0]) { b.hidden = true; return; } b.style.setProperty('--a', W[0]); b.style.setProperty('--b', W[1]); b.style.setProperty('--c', W[2]); b.className = 'clSp' + (G.teams[C.me.side].gauge >= 100 ? ' hot' : '') + (CLASH.seen() < 5 ? ' new' : ''); b.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true"><path d="${BURST}"/></svg><small>${G.teams[C.me.side].gauge >= 100 ? '必殺' : '神技'}</small><i class="n${k}">${k === 4 ? [...n].map((c, i) => i === 2 ? '<br>' + c : c).join('') : n}</i>`; b.hidden = false; },
@@ -453,7 +475,7 @@ CLASH.dom = {
   after() { $('#clash').classList.remove('tk'); this.el('.clTk').hidden = true; this.sp(); },
   stolen() { const b = this.el('.clSp'); if (b.hidden) return; b.classList.add('gone'); setTimeout(() => { b.hidden = true; b.classList.remove('gone'); }, 700); },
   hit() { const g = this.el('.clGo'); g.classList.remove('on'); void g.offsetWidth; g.classList.add('on'); },
-  nums() { const C = CLASH.c, a = Math.round(3200 * C.fm * (1 + 0.45 * C.tap) + C.n * 97 + 1500 * Math.max(0, C.x)), b = Math.round(4300 * C.fo * (C.surge > 0 ? 1.7 : 1) + 1500 * Math.max(0, -C.x) + C.t * 210), q = this.el('.clMe span b'), z = this.el('.clHe span b'); if (q) q.textContent = a; if (z) z.textContent = b; },
+  nums() { const C = CLASH.c, a = Math.round(3200 * C.fm * (1 + 0.45 * C.tap) + C.n * 97 + 1500 * Math.max(0, C.x)), b = C.two ? Math.round(3200 * C.fo * (1 + 0.45 * C.tapO) + C.nO * 97 + 1500 * Math.max(0, -C.x)) : Math.round(4300 * C.fo * (C.surge > 0 ? 1.7 : 1) + 1500 * Math.max(0, -C.x) + C.t * 210), q = this.el('.clMe span b'), z = this.el('.clHe span b'); if (q) q.textContent = a; if (z) z.textContent = b; },
   ask() {
     const C = CLASH.c, J = G.dojo, e = this.el('.clEnd'); J[C.win ? 'w' : 'l']++; this.el('.clBig').hidden = true; e.innerHTML = `<p><b>${J.w}</b> 勝 <b>${J.l}</b> 敗</p><button class="slab red">${J.n % 2 ? '換進攻！' : '換守備！'}</button><button class="slab ink">回封面</button>`;
     const [a, b] = e.querySelectorAll('button'); a.onclick = () => { SFX.click(); CLASH.dojo.next(); }; b.onclick = () => { SFX.click(); MAIN.toTitle(); }; e.hidden = false;

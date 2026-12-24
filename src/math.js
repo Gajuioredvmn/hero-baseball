@@ -13,7 +13,8 @@ const angDiff = (a, b) => { let d = (b - a) % TAU; if (d > PI) d -= TAU; if (d <
 // seeded RNG (mulberry32)
 function makeRng(seed) {
   let s = seed >>> 0;
-  const r = () => { s += 0x6D2B79F5; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const r = () => { if (SIM.trace) SIM.trace(); s += 0x6D2B79F5; let t = s; t = Math.imul(t ^ t >>> 15, t | 1); t ^= t + Math.imul(t ^ t >>> 7, t | 61); return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  r.get = () => s >>> 0; r.set = v => { s = v >>> 0; };
   r.range = (a, b) => a + (b - a) * r();
   r.int = (a, b) => Math.floor(a + (b - a + 1) * r());
   r.pick = arr => arr[Math.floor(r() * arr.length)];
@@ -21,9 +22,12 @@ function makeRng(seed) {
   return r;
 }
 const RNG = makeRng((Date.now() ^ 0x5eed) >>> 0);
-const rand = () => RNG();
-const rrange = (a, b) => RNG.range(a, b);
-const gauss = () => RNG.gauss();
+// the dice of the game itself. While two phones play together, whatever is only for show throws others (see sim.js)
+const FUN = makeRng((Date.now() ^ 0x77aa) >>> 0), dice = () => SIM.on && (!SIM.in || SIM.cos) ? FUN : RNG;
+const rand = () => dice()();
+const rrange = (a, b) => dice().range(a, b);
+const gauss = () => dice().gauss();
+const shuffle = l => { for (let i = l.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [l[i], l[j]] = [l[j], l[i]]; } return l; };
 function hash2(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 
 // ---- vec3 as plain arrays [x,y,z]
